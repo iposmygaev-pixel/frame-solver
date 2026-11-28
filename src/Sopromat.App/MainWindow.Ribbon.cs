@@ -72,7 +72,7 @@ public partial class MainWindow
             Tab("Сечения",
                 Group("Сечения",
                     Large("Сортамент", Icons.Catalog, AddCatalogSection),
-                    Large("Прямо­угольник", Icons.Rectangle, () => AddShapeSection(ShapeKind.Rectangle)),
+                    Large("Прямоугольник", Icons.Rectangle, () => AddShapeSection(ShapeKind.Rectangle)),
                     Large("Круг", Icons.Circle, () => AddShapeSection(ShapeKind.Circle)),
                     Large("Труба круглая", Icons.Pipe, () => AddShapeSection(ShapeKind.Pipe)),
                     Large("Труба прямоуг.", Icons.RectTube, () => AddShapeSection(ShapeKind.RectTube)),
@@ -89,7 +89,7 @@ public partial class MainWindow
                     ViewButton("N", Icons.DiagramN, ResultView.N, "1"),
                     ViewButton("Q", Icons.DiagramQ, ResultView.Q, "2"),
                     ViewButton("M", Icons.DiagramM, ResultView.M, "3"),
-                    ViewButton("Деформи­рованная", Icons.Deformed, ResultView.Deformed, "4")),
+                    ViewButton("Деформ. схема", Icons.Deformed, ResultView.Deformed, "4")),
                 Group("Показ",
                     Toggle("Реакции", Icons.Reactions, () => Scheme.ShowReactions, v => Scheme.ShowReactions = v),
                     Toggle("Нагрузки", Icons.Loads, () => Scheme.ShowLoads, v => Scheme.ShowLoads = v)),
@@ -183,7 +183,7 @@ public partial class MainWindow
     private static Button Large(string text, string icon, Action action, string? shortcut = null)
     {
         var b = new Button { Content = ButtonContent(text, icon), Classes = { "ribbon" } };
-        ToolTip.SetTip(b, Tip(text.Replace("­", ""), shortcut));
+        ToolTip.SetTip(b, Tip(text, shortcut));
         b.Click += (_, _) => action();
         return b;
     }
@@ -191,7 +191,7 @@ public partial class MainWindow
     private ToggleButton Toggle(string text, string icon, Func<bool> get, Action<bool> set, string? shortcut = null, Action? click = null)
     {
         var b = new ToggleButton { Content = ButtonContent(text, icon), Classes = { "ribbon" } };
-        ToolTip.SetTip(b, Tip(text.Replace("­", ""), shortcut));
+        ToolTip.SetTip(b, Tip(text, shortcut));
         b.Click += (_, _) =>
         {
             set(!get());
