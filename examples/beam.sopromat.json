@@ -1,0 +1,178 @@
+{
+  "format": "sopromat",
+  "version": 1,
+  "units": "SI: m, N, Pa, rad",
+  "model": {
+    "nodes": [
+      {
+        "id": 1,
+        "x": 0,
+        "y": 0
+      },
+      {
+        "id": 2,
+        "x": 6,
+        "y": 0
+      },
+      {
+        "id": 3,
+        "x": 12,
+        "y": 0
+      },
+      {
+        "id": 4,
+        "x": 14,
+        "y": 0
+      }
+    ],
+    "materials": [
+      {
+        "id": 1,
+        "name": "Сталь С245",
+        "e": 206000000000
+      }
+    ],
+    "sections": [
+      {
+        "id": 1,
+        "name": "Двутавр 20 (ГОСТ 8239)",
+        "a": 0.00268,
+        "i": 1.84E-05
+      }
+    ],
+    "bars": [
+      {
+        "id": 1,
+        "startNodeId": 1,
+        "endNodeId": 2,
+        "materialId": 1,
+        "sectionId": 1,
+        "startHinge": false,
+        "endHinge": false
+      },
+      {
+        "id": 2,
+        "startNodeId": 2,
+        "endNodeId": 3,
+        "materialId": 1,
+        "sectionId": 1,
+        "startHinge": false,
+        "endHinge": false
+      },
+      {
+        "id": 3,
+        "startNodeId": 3,
+        "endNodeId": 4,
+        "materialId": 1,
+        "sectionId": 1,
+        "startHinge": false,
+        "endHinge": false
+      }
+    ],
+    "supports": [
+      {
+        "nodeId": 1,
+        "fixX": true,
+        "fixY": true,
+        "fixRz": true,
+        "angle": 0,
+        "springX": 0,
+        "springY": 0,
+        "springRz": 0
+      },
+      {
+        "nodeId": 2,
+        "fixX": false,
+        "fixY": true,
+        "fixRz": false,
+        "angle": 0,
+        "springX": 0,
+        "springY": 0,
+        "springRz": 0
+      },
+      {
+        "nodeId": 3,
+        "fixX": false,
+        "fixY": true,
+        "fixRz": false,
+        "angle": 0,
+        "springX": 0,
+        "springY": 0,
+        "springRz": 0
+      }
+    ],
+    "loadCases": [
+      {
+        "id": 1,
+        "name": "Постоянная",
+        "loads": [
+          {
+            "type": "barDistributed",
+            "barId": 1,
+            "start": 0,
+            "q1": -8000,
+            "q2": -8000,
+            "direction": "globalY",
+            "projected": false
+          },
+          {
+            "type": "barDistributed",
+            "barId": 2,
+            "start": 0,
+            "q1": -8000,
+            "q2": -8000,
+            "direction": "globalY",
+            "projected": false
+          },
+          {
+            "type": "barDistributed",
+            "barId": 3,
+            "start": 0,
+            "q1": -8000,
+            "q2": -8000,
+            "direction": "globalY",
+            "projected": false
+          }
+        ]
+      },
+      {
+        "id": 2,
+        "name": "Временная",
+        "loads": [
+          {
+            "type": "barPoint",
+            "barId": 2,
+            "position": 3,
+            "fx": 0,
+            "fy": -20000,
+            "mz": 0,
+            "axes": "global"
+          },
+          {
+            "type": "nodal",
+            "nodeId": 4,
+            "fx": 0,
+            "fy": -5000,
+            "mz": 0
+          }
+        ]
+      }
+    ],
+    "combinations": [
+      {
+        "id": 1,
+        "name": "1.1·П + 1.2·В",
+        "terms": [
+          {
+            "loadCaseId": 1,
+            "factor": 1.1
+          },
+          {
+            "loadCaseId": 2,
+            "factor": 1.2
+          }
+        ]
+      }
+    ]
+  }
+}

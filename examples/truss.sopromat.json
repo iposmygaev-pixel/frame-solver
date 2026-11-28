@@ -1,0 +1,301 @@
+{
+  "format": "sopromat",
+  "version": 1,
+  "units": "SI: m, N, Pa, rad",
+  "model": {
+    "nodes": [
+      {
+        "id": 1,
+        "x": 0,
+        "y": 0
+      },
+      {
+        "id": 2,
+        "x": 3,
+        "y": 0
+      },
+      {
+        "id": 3,
+        "x": 6,
+        "y": 0
+      },
+      {
+        "id": 4,
+        "x": 9,
+        "y": 0
+      },
+      {
+        "id": 5,
+        "x": 12,
+        "y": 0
+      },
+      {
+        "id": 6,
+        "x": 0,
+        "y": 3
+      },
+      {
+        "id": 7,
+        "x": 3,
+        "y": 3
+      },
+      {
+        "id": 8,
+        "x": 6,
+        "y": 3
+      },
+      {
+        "id": 9,
+        "x": 9,
+        "y": 3
+      },
+      {
+        "id": 10,
+        "x": 12,
+        "y": 3
+      }
+    ],
+    "materials": [
+      {
+        "id": 1,
+        "name": "Сталь С245",
+        "e": 206000000000
+      }
+    ],
+    "sections": [
+      {
+        "id": 1,
+        "name": "Труба 159×6 мм",
+        "a": 0.002883982055995434,
+        "i": 8.451869912851613E-06
+      },
+      {
+        "id": 2,
+        "name": "Труба 102×4 мм",
+        "a": 0.0012315043202071976,
+        "i": 1.4808839450491558E-06
+      }
+    ],
+    "bars": [
+      {
+        "id": 1,
+        "startNodeId": 1,
+        "endNodeId": 2,
+        "materialId": 1,
+        "sectionId": 1,
+        "startHinge": true,
+        "endHinge": true
+      },
+      {
+        "id": 2,
+        "startNodeId": 6,
+        "endNodeId": 7,
+        "materialId": 1,
+        "sectionId": 1,
+        "startHinge": true,
+        "endHinge": true
+      },
+      {
+        "id": 3,
+        "startNodeId": 1,
+        "endNodeId": 7,
+        "materialId": 1,
+        "sectionId": 2,
+        "startHinge": true,
+        "endHinge": true
+      },
+      {
+        "id": 4,
+        "startNodeId": 2,
+        "endNodeId": 3,
+        "materialId": 1,
+        "sectionId": 1,
+        "startHinge": true,
+        "endHinge": true
+      },
+      {
+        "id": 5,
+        "startNodeId": 7,
+        "endNodeId": 8,
+        "materialId": 1,
+        "sectionId": 1,
+        "startHinge": true,
+        "endHinge": true
+      },
+      {
+        "id": 6,
+        "startNodeId": 2,
+        "endNodeId": 8,
+        "materialId": 1,
+        "sectionId": 2,
+        "startHinge": true,
+        "endHinge": true
+      },
+      {
+        "id": 7,
+        "startNodeId": 3,
+        "endNodeId": 4,
+        "materialId": 1,
+        "sectionId": 1,
+        "startHinge": true,
+        "endHinge": true
+      },
+      {
+        "id": 8,
+        "startNodeId": 8,
+        "endNodeId": 9,
+        "materialId": 1,
+        "sectionId": 1,
+        "startHinge": true,
+        "endHinge": true
+      },
+      {
+        "id": 9,
+        "startNodeId": 4,
+        "endNodeId": 8,
+        "materialId": 1,
+        "sectionId": 2,
+        "startHinge": true,
+        "endHinge": true
+      },
+      {
+        "id": 10,
+        "startNodeId": 4,
+        "endNodeId": 5,
+        "materialId": 1,
+        "sectionId": 1,
+        "startHinge": true,
+        "endHinge": true
+      },
+      {
+        "id": 11,
+        "startNodeId": 9,
+        "endNodeId": 10,
+        "materialId": 1,
+        "sectionId": 1,
+        "startHinge": true,
+        "endHinge": true
+      },
+      {
+        "id": 12,
+        "startNodeId": 5,
+        "endNodeId": 9,
+        "materialId": 1,
+        "sectionId": 2,
+        "startHinge": true,
+        "endHinge": true
+      },
+      {
+        "id": 13,
+        "startNodeId": 1,
+        "endNodeId": 6,
+        "materialId": 1,
+        "sectionId": 2,
+        "startHinge": true,
+        "endHinge": true
+      },
+      {
+        "id": 14,
+        "startNodeId": 2,
+        "endNodeId": 7,
+        "materialId": 1,
+        "sectionId": 2,
+        "startHinge": true,
+        "endHinge": true
+      },
+      {
+        "id": 15,
+        "startNodeId": 3,
+        "endNodeId": 8,
+        "materialId": 1,
+        "sectionId": 2,
+        "startHinge": true,
+        "endHinge": true
+      },
+      {
+        "id": 16,
+        "startNodeId": 4,
+        "endNodeId": 9,
+        "materialId": 1,
+        "sectionId": 2,
+        "startHinge": true,
+        "endHinge": true
+      },
+      {
+        "id": 17,
+        "startNodeId": 5,
+        "endNodeId": 10,
+        "materialId": 1,
+        "sectionId": 2,
+        "startHinge": true,
+        "endHinge": true
+      }
+    ],
+    "supports": [
+      {
+        "nodeId": 1,
+        "fixX": true,
+        "fixY": true,
+        "fixRz": false,
+        "angle": 0,
+        "springX": 0,
+        "springY": 0,
+        "springRz": 0
+      },
+      {
+        "nodeId": 5,
+        "fixX": false,
+        "fixY": true,
+        "fixRz": false,
+        "angle": 0,
+        "springX": 0,
+        "springY": 0,
+        "springRz": 0
+      }
+    ],
+    "loadCases": [
+      {
+        "id": 1,
+        "name": "Узловая нагрузка",
+        "loads": [
+          {
+            "type": "nodal",
+            "nodeId": 6,
+            "fx": 0,
+            "fy": -15000,
+            "mz": 0
+          },
+          {
+            "type": "nodal",
+            "nodeId": 7,
+            "fx": 0,
+            "fy": -30000,
+            "mz": 0
+          },
+          {
+            "type": "nodal",
+            "nodeId": 8,
+            "fx": 0,
+            "fy": -30000,
+            "mz": 0
+          },
+          {
+            "type": "nodal",
+            "nodeId": 9,
+            "fx": 0,
+            "fy": -30000,
+            "mz": 0
+          },
+          {
+            "type": "nodal",
+            "nodeId": 10,
+            "fx": 0,
+            "fy": -15000,
+            "mz": 0
+          }
+        ]
+      }
+    ],
+    "combinations": []
+  }
+}

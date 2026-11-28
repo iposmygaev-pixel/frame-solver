@@ -1,0 +1,112 @@
+using Sopromat.Core.Model;
+
+namespace Sopromat.Core.Analysis;
+
+/// <summary>Проверка расчётной схемы до расчёта. Собирает все ошибки сразу.</summary>
+public static class ModelValidator
+{
+    public static IReadOnlyList<string> Check(StructuralModel m)
+    {
+        var errors = new List<string>();
+        void Duplicates<T>(IEnumerable<T> items, Func<T, int> id, string what)
+        {
+            foreach (var g in items.GroupBy(id).Where(g => g.Count() > 1))
+                errors.Add($"{what}: повторяется номер {g.Key}.");
+        }
+
+        Duplicates(m.Nodes, n => n.Id, "Узлы");
+        Duplicates(m.Bars, b => b.Id, "Стержни");
+        Duplicates(m.Materials, x => x.Id, "Материалы");
+        Duplicates(m.Sections, x => x.Id, "Сечения");
+        Duplicates(m.LoadCases, x => x.Id, "Загружения");
+        Duplicates(m.Combinations, x => x.Id, "Сочетания");
+        foreach (var g in m.Supports.GroupBy(s => s.NodeId).Where(g => g.Count() > 1))
+            errors.Add($"В узле {g.Key} задано несколько опор.");
+
+        var nodes = m.Nodes.GroupBy(n => n.Id).ToDictionary(g => g.Key, g => g.First());
+        var bars = m.Bars.GroupBy(b => b.Id).ToDictionary(g => g.Key, g => g.First());
+        var materials = m.Materials.Select(x => x.Id).ToHashSet();
+        var sections = m.Sections.Select(x => x.Id).ToHashSet();
+
+        if (m.Bars.Count == 0) errors.Add("В схеме нет ни одного стержня.");
+
+        foreach (var x in m.Materials.Where(x => !(x.E > 0)))
+            errors.Add($"Материал {x.Id}: модуль упругости должен быть положительным.");
+        foreach (var x in m.Sections.Where(x => !(x.A > 0) || !(x.I > 0)))
+            errors.Add($"Сечение {x.Id}: площадь и момент инерции должны быть положительными.");
+
+        var barLength = new Dictionary<int, double>();
+        foreach (var b in m.Bars)
+        {
+            bool ok = true;
+            if (!nodes.ContainsKey(b.StartNodeId)) { errors.Add($"Стержень {b.Id}: нет узла {b.StartNodeId}."); ok = false; }
+            if (!nodes.ContainsKey(b.EndNodeId)) { errors.Add($"Стержень {b.Id}: нет узла {b.EndNodeId}."); ok = false; }
+            if (!materials.Contains(b.MaterialId)) errors.Add($"Стержень {b.Id}: нет материала {b.MaterialId}.");
+            if (!sections.Contains(b.SectionId)) errors.Add($"Стержень {b.Id}: нет сечения {b.SectionId}.");
+            if (!ok) continue;
+            var n1 = nodes[b.StartNodeId]; var n2 = nodes[b.EndNodeId];
+            double len = Math.Sqrt(Math.Pow(n2.X - n1.X, 2) + Math.Pow(n2.Y - n1.Y, 2));
+            if (len < 1e-9) errors.Add($"Стержень {b.Id}: нулевая длина.");
+            else barLength[b.Id] = len;
+        }
+
+        var connected = m.Bars.SelectMany(b => new[] { b.StartNodeId, b.EndNodeId }).ToHashSet();
+        foreach (var n in m.Nodes.Where(n => !connected.Contains(n.Id)))
+            errors.Add($"Узел {n.Id} не соединён ни с одним стержнем.");
+
+        foreach (var s in m.Supports)
+        {
+            if (!nodes.ContainsKey(s.NodeId)) errors.Add($"Опора ссылается на несуществующий узел {s.NodeId}.");
+            if (s.SpringX < 0 || s.SpringY < 0 || s.SpringRz < 0)
+                errors.Add($"Опора в узле {s.NodeId}: жёсткость пружины не может быть отрицательной.");
+        }
+
+        if (m.LoadCases.Count == 0) errors.Add("Нет ни одного загружения.");
+
+        foreach (var lc in m.LoadCases)
+        {
+            string where = $"Загружение «{lc.Name}»";
+            foreach (var load in lc.Loads)
+            {
+                switch (load)
+                {
+                    case NodalLoad n when !nodes.ContainsKey(n.NodeId):
+                        errors.Add($"{where}: нагрузка на несуществующий узел {n.NodeId}.");
+                        break;
+                    case BarPointLoad p:
+                        if (!barLength.TryGetValue(p.BarId, out double lp))
+                            errors.Add($"{where}: нагрузка на несуществующий стержень {p.BarId}.");
+                        else if (p.Position < -1e-9 * lp || p.Position > lp * (1 + 1e-9))
+                            errors.Add($"{where}: точка приложения силы {p.Position:0.###} м вне стержня {p.BarId} (L = {lp:0.###} м).");
+                        break;
+                    case BarDistributedLoad d:
+                        if (!barLength.TryGetValue(d.BarId, out double ld))
+                            errors.Add($"{where}: нагрузка на несуществующий стержень {d.BarId}.");
+                        else
+                        {
+                            double end = d.End ?? ld;
+                            if (d.Start < -1e-9 * ld || end > ld * (1 + 1e-9) || end <= d.Start)
+                                errors.Add($"{where}: неверный участок распределённой нагрузки [{d.Start:0.###}; {end:0.###}] м на стержне {d.BarId} (L = {ld:0.###} м).");
+                        }
+                        break;
+                }
+            }
+        }
+
+        var caseIds = m.LoadCases.Select(c => c.Id).ToHashSet();
+        foreach (var c in m.Combinations)
+        {
+            if (c.Terms.Count == 0) errors.Add($"Сочетание «{c.Name}» пустое.");
+            foreach (var t in c.Terms.Where(t => !caseIds.Contains(t.LoadCaseId)))
+                errors.Add($"Сочетание «{c.Name}» ссылается на несуществующее загружение {t.LoadCaseId}.");
+        }
+
+        return errors;
+    }
+
+    public static void Validate(StructuralModel model)
+    {
+        var errors = Check(model);
+        if (errors.Count > 0) throw new ModelValidationException(errors);
+    }
+}

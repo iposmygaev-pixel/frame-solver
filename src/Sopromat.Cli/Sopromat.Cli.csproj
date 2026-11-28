@@ -1,0 +1,13 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="..\Sopromat.Core\Sopromat.Core.csproj" />
+    <ProjectReference Include="..\Sopromat.Project\Sopromat.Project.csproj" />
+  </ItemGroup>
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>sopromat</AssemblyName>
+  </PropertyGroup>
+
+</Project>

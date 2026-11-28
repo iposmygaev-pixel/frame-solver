@@ -1,0 +1,149 @@
+{
+  "format": "sopromat",
+  "version": 1,
+  "units": "SI: m, N, Pa, rad",
+  "model": {
+    "nodes": [
+      {
+        "id": 1,
+        "x": 0,
+        "y": 0
+      },
+      {
+        "id": 2,
+        "x": 0,
+        "y": 5
+      },
+      {
+        "id": 3,
+        "x": 12,
+        "y": 5
+      },
+      {
+        "id": 4,
+        "x": 12,
+        "y": 0
+      }
+    ],
+    "materials": [
+      {
+        "id": 1,
+        "name": "Сталь С245",
+        "e": 206000000000
+      }
+    ],
+    "sections": [
+      {
+        "id": 1,
+        "name": "Двутавр 30Ш1 (колонна)",
+        "a": 0.00683,
+        "i": 0.000104
+      },
+      {
+        "id": 2,
+        "name": "Двутавр 35Б1 (ригель)",
+        "a": 0.00495,
+        "i": 0.0001006
+      }
+    ],
+    "bars": [
+      {
+        "id": 1,
+        "startNodeId": 1,
+        "endNodeId": 2,
+        "materialId": 1,
+        "sectionId": 1,
+        "startHinge": false,
+        "endHinge": false
+      },
+      {
+        "id": 2,
+        "startNodeId": 2,
+        "endNodeId": 3,
+        "materialId": 1,
+        "sectionId": 2,
+        "startHinge": false,
+        "endHinge": false
+      },
+      {
+        "id": 3,
+        "startNodeId": 3,
+        "endNodeId": 4,
+        "materialId": 1,
+        "sectionId": 1,
+        "startHinge": false,
+        "endHinge": false
+      }
+    ],
+    "supports": [
+      {
+        "nodeId": 1,
+        "fixX": true,
+        "fixY": true,
+        "fixRz": true,
+        "angle": 0,
+        "springX": 0,
+        "springY": 0,
+        "springRz": 0
+      },
+      {
+        "nodeId": 4,
+        "fixX": true,
+        "fixY": true,
+        "fixRz": false,
+        "angle": 0,
+        "springX": 0,
+        "springY": 0,
+        "springRz": 0
+      }
+    ],
+    "loadCases": [
+      {
+        "id": 1,
+        "name": "Снег",
+        "loads": [
+          {
+            "type": "barDistributed",
+            "barId": 2,
+            "start": 0,
+            "q1": -15000,
+            "q2": -15000,
+            "direction": "globalY",
+            "projected": false
+          }
+        ]
+      },
+      {
+        "id": 2,
+        "name": "Ветер",
+        "loads": [
+          {
+            "type": "barDistributed",
+            "barId": 1,
+            "start": 0,
+            "q1": 2500,
+            "q2": 2500,
+            "direction": "globalX",
+            "projected": false
+          }
+        ]
+      }
+    ],
+    "combinations": [
+      {
+        "id": 1,
+        "name": "Снег + 0.9·Ветер",
+        "terms": [
+          {
+            "loadCaseId": 1,
+            "factor": 1
+          },
+          {
+            "loadCaseId": 2,
+            "factor": 0.9
+          }
+        ]
+      }
+    ]
+  }
+}

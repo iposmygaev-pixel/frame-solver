@@ -1,0 +1,99 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using System.Text.Json.Serialization.Metadata;
+using Sopromat.Core.Model;
+
+namespace Sopromat.Project;
+
+/// <summary>Ошибка чтения файла проекта.</summary>
+public sealed class ProjectFormatException : Exception
+{
+    public ProjectFormatException(string message, Exception? inner = null) : base(message, inner) { }
+}
+
+/// <summary>Оболочка файла проекта: формат, версия и сама модель.</summary>
+public sealed class ProjectDocument
+{
+    public string Format { get; set; } = ProjectFile.FormatName;
+    public int Version { get; set; } = ProjectFile.CurrentVersion;
+    /// <summary>Напоминание для человека, читающего файл: все величины в СИ.</summary>
+    public string Units { get; set; } = "SI: m, N, Pa, rad";
+    public StructuralModel Model { get; set; } = new();
+}
+
+/// <summary>
+/// Чтение и запись проекта (*.sopromat.json). Значения хранятся в СИ;
+/// перевод в кН, мм и т. п. — забота интерфейса.
+/// </summary>
+public static class ProjectFile
+{
+    public const string FormatName = "sopromat";
+    public const int CurrentVersion = 1;
+    public const string Extension = ".sopromat.json";
+
+    private static readonly JsonSerializerOptions Options = CreateOptions();
+
+    public static string Serialize(StructuralModel model) =>
+        JsonSerializer.Serialize(new ProjectDocument { Model = model }, Options);
+
+    public static StructuralModel Deserialize(string json)
+    {
+        ProjectDocument? doc;
+        try
+        {
+            doc = JsonSerializer.Deserialize<ProjectDocument>(json, Options);
+        }
+        catch (JsonException ex)
+        {
+            throw new ProjectFormatException($"Файл повреждён или имеет неверную структуру: {ex.Message}", ex);
+        }
+        if (doc is null || doc.Format != FormatName)
+            throw new ProjectFormatException("Это не файл проекта Sopromat.");
+        if (doc.Version > CurrentVersion)
+            throw new ProjectFormatException(
+                $"Файл создан более новой версией программы (формат {doc.Version}, поддерживается до {CurrentVersion}).");
+        return doc.Model;
+    }
+
+    public static void Save(StructuralModel model, string path) => File.WriteAllText(path, Serialize(model));
+
+    public static StructuralModel Load(string path) => Deserialize(File.ReadAllText(path));
+
+    private static JsonSerializerOptions CreateOptions()
+    {
+        var resolver = new DefaultJsonTypeInfoResolver();
+        resolver.Modifiers.Add(info =>
+        {
+            if (info.Type == typeof(Load))
+            {
+                info.PolymorphismOptions = new JsonPolymorphismOptions
+                {
+                    TypeDiscriminatorPropertyName = "type",
+                    UnknownDerivedTypeHandling = JsonUnknownDerivedTypeHandling.FailSerialization,
+                    DerivedTypes =
+                    {
+                        new JsonDerivedType(typeof(NodalLoad), "nodal"),
+                        new JsonDerivedType(typeof(BarPointLoad), "barPoint"),
+                        new JsonDerivedType(typeof(BarDistributedLoad), "barDistributed"),
+                    },
+                };
+            }
+            // Вычисляемые свойства (например, Bar.IsTruss) в файл не пишем.
+            if (info.Kind == JsonTypeInfoKind.Object)
+                foreach (var p in info.Properties.Where(p => p.Set is null && !IsCollection(p.PropertyType)).ToList())
+                    info.Properties.Remove(p);
+        });
+
+        return new JsonSerializerOptions
+        {
+            TypeInfoResolver = resolver,
+            WriteIndented = true,
+            PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+            DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
+            Converters = { new JsonStringEnumConverter(JsonNamingPolicy.CamelCase) },
+            Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+        };
+    }
+
+    private static bool IsCollection(Type t) => t != typeof(string) && typeof(System.Collections.IEnumerable).IsAssignableFrom(t);
+}
