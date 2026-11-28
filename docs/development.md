@@ -87,7 +87,10 @@ dotnet run --project src/Sopromat.Cli -- example frame examples/frame.sopromat.j
   результат, устаревший из-за новой правки, отбрасывается. Сводки по стержням (`BarSummary`) — тоже в фоне.
 
 ## Иконки
-`src/Sopromat.App/Icons.cs` — векторные пути 24×24. Общие команды — из Material Design Icons
-(`@mdi/svg`, Apache 2.0, см. `THIRD-PARTY-NOTICES.md`); предметные значки (опоры, шарнир, нагрузки, эпюры)
-нарисованы в той же сетке и манере. Новую иконку MDI можно взять с https://pictogrammers.com/library/mdi/
-(атрибут `d` из SVG) и добавить константой.
+`src/Sopromat.App/Icons.cs`: иконки в стиле CAD — 1–3 цвета, сетка 24×24, залитые контуры.
+Каждая иконка — набор слоёв `IconLayer` с цветовой ролью `Tone`:
+серый — основа, синий — главный элемент, янтарный — нагрузки и действия, красный — удаление, зелёный — реакции.
+Бейдж (плюс, карандаш, стрелка) — уменьшенный слой в правом нижнем углу.
+Общие формы — Material Design Icons (`@mdi/svg`, Apache 2.0, класс `Mdi`, см. `THIRD-PARTY-NOTICES.md`);
+предметные значки (опоры, шарнир, нагрузки, эпюры) нарисованы в той же сетке.
+Новую форму MDI можно взять с https://pictogrammers.com/library/mdi/ (атрибут `d` из SVG).
