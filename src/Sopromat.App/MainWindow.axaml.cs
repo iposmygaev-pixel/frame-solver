@@ -202,7 +202,7 @@ public partial class MainWindow : Window
         foreach (var (key, b) in _toolButtons) b.IsChecked = key == tool;
         Scheme.CancelOperation();
         HintText.Text = ToolSettings.Hint(tool);
-        HintText.Foreground = new SolidColorBrush(Color.FromRgb(64, 64, 64));
+        HintText.Foreground = Palette.TextDim;
         BuildParams();
     }
 
@@ -260,7 +260,7 @@ public partial class MainWindow : Window
                 break;
         }
 
-        if (p.Count > 0) p.Add(new Border { Width = 1, Background = Brushes.Silver, Margin = new Thickness(10, 2) });
+        if (p.Count > 0) p.Add(new Border { Width = 1, Background = Palette.Separator, Margin = new Thickness(10, 2) });
         AddLabel("Шаг сетки, м");
         var steps = new[] { "0.05", "0.1", "0.25", "0.5", "1", "2" };
         var stepBox = new ComboBox { ItemsSource = steps, Width = 80, SelectedItem = s.GridStep.ToString(Culture) };
@@ -271,7 +271,7 @@ public partial class MainWindow : Window
         p.Add(stepBox);
 
         void AddLabel(string text) => p.Add(new TextBlock { Text = text, Classes = { "label" } });
-        void AddNote(string text) => p.Add(new TextBlock { Text = text, Classes = { "label" }, Foreground = Brushes.DimGray });
+        void AddNote(string text) => p.Add(new TextBlock { Text = text, Classes = { "label" }, Foreground = Palette.TextDim });
         void AddNumber(string label, double value, Action<double> set)
         {
             AddLabel(label);
@@ -393,17 +393,17 @@ public partial class MainWindow : Window
             .Text("|w| мм", "WMax", true, 60);
 
         var strengthGrid = GridFactory.Grid(_strength, readOnly: true).Text("Ст.", "Bar", true, 48)
-            .Text("Статус", "Status", true, 125)
+            .Text("Статус", "Status", true, 150)
             .Text("K = σ/[σ]", "K", true, 90).Text("n факт", "Safety", true, 80)
-            .Text("σmax, МПа", "Sigma", true, 96).Text("[σ], МПа", "Allowable", true, 90)
+            .Text("σmax, МПа", "Sigma", true, 110).Text("[σ], МПа", "Allowable", true, 90)
             .Text("x, м", "X", true, 64).Text("Загружение", "Case", true, 150)
             .Text("Сечение", "Section", true, 170).Text("Материал", "Material", true, 170);
         strengthGrid.LoadingRow += (_, e) =>
         {
             e.Row.Background = (e.Row.DataContext as StrengthRow)?.State switch
             {
-                StrengthStatus.Exceeded => new SolidColorBrush(Color.FromRgb(255, 215, 215)),
-                StrengthStatus.NoData => new SolidColorBrush(Color.FromRgb(235, 235, 235)),
+                StrengthStatus.Exceeded => Palette.RowExceeded,
+                StrengthStatus.NoData => Palette.RowNoData,
                 _ => Brushes.Transparent,
             };
         };
@@ -422,7 +422,7 @@ public partial class MainWindow : Window
                     {
                         new TextBlock { Text = "Коэффициент запаса n =", Classes = { "label" }, Margin = new Thickness(2, 0, 4, 0) },
                         _safetyBox,
-                        new TextBlock { Text = "[σ] = σт / n.  σ = |N|/A + |M|/W, по огибающей всех загружений и сочетаний.", Classes = { "label" }, Foreground = Brushes.DimGray },
+                        new TextBlock { Text = "[σ] = σт / n.  σ = |N|/A + |M|/W, по огибающей всех загружений и сочетаний.", Classes = { "label" }, Foreground = Palette.TextDim },
                     },
                 },
                 _strengthSummary,
@@ -477,7 +477,7 @@ public partial class MainWindow : Window
         var g = new Grid { ColumnDefinitions = new ColumnDefinitions("3*,4*,5*"), RowDefinitions = new RowDefinitions("Auto,*") };
         void Add(int col, string caption, DataGrid grid)
         {
-            var t = new TextBlock { Text = caption, Margin = new Thickness(2, 2, 2, 2), Foreground = Brushes.DimGray };
+            var t = new TextBlock { Text = caption, Margin = new Thickness(2, 2, 2, 2), Foreground = Palette.TextDim };
             grid.Margin = new Thickness(0, 0, col < 2 ? 4 : 0, 0);
             Grid.SetColumn(t, col); Grid.SetColumn(grid, col); Grid.SetRow(grid, 1);
             g.Children.Add(t); g.Children.Add(grid);
@@ -553,7 +553,7 @@ public partial class MainWindow : Window
         H("forces", "Усилия N, Q, M");
         int bad = _doc.Strength.Count(b => b.Status == StrengthStatus.Exceeded);
         H("strength", _doc.Strength.Count == 0 ? "Прочность" : bad > 0 ? $"Прочность — превышение ({bad})" : "Прочность — OK");
-        _treeItems["strength"].Foreground = bad > 0 ? new SolidColorBrush(Color.FromRgb(190, 0, 0)) : Brushes.Black;
+        _treeItems["strength"].Foreground = bad > 0 ? Palette.Error : Palette.Text;
 
         SyncChildren(_casesNode, m.LoadCases.Select(c => ($"case:{c.Id}", $"{c.Id}. {c.Name} ({c.Loads.Count})")).ToList());
         SyncChildren(_combosNode, m.Combinations.Select(c => ($"combo:{c.Id}", $"{c.Id}. {c.Name}")).ToList());
@@ -828,13 +828,13 @@ public partial class MainWindow : Window
             if (_doc.Error is { } err)
             {
                 CalcText.Text = "⚠ " + err;
-                CalcText.Foreground = new SolidColorBrush(Color.FromRgb(190, 0, 0));
+                CalcText.Foreground = Palette.Error;
                 ToolTip.SetTip(CalcText, err);
             }
             else
             {
                 CalcText.Text = $"Расчёт выполнен: узлов {m.Nodes.Count}, стержней {m.Bars.Count}, загружений {m.LoadCases.Count}, сочетаний {m.Combinations.Count}";
-                CalcText.Foreground = new SolidColorBrush(Color.FromRgb(0, 110, 0));
+                CalcText.Foreground = Palette.Ok;
                 ToolTip.SetTip(CalcText, null);
             }
 
@@ -905,7 +905,7 @@ public partial class MainWindow : Window
             checkedBars.MaxBy(b => b.Utilization) is { } w ? $"Наибольший K = {w.Utilization:F2} (стержень {w.BarId}, «{w.CaseName}»). " : "";
         _strengthSummary.Text = worst + (bad == 0 ? "Прочность всех проверенных стержней обеспечена." : $"Не проходят: {bad} стерж.") +
                                 (noData > 0 ? $" Без проверки (нет W или σт): {noData}." : "");
-        _strengthSummary.Foreground = bad > 0 ? new SolidColorBrush(Color.FromRgb(190, 0, 0)) : new SolidColorBrush(Color.FromRgb(0, 110, 0));
+        _strengthSummary.Foreground = bad > 0 ? Palette.Error : Palette.Ok;
     }
 
     private void SyncSelectionToTables()
@@ -944,7 +944,7 @@ public partial class MainWindow : Window
     private void ShowMessage(string text, bool error = false)
     {
         HintText.Text = text;
-        HintText.Foreground = error ? new SolidColorBrush(Color.FromRgb(190, 0, 0)) : new SolidColorBrush(Color.FromRgb(0, 70, 160));
+        HintText.Foreground = error ? Palette.Error : Palette.Info;
     }
 
     // ================= Клавиатура =================

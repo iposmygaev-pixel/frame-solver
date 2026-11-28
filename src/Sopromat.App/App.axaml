@@ -1,53 +1,128 @@
 <Application xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              x:Class="Sopromat.App.App"
-             RequestedThemeVariant="Light">
+             RequestedThemeVariant="Dark">
+  <!-- Строгая тёмная тема: прямые углы, нейтральные серые, один приглушённый акцент. -->
   <Application.Resources>
+    <CornerRadius x:Key="ControlCornerRadius">0</CornerRadius>
+    <CornerRadius x:Key="OverlayCornerRadius">0</CornerRadius>
     <Thickness x:Key="DataGridTextColumnCellTextBlockMargin">5,0,4,0</Thickness>
+
+    <SolidColorBrush x:Key="ToolbarBackground" Color="#33383F" />
+    <SolidColorBrush x:Key="ParamsBackground" Color="#2D3137" />
+    <SolidColorBrush x:Key="PanelBackground" Color="#272A2F" />
+    <SolidColorBrush x:Key="CaptionBackground" Color="#3A4048" />
+    <SolidColorBrush x:Key="StatusBackground" Color="#23262B" />
+    <SolidColorBrush x:Key="FrameBorder" Color="#1B1E22" />
+    <SolidColorBrush x:Key="SeparatorBrush" Color="#4A5059" />
+    <SolidColorBrush x:Key="TextBrush" Color="#D6DADF" />
+    <SolidColorBrush x:Key="TextDimBrush" Color="#8C949E" />
+    <SolidColorBrush x:Key="GridLineBrush" Color="#3A3F47" />
   </Application.Resources>
+
   <Application.Styles>
-    <FluentTheme DensityStyle="Compact" />
+    <FluentTheme DensityStyle="Compact">
+      <FluentTheme.Palettes>
+        <ColorPaletteResources x:Key="Dark"
+            Accent="#FF4F7CAC" RegionColor="#FF2B2F35"
+            AltHigh="#FF1B1E22" AltLow="#FF1B1E22" AltMedium="#FF1B1E22" AltMediumHigh="#FF1B1E22" AltMediumLow="#FF1B1E22"
+            BaseHigh="#FFE4E7EB" BaseLow="#FF3A3F47" BaseMedium="#FF9AA3AD" BaseMediumHigh="#FFB8C0C8" BaseMediumLow="#FF6A727C"
+            ChromeAltLow="#FFB8C0C8" ChromeBlackHigh="#FF000000" ChromeBlackLow="#FFB8C0C8" ChromeBlackMedium="#FF1B1E22" ChromeBlackMediumLow="#FF2B2F35"
+            ChromeDisabledHigh="#FF3A3F47" ChromeDisabledLow="#FF9AA3AD" ChromeGray="#FF808892" ChromeHigh="#FF808892"
+            ChromeLow="#FF202328" ChromeMedium="#FF2A2E34" ChromeMediumLow="#FF33383F" ChromeWhite="#FFFFFFFF"
+            ListLow="#FF353A42" ListMedium="#FF3F5F80" />
+      </FluentTheme.Palettes>
+    </FluentTheme>
     <StyleInclude Source="avares://Avalonia.Controls.DataGrid/Themes/Fluent.xaml" />
+
     <Style Selector="Window">
-      <Setter Property="FontSize" Value="13" />
+      <Setter Property="FontSize" Value="12.5" />
+      <Setter Property="Background" Value="#2B2F35" />
     </Style>
+
+    <!-- Кнопки: плоские, без скруглений, тонкая рамка -->
+    <Style Selector="Button, ToggleButton">
+      <Setter Property="CornerRadius" Value="0" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="BorderBrush" Value="#4A5059" />
+      <Setter Property="Background" Value="#3A3F47" />
+    </Style>
+    <Style Selector="ToggleButton.tool">
+      <Setter Property="Padding" Value="8,3" />
+      <Setter Property="Margin" Value="0,0,1,0" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderBrush" Value="Transparent" />
+    </Style>
+    <Style Selector="ToggleButton.tool:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="#434952" />
+      <Setter Property="BorderBrush" Value="#5A616B" />
+    </Style>
+    <Style Selector="ToggleButton.tool:checked /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="#3F5F80" />
+      <Setter Property="BorderBrush" Value="#5B83AC" />
+      <Setter Property="Foreground" Value="#FFFFFF" />
+    </Style>
+    <Style Selector="TextBox, ComboBox">
+      <Setter Property="CornerRadius" Value="0" />
+      <Setter Property="MinHeight" Value="24" />
+    </Style>
+
+    <Style Selector="TextBlock.label">
+      <Setter Property="VerticalAlignment" Value="Center" />
+      <Setter Property="Margin" Value="8,0,4,0" />
+    </Style>
+
+    <!-- Заголовки панелей -->
+    <Style Selector="Border.caption">
+      <Setter Property="Background" Value="{StaticResource CaptionBackground}" />
+      <Setter Property="BorderBrush" Value="{StaticResource FrameBorder}" />
+      <Setter Property="BorderThickness" Value="0,0,0,1" />
+      <Setter Property="Padding" Value="6,3" />
+    </Style>
+    <Style Selector="Border.caption > TextBlock">
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+    </Style>
+
+    <!-- Дерево -->
+    <Style Selector="TreeView">
+      <Setter Property="Background" Value="{StaticResource PanelBackground}" />
+    </Style>
+    <Style Selector="TreeViewItem">
+      <Setter Property="MinHeight" Value="22" />
+      <Setter Property="FontSize" Value="12.5" />
+    </Style>
+    <Style Selector="TreeViewItem /template/ Border#PART_LayoutRoot">
+      <Setter Property="CornerRadius" Value="0" />
+    </Style>
+
+    <!-- Таблицы -->
     <Style Selector="DataGrid">
       <Setter Property="FontSize" Value="12" />
       <Setter Property="GridLinesVisibility" Value="All" />
-      <Setter Property="HorizontalGridLinesBrush" Value="#E0E0E0" />
-      <Setter Property="VerticalGridLinesBrush" Value="#E0E0E0" />
+      <Setter Property="HorizontalGridLinesBrush" Value="{StaticResource GridLineBrush}" />
+      <Setter Property="VerticalGridLinesBrush" Value="{StaticResource GridLineBrush}" />
+      <Setter Property="Background" Value="{StaticResource PanelBackground}" />
       <Setter Property="CanUserSortColumns" Value="False" />
       <Setter Property="CanUserReorderColumns" Value="False" />
       <Setter Property="ClipboardCopyMode" Value="IncludeHeader" />
     </Style>
     <Style Selector="DataGridColumnHeader">
       <Setter Property="Padding" Value="5,0,2,0" />
-      <Setter Property="MinHeight" Value="26" />
+      <Setter Property="MinHeight" Value="24" />
       <Setter Property="FontSize" Value="12" />
+      <Setter Property="Background" Value="#33383F" />
     </Style>
     <Style Selector="DataGridCell">
       <Setter Property="MinHeight" Value="22" />
     </Style>
-    <Style Selector="Border.caption">
-      <Setter Property="Background" Value="#E9EDF2" />
-      <Setter Property="BorderBrush" Value="#C8C8C8" />
-      <Setter Property="BorderThickness" Value="0,0,0,1" />
-      <Setter Property="Padding" Value="6,3" />
+
+    <!-- Меню -->
+    <Style Selector="Menu">
+      <Setter Property="Background" Value="#2B2F35" />
     </Style>
-    <Style Selector="Border.caption > TextBlock">
-      <Setter Property="FontWeight" Value="SemiBold" />
-    </Style>
-    <Style Selector="TreeViewItem">
-      <Setter Property="MinHeight" Value="24" />
-      <Setter Property="FontSize" Value="13" />
-    </Style>
-    <Style Selector="ToggleButton.tool">
-      <Setter Property="Padding" Value="8,3" />
-      <Setter Property="Margin" Value="0,0,2,0" />
-    </Style>
-    <Style Selector="TextBlock.label">
-      <Setter Property="VerticalAlignment" Value="Center" />
-      <Setter Property="Margin" Value="8,0,4,0" />
+    <Style Selector="MenuFlyoutPresenter">
+      <Setter Property="CornerRadius" Value="0" />
     </Style>
   </Application.Styles>
 </Application>

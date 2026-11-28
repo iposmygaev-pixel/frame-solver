@@ -37,13 +37,13 @@
     </Menu>
 
     <!-- Строка инструментов и вида -->
-    <Border DockPanel.Dock="Top" BorderBrush="#D0D0D0" BorderThickness="0,0,0,1" Padding="4,3">
+    <Border DockPanel.Dock="Top" Background="{StaticResource ToolbarBackground}" BorderBrush="{StaticResource FrameBorder}" BorderThickness="0,1,0,1" Padding="4,3">
       <WrapPanel>
         <StackPanel x:Name="ToolPanel" Orientation="Horizontal" />
-        <Border Width="1" Background="#C8C8C8" Margin="6,2" />
+        <Border Width="1" Background="{StaticResource SeparatorBrush}" Margin="6,2" />
         <TextBlock Classes="label" Text="Загружение:" />
         <ComboBox x:Name="CaseBox" Width="220" />
-        <Border Width="1" Background="#C8C8C8" Margin="6,2" />
+        <Border Width="1" Background="{StaticResource SeparatorBrush}" Margin="6,2" />
         <StackPanel Orientation="Horizontal">
           <TextBlock Classes="label" Text="Показать:" />
           <StackPanel x:Name="ViewPanel" Orientation="Horizontal" />
@@ -57,36 +57,36 @@
     </Border>
 
     <!-- Параметры текущего инструмента -->
-    <Border DockPanel.Dock="Top" Background="#F4F4F4" BorderBrush="#D0D0D0" BorderThickness="0,0,0,1" Padding="4,3" MinHeight="34">
+    <Border DockPanel.Dock="Top" Background="{StaticResource ParamsBackground}" BorderBrush="{StaticResource FrameBorder}" BorderThickness="0,0,0,1" Padding="4,3" MinHeight="34">
       <StackPanel x:Name="ParamsPanel" Orientation="Horizontal" />
     </Border>
 
     <!-- Строка состояния -->
-    <Border DockPanel.Dock="Bottom" Background="#F0F0F0" BorderBrush="#C8C8C8" BorderThickness="0,1,0,0" Padding="6,2">
+    <Border DockPanel.Dock="Bottom" Background="{StaticResource StatusBackground}" BorderBrush="{StaticResource FrameBorder}" BorderThickness="0,1,0,0" Padding="6,2">
       <Grid ColumnDefinitions="200,*,Auto">
         <TextBlock x:Name="CoordText" Grid.Column="0" FontFamily="Consolas,DejaVu Sans Mono,monospace" VerticalAlignment="Center" />
-        <TextBlock x:Name="HintText" Grid.Column="1" Foreground="#404040" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+        <TextBlock x:Name="HintText" Grid.Column="1" Foreground="{StaticResource TextDimBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
         <TextBlock x:Name="CalcText" Grid.Column="2" VerticalAlignment="Center" MaxWidth="700" TextTrimming="CharacterEllipsis" Margin="12,0,0,0" />
       </Grid>
     </Border>
 
     <Grid ColumnDefinitions="250,5,*">
       <!-- Дерево модели -->
-      <DockPanel Grid.Column="0">
+      <DockPanel Grid.Column="0" Background="{StaticResource PanelBackground}">
         <Border DockPanel.Dock="Top" Classes="caption">
           <TextBlock Text="Модель" />
         </Border>
         <TreeView x:Name="ModelTree" />
       </DockPanel>
-      <GridSplitter Grid.Column="1" ResizeDirection="Columns" Background="#E0E0E0" />
+      <GridSplitter Grid.Column="1" ResizeDirection="Columns" Background="{StaticResource FrameBorder}" />
 
       <!-- Рабочая область: схема и таблица выбранного раздела -->
       <Grid Grid.Column="2" RowDefinitions="*,5,280">
-        <Border Grid.Row="0" BorderBrush="#C8C8C8" BorderThickness="1,0,0,0">
+        <Border Grid.Row="0" BorderBrush="{StaticResource FrameBorder}" BorderThickness="1,0,0,0">
           <ed:SchemeView x:Name="Scheme" />
         </Border>
-        <GridSplitter Grid.Row="1" ResizeDirection="Rows" Background="#E0E0E0" />
-        <DockPanel Grid.Row="2">
+        <GridSplitter Grid.Row="1" ResizeDirection="Rows" Background="{StaticResource FrameBorder}" />
+        <DockPanel Grid.Row="2" Background="{StaticResource PanelBackground}">
           <Border DockPanel.Dock="Top" Classes="caption">
             <TextBlock x:Name="PanelTitle" />
           </Border>

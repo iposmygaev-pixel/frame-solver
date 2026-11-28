@@ -16,26 +16,27 @@ namespace Sopromat.App.Editor;
 public sealed class SchemeView : Control
 {
     // ---- Оформление: только функциональные цвета ----
-    private static readonly IBrush Back = Brushes.White;
-    private static readonly IPen GridPen = new Pen(new SolidColorBrush(Color.FromRgb(225, 225, 225)), 1);
-    private static readonly IPen AxisPen = new Pen(new SolidColorBrush(Color.FromRgb(200, 200, 200)), 1);
-    private static readonly IPen BarPen = new Pen(Brushes.Black, 2.2);
-    private static readonly IPen SelPen = new Pen(new SolidColorBrush(Color.FromRgb(255, 120, 0)), 4);
-    private static readonly IPen HoverPen = new Pen(new SolidColorBrush(Color.FromArgb(120, 0, 120, 255)), 6);
-    private static readonly IPen ThinPen = new Pen(Brushes.Black, 1);
-    private static readonly IBrush LoadBrush = new SolidColorBrush(Color.FromRgb(200, 0, 0));
+    private static readonly IBrush Back = Palette.ViewBackground;
+    private static readonly IPen GridPen = new Pen(new SolidColorBrush(Palette.Grid), 1);
+    private static readonly IPen AxisPen = new Pen(new SolidColorBrush(Palette.Axis), 1);
+    private static readonly IPen BarPen = new Pen(Palette.Bar, 2.2);
+    private static readonly IPen SelPen = new Pen(new SolidColorBrush(Palette.Selection), 4);
+    private static readonly IPen HoverPen = new Pen(new SolidColorBrush(Palette.Hover), 6);
+    private static readonly IPen ThinPen = new Pen(Palette.Symbol, 1);
+    private static readonly IPen ThickPen = new Pen(Palette.Symbol, 3);
+    private static readonly IBrush LoadBrush = new SolidColorBrush(Palette.Load);
     private static readonly IPen LoadPen = new Pen(LoadBrush, 1.4);
-    private static readonly IBrush ReactBrush = new SolidColorBrush(Color.FromRgb(0, 130, 0));
+    private static readonly IBrush ReactBrush = new SolidColorBrush(Palette.Reaction);
     private static readonly IPen ReactPen = new Pen(ReactBrush, 1.6);
-    private static readonly IPen PreviewPen = new Pen(new SolidColorBrush(Color.FromRgb(0, 120, 255)), 1.5, new DashStyle(new double[] { 4, 3 }, 0));
-    private static readonly IPen DeformPen = new Pen(new SolidColorBrush(Color.FromRgb(0, 90, 200)), 1.8, new DashStyle(new double[] { 5, 3 }, 0));
+    private static readonly IPen PreviewPen = new Pen(new SolidColorBrush(Palette.Preview), 1.5, new DashStyle(new double[] { 4, 3 }, 0));
+    private static readonly IPen DeformPen = new Pen(new SolidColorBrush(Palette.Deformed), 1.8, new DashStyle(new double[] { 5, 3 }, 0));
     private static readonly Typeface Font = new(FontFamily.Default);
 
     private static readonly Dictionary<ResultView, (Color color, string unit)> DiagramStyle = new()
     {
-        [ResultView.N] = (Color.FromRgb(150, 0, 150), "кН"),
-        [ResultView.Q] = (Color.FromRgb(0, 130, 0), "кН"),
-        [ResultView.M] = (Color.FromRgb(0, 70, 200), "кН·м"),
+        [ResultView.N] = (Palette.DiagramN, "кН"),
+        [ResultView.Q] = (Palette.DiagramQ, "кН"),
+        [ResultView.M] = (Palette.DiagramM, "кН·м"),
     };
 
     private EditorDocument? _doc;
@@ -452,8 +453,8 @@ public sealed class SchemeView : Control
             bool sel = _doc.Selected is Selection.NodeSel ns && ns.Id == n.Id;
             bool hov = hover is Selection.NodeSel hn2 && hn2.Id == n.Id;
             if (sel || hov) ctx.DrawEllipse(null, sel ? SelPen : HoverPen, p, 7, 7);
-            ctx.FillRectangle(Brushes.Black, new Rect(p.X - 2.5, p.Y - 2.5, 5, 5));
-            if (ShowNodeIds) Text(ctx, n.Id.ToString(CultureInfo.InvariantCulture), p + new Point(5, -16), 10, Brushes.DimGray);
+            ctx.FillRectangle(Palette.Bar, new Rect(p.X - 2.5, p.Y - 2.5, 5, 5));
+            if (ShowNodeIds) Text(ctx, n.Id.ToString(CultureInfo.InvariantCulture), p + new Point(5, -16), 10, Palette.NodeId);
         }
 
         if (ShowBarIds)
@@ -463,7 +464,7 @@ public sealed class SchemeView : Control
                 var mid = (a + b) / 2;
                 var label = Measure(bar.Id.ToString(CultureInfo.InvariantCulture), 10);
                 var r = new Rect(mid.X - label.Width / 2 - 3, mid.Y - label.Height / 2 - 1, label.Width + 6, label.Height + 2);
-                ctx.DrawRectangle(Brushes.White, ThinPen, r);
+                ctx.DrawRectangle(Palette.SymbolFill, ThinPen, r);
                 ctx.DrawText(label, new Point(r.X + 3, r.Y + 1));
             }
 
@@ -480,7 +481,7 @@ public sealed class SchemeView : Control
                 var a = ToScreen(cs.x, cs.y);
                 ctx.DrawLine(PreviewPen, a, sp);
                 double len = Math.Sqrt((sx - cs.x) * (sx - cs.x) + (sy - cs.y) * (sy - cs.y));
-                Text(ctx, $"L = {Units.Short(len)} м", sp + new Point(10, 6), 11, Brushes.SteelBlue);
+                Text(ctx, $"L = {Units.Short(len)} м", sp + new Point(10, 6), 11, PreviewPen.Brush!);
             }
             ctx.DrawRectangle(null, PreviewPen, new Rect(sp.X - 4, sp.Y - 4, 8, 8));
         }
@@ -514,8 +515,8 @@ public sealed class SchemeView : Control
         double len = Dist(a, b);
         if (len < 1) return;
         var dir = (b - a) / len;
-        if (bar.StartHinge) ctx.DrawEllipse(Brushes.White, ThinPen, a + dir * 8, 3.5, 3.5);
-        if (bar.EndHinge) ctx.DrawEllipse(Brushes.White, ThinPen, b - dir * 8, 3.5, 3.5);
+        if (bar.StartHinge) ctx.DrawEllipse(Palette.SymbolFill, ThinPen, a + dir * 8, 3.5, 3.5);
+        if (bar.EndHinge) ctx.DrawEllipse(Palette.SymbolFill, ThinPen, b - dir * 8, 3.5, 3.5);
     }
 
     private void DrawSupport(DrawingContext ctx, Support s)
@@ -540,27 +541,27 @@ public sealed class SchemeView : Control
         if (pinned || roller)
         {
             var tri = Poly(true, P(0, 0), P(-8, 14), P(8, 14));
-            ctx.DrawGeometry(Brushes.White, ThinPen, tri);
+            ctx.DrawGeometry(Palette.SymbolFill, ThinPen, tri);
             if (roller) { ctx.DrawLine(ThinPen, P(-11, 17), P(11, 17)); Ground(20, 11); }
             else Ground(14, 11);
         }
         else if (fixedSup)
         {
-            ctx.DrawLine(new Pen(Brushes.Black, 3), P(-12, 0), P(12, 0));
+            ctx.DrawLine(ThickPen, P(-12, 0), P(12, 0));
             Ground(0, 12);
         }
         else if (slider)
         {
-            ctx.DrawLine(new Pen(Brushes.Black, 3), P(-10, 0), P(10, 0));
-            ctx.DrawEllipse(Brushes.White, ThinPen, P(-5, 4), 3, 3);
-            ctx.DrawEllipse(Brushes.White, ThinPen, P(5, 4), 3, 3);
+            ctx.DrawLine(ThickPen, P(-10, 0), P(10, 0));
+            ctx.DrawEllipse(Palette.SymbolFill, ThinPen, P(-5, 4), 3, 3);
+            ctx.DrawEllipse(Palette.SymbolFill, ThinPen, P(5, 4), 3, 3);
             Ground(7, 11);
         }
         else
         {
             // Нестандартный набор связей: отдельные опорные стержни.
-            if (s.FixY) { ctx.DrawLine(ThinPen, P(0, 0), P(0, 16)); ctx.DrawEllipse(Brushes.White, ThinPen, P(0, 16), 2.5, 2.5); }
-            if (s.FixX) { ctx.DrawLine(ThinPen, P(0, 0), P(-16, 0)); ctx.DrawEllipse(Brushes.White, ThinPen, P(-16, 0), 2.5, 2.5); }
+            if (s.FixY) { ctx.DrawLine(ThinPen, P(0, 0), P(0, 16)); ctx.DrawEllipse(Palette.SymbolFill, ThinPen, P(0, 16), 2.5, 2.5); }
+            if (s.FixX) { ctx.DrawLine(ThinPen, P(0, 0), P(-16, 0)); ctx.DrawEllipse(Palette.SymbolFill, ThinPen, P(-16, 0), 2.5, 2.5); }
             if (s.FixRz) ctx.DrawRectangle(null, ThinPen, new Rect(p.X - 5, p.Y - 5, 10, 10));
         }
 
@@ -699,7 +700,7 @@ public sealed class SchemeView : Control
     {
         var quantity = View switch { ResultView.N => Quantity.N, ResultView.Q => Quantity.Q, _ => Quantity.M };
         var (color, unit) = DiagramStyle[View];
-        var fill = new SolidColorBrush(Color.FromArgb(40, color.R, color.G, color.B));
+        var fill = new SolidColorBrush(Color.FromArgb(55, color.R, color.G, color.B));
         var outline = new Pen(new SolidColorBrush(color), 1.4);
         var hatch = new Pen(new SolidColorBrush(Color.FromArgb(110, color.R, color.G, color.B)), 0.8);
         var textBrush = new SolidColorBrush(color);
@@ -726,12 +727,14 @@ public sealed class SchemeView : Control
                 // Ферменный стержень: цвет по знаку (синий — растяжение, красный — сжатие) и значение.
                 double n = br.Evaluate(Quantity.N, br.Length / 2);
                 if (Math.Abs(n) < 1e-6 * max) continue;
-                var c = n > 0 ? Color.FromRgb(0, 80, 220) : Color.FromRgb(210, 0, 0);
-                ctx.DrawLine(new Pen(new SolidColorBrush(Color.FromArgb(90, c.R, c.G, c.B)), 7), a, b2);
-                var mid = (a + b2) / 2 + new Point(-br.Sin, -br.Cos) * 12;
+                var c = n > 0 ? Palette.Tension : Palette.Compression;
+                ctx.DrawLine(new Pen(new SolidColorBrush(Color.FromArgb(170, c.R, c.G, c.B)), 6), a, b2);
+                double lenN = Dist(a, b2);
+                var dirN = lenN > 0 ? (b2 - a) / lenN : new Point(1, 0);
+                var mid = (a + b2) / 2 + new Point(-br.Sin, -br.Cos) * 12 + dirN * Math.Min(28, lenN / 4);
                 var ftN = Measure(Units.Short(n / Units.kN), 11, new SolidColorBrush(c));
                 var posN = mid - new Point(ftN.Width / 2, ftN.Height / 2);
-                ctx.FillRectangle(new SolidColorBrush(Color.FromArgb(220, 255, 255, 255)), new Rect(posN, new Size(ftN.Width, ftN.Height)));
+                ctx.FillRectangle(Palette.LabelBack, new Rect(posN, new Size(ftN.Width, ftN.Height)));
                 ctx.DrawText(ftN, posN);
                 continue;
             }
@@ -769,7 +772,7 @@ public sealed class SchemeView : Control
                 var rect = new Rect(pos, new Size(ft.Width, ft.Height));
                 if (placed.Any(r => r.Intersects(rect))) continue;
                 placed.Add(rect);
-                ctx.FillRectangle(new SolidColorBrush(Color.FromArgb(200, 255, 255, 255)), rect);
+                ctx.FillRectangle(Palette.LabelBack, rect);
                 ctx.DrawText(ft, pos);
             }
         }
@@ -794,10 +797,10 @@ public sealed class SchemeView : Control
             if (bar is null) continue;
             var (a, e) = BarScreen(bar);
             double k = b.Utilization;
-            var c = b.Status == Core.Design.StrengthStatus.NoData ? Color.FromRgb(150, 150, 150)
-                : k > 1 ? Color.FromRgb(220, 0, 0)
-                : k > 0.7 ? Color.FromRgb(240, 150, 0)
-                : Color.FromRgb(0, 160, 60);
+            var c = b.Status == Core.Design.StrengthStatus.NoData ? Palette.StressNoData
+                : k > 1 ? Palette.StressBad
+                : k > 0.7 ? Palette.StressHigh
+                : Palette.StressOk;
             ctx.DrawLine(new Pen(new SolidColorBrush(Color.FromArgb(140, c.R, c.G, c.B)), 9), a, e);
             string label = b.Status == Core.Design.StrengthStatus.NoData ? "нет данных" : k.ToString("F2", CultureInfo.InvariantCulture);
             double len = Dist(a, e);
@@ -806,7 +809,7 @@ public sealed class SchemeView : Control
             if (nrm.Y > 0) nrm = -nrm;
             var ft = Measure(label, 11, new SolidColorBrush(c));
             var at = (a + e) / 2 + nrm * 24 + dir * 18 - new Point(ft.Width / 2, ft.Height / 2);
-            ctx.FillRectangle(new SolidColorBrush(Color.FromArgb(220, 255, 255, 255)), new Rect(at, new Size(ft.Width, ft.Height)));
+            ctx.FillRectangle(Palette.LabelBack, new Rect(at, new Size(ft.Width, ft.Height)));
             ctx.DrawText(ft, at);
         }
         var worst = list.Where(b => b.Status != Core.Design.StrengthStatus.NoData).OrderByDescending(b => b.Utilization).FirstOrDefault();
@@ -892,7 +895,7 @@ public sealed class SchemeView : Control
         foreach (var line in lines)
         {
             var ft = Measure(line, 12);
-            ctx.FillRectangle(new SolidColorBrush(Color.FromArgb(220, 255, 255, 255)), new Rect(6, y, ft.Width + 8, ft.Height + 2));
+            ctx.FillRectangle(Palette.LabelBack, new Rect(6, y, ft.Width + 8, ft.Height + 2));
             ctx.DrawText(ft, new Point(10, y + 1));
             y += ft.Height + 3;
         }
@@ -924,7 +927,7 @@ public sealed class SchemeView : Control
     }
 
     private static FormattedText Measure(string text, double size, IBrush? brush = null) =>
-        new(text, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, Font, size, brush ?? Brushes.Black);
+        new(text, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, Font, size, brush ?? Palette.Text);
 
     private static void Text(DrawingContext ctx, string text, Point at, double size, IBrush brush) =>
         ctx.DrawText(Measure(text, size, brush), at);
