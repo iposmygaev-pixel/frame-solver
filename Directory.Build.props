@@ -6,5 +6,7 @@
     <LangVersion>latest</LangVersion>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <InvariantGlobalization>true</InvariantGlobalization>
+    <!-- Запуск на любой более новой версии .NET, если .NET 8 не установлен (например, только .NET 9/10/11). -->
+    <RollForward>LatestMajor</RollForward>
   </PropertyGroup>
 </Project>
