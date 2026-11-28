@@ -148,7 +148,7 @@ public static class ModelEditing
                     case BarPointLoad p when p.BarId == barId:
                         if (Math.Abs(p.Position - position) <= eps)
                         {
-                            var (gx, gy) = p.Axes == LoadAxes.Local ? (p.Fx * c - p.Fy * s, p.Fx * s + p.Fy * c) : (p.Fx, p.Fy);
+                            var (gx, gy) = LoadGeometry.GlobalForce(p, c, s);
                             result.Add(new NodalLoad(node.Id, gx, gy, p.Mz));
                         }
                         else if (p.Position > position)

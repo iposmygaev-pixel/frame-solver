@@ -3,4 +3,8 @@
   <PropertyGroup>
   </PropertyGroup>
 
+  <ItemGroup>
+    <InternalsVisibleTo Include="Sopromat.Core.Tests" />
+  </ItemGroup>
+
 </Project>

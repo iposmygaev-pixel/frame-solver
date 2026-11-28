@@ -1,0 +1,220 @@
+using System.Globalization;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Media;
+using Sopromat.Core.Editing;
+using Sopromat.Core.Model;
+using Sopromat.Core.Results;
+
+namespace Sopromat.App.Editor;
+/// <summary>Холст схемы: отрисовка результатов — эпюры, деформированная схема, реакции, проверка прочности.</summary>
+public sealed partial class SchemeView
+{
+    // ---- Эпюры ----
+
+    private void DrawDiagrams(DrawingContext ctx, LoadCaseResult result)
+    {
+        var quantity = View switch { ResultView.N => Quantity.N, ResultView.Q => Quantity.Q, _ => Quantity.M };
+        var (color, unit) = DiagramStyle[View];
+        var fill = new SolidColorBrush(Color.FromArgb(55, color.R, color.G, color.B));
+        var outline = new Pen(new SolidColorBrush(color), 1.4);
+        var hatch = new Pen(new SolidColorBrush(Color.FromArgb(110, color.R, color.G, color.B)), 0.8);
+        var textBrush = new SolidColorBrush(color);
+
+        if (!ReferenceEquals(_diagramKey.result, result) || _diagramKey.quantity != quantity)
+        {
+            _diagramData = result.Bars.Values.Select(b => (b, b.Sample(quantity, 25), b.Extremes(quantity))).ToList();
+            _diagramKey = (result, quantity);
+        }
+        var data = _diagramData;
+        double max = data.Select(d => Math.Max(Math.Abs(d.ext.Max), Math.Abs(d.ext.Min))).DefaultIfEmpty(0).Max();
+        if (max < 1e-9) return;
+        double k = 55 * DiagramScale / max;
+        // M откладывается на растянутом волокне (−y местной оси), N и Q — по +y.
+        double sign = quantity == Quantity.M ? -1 : 1;
+
+        foreach (var (br, pts, ext) in data)
+        {
+            var bar = Ix.Bars.GetValueOrDefault(br.BarId);
+            if (bar is null) continue;
+            var (a, b2) = BarScreen(bar);
+            if (quantity == Quantity.N && bar.IsTruss)
+            {
+                // Ферменный стержень: цвет по знаку (синий — растяжение, красный — сжатие) и значение.
+                double n = br.Evaluate(Quantity.N, br.Length / 2);
+                if (Math.Abs(n) < 1e-6 * max) continue;
+                var c = n > 0 ? Palette.Tension : Palette.Compression;
+                ctx.DrawLine(new Pen(new SolidColorBrush(Color.FromArgb(170, c.R, c.G, c.B)), 6), a, b2);
+                double lenN = Dist(a, b2);
+                var dirN = lenN > 0 ? (b2 - a) / lenN : new Point(1, 0);
+                var mid = (a + b2) / 2 + new Point(-br.Sin, -br.Cos) * 12 + dirN * Math.Min(28, lenN / 4);
+                var ftN = Measure(Units.Short(n / Units.kN), 11, new SolidColorBrush(c));
+                var posN = mid - new Point(ftN.Width / 2, ftN.Height / 2);
+                ctx.FillRectangle(Palette.LabelBack, new Rect(posN, new Size(ftN.Width, ftN.Height)));
+                ctx.DrawText(ftN, posN);
+                continue;
+            }
+            var along = new Point(br.Cos * _scale, -br.Sin * _scale);
+            var ey = new Point(-br.Sin, -br.Cos);
+            Point Base(double x) => a + along * x;
+            Point Ord(double x, double v) => Base(x) + ey * (v * k * sign);
+
+            var poly = new List<Point> { Base(0) };
+            poly.AddRange(pts.Select(pt => Ord(pt.X, pt.Value)));
+            poly.Add(Base(br.Length));
+            ctx.DrawGeometry(fill, null, Poly(true, poly.ToArray()));
+            foreach (var pt in pts) ctx.DrawLine(hatch, Base(pt.X), Ord(pt.X, pt.Value));
+            ctx.DrawGeometry(null, outline, Poly(false, pts.Select(pt => Ord(pt.X, pt.Value)).ToArray()));
+
+            // Подписи: концы и внутренние экстремумы.
+            var labels = new List<(double x, double v)> { (0, pts[0].Value), (br.Length, pts[^1].Value) };
+            foreach (var (x, v) in new[] { (ext.XMax, ext.Max), (ext.XMin, ext.Min) })
+                if (x > 1e-3 * br.Length && x < br.Length * (1 - 1e-3)) labels.Add((x, v));
+            // Скачки в точках разрыва
+            foreach (double bx in br.Breakpoints.Skip(1).SkipLast(1))
+            {
+                double l = br.Evaluate(quantity, bx, Side.Left), r = br.Evaluate(quantity, bx, Side.Right);
+                labels.Add((bx, l));
+                if (Math.Abs(l - r) > 1e-6 * max) labels.Add((bx, r));
+            }
+            var placed = new List<Rect>();
+            foreach (var (x, v) in labels)
+            {
+                if (Math.Abs(v) < 1e-4 * max) continue;
+                var ft = Measure(Units.Short(v / Units.kN), 11, textBrush);
+                var o = Ord(x, v);
+                var dirOut = ey * (Math.Sign(v * sign) == 0 ? 1 : Math.Sign(v * sign));
+                var pos = o + dirOut * 8 - new Point(ft.Width / 2, ft.Height / 2);
+                var rect = new Rect(pos, new Size(ft.Width, ft.Height));
+                if (placed.Any(r => r.Intersects(rect))) continue;
+                placed.Add(rect);
+                ctx.FillRectangle(Palette.LabelBack, rect);
+                ctx.DrawText(ft, pos);
+            }
+        }
+        _legendExtra = $"{View}, {unit}: max {Units.Short(data.Max(d => d.ext.Max) / Units.kN)}, min {Units.Short(data.Min(d => d.ext.Min) / Units.kN)}";
+    }
+
+    private string? _legendExtra;
+
+    // Кэш эпюр и деформированной схемы: пересчёт только при смене результата или вида, а не на каждое движение мыши.
+    private (LoadCaseResult? result, Quantity quantity) _diagramKey;
+    private List<(BarResult bar, IReadOnlyList<DiagramPoint> pts, Extremum ext)> _diagramData = new();
+    private LoadCaseResult? _deformedKey;
+    private List<(BarResult bar, (double x, (double Dx, double Dy) d)[] pts)> _deformedData = new();
+
+    private void DrawStrength(DrawingContext ctx)
+    {
+        var list = _doc!.Strength;
+        if (list.Count == 0) return;
+        foreach (var b in list)
+        {
+            var bar = Ix.Bars.GetValueOrDefault(b.BarId);
+            if (bar is null) continue;
+            var (a, e) = BarScreen(bar);
+            double k = b.Utilization;
+            var c = b.Status == Core.Design.StrengthStatus.NoData ? Palette.StressNoData
+                : k > 1 ? Palette.StressBad
+                : k > 0.7 ? Palette.StressHigh
+                : Palette.StressOk;
+            ctx.DrawLine(new Pen(new SolidColorBrush(Color.FromArgb(140, c.R, c.G, c.B)), 9), a, e);
+            string label = b.Status == Core.Design.StrengthStatus.NoData ? "нет данных" : k.ToString("F2", CultureInfo.InvariantCulture);
+            double len = Dist(a, e);
+            var dir = len > 0 ? (e - a) / len : new Point(1, 0);
+            var nrm = new Point(dir.Y, -dir.X);
+            if (nrm.Y > 0) nrm = -nrm;
+            var ft = Measure(label, 11, new SolidColorBrush(c));
+            var at = (a + e) / 2 + nrm * 24 + dir * 18 - new Point(ft.Width / 2, ft.Height / 2);
+            ctx.FillRectangle(Palette.LabelBack, new Rect(at, new Size(ft.Width, ft.Height)));
+            ctx.DrawText(ft, at);
+        }
+        var worst = list.Where(b => b.Status != Core.Design.StrengthStatus.NoData).OrderByDescending(b => b.Utilization).FirstOrDefault();
+        _legendExtra = worst is null
+            ? "σ/[σ]: нет данных для проверки (задайте W сечений и σт материалов)"
+            : $"σ/[σ] по огибающей, n = {_doc.Model.Design.SafetyFactor:0.##}: max K = {worst.Utilization:F2} (стержень {worst.BarId}, σ = {worst.SigmaMax / 1e6:F1} МПа)";
+    }
+
+    private void DrawDeformed(DrawingContext ctx, LoadCaseResult result)
+    {
+        if (!ReferenceEquals(_deformedKey, result))
+        {
+            _deformedData = result.Bars.Values.Select(b =>
+            {
+                var xs = Enumerable.Range(0, 41).Select(i => b.Length * i / 40.0).ToArray();
+                return (b, xs.Select(x => (x, b.GlobalDisplacement(x))).ToArray());
+            }).ToList();
+            _deformedKey = result;
+        }
+        var shapes = _deformedData;
+        double umax = shapes.SelectMany(s => s.pts).Select(p => Math.Sqrt(p.d.Dx * p.d.Dx + p.d.Dy * p.d.Dy)).DefaultIfEmpty(0).Max();
+        if (umax < 1e-15) { _legendExtra = "Перемещения равны нулю"; return; }
+        double target = 40 * DiagramScale / _scale; // ~40 пикселей при наибольшем перемещении
+        double k = target / umax;
+        foreach (var (br, pts) in shapes)
+        {
+            var bar = Ix.Bars.GetValueOrDefault(br.BarId);
+            if (bar is null) continue;
+            var n1 = NodeById(bar.StartNodeId);
+            var screen = pts.Select(p => ToScreen(n1.X + br.Cos * p.x + p.d.Dx * k, n1.Y + br.Sin * p.x + p.d.Dy * k)).ToArray();
+            ctx.DrawGeometry(null, DeformPen, Poly(false, screen));
+        }
+        var maxNode = result.Displacements.Values.OrderByDescending(d => d.Ux * d.Ux + d.Uy * d.Uy).FirstOrDefault();
+        _legendExtra = $"Деформированная схема: |u|max = {Units.Short(umax / Units.mm)} мм (узел {maxNode.NodeId}: " +
+                       $"ux = {Units.Short(maxNode.Ux / Units.mm)}, uy = {Units.Short(maxNode.Uy / Units.mm)} мм), масштаб ×{k:F0}";
+    }
+
+    private void DrawReactions(DrawingContext ctx, LoadCaseResult result)
+    {
+        foreach (var r in result.Reactions)
+        {
+            if (Ix.Nodes.GetValueOrDefault(r.NodeId) is not { } node) continue;
+            var p = ToScreen(node.X, node.Y);
+            void Force(double v, Point dir, Point labelShift)
+            {
+                if (Math.Abs(v) < 1e-6) return;
+                var d = dir * Math.Sign(v);
+                var tip = p - d * 24;
+                var tail = tip - d * 34;
+                Arrow(ctx, tail, tip, ReactPen, ReactBrush);
+                Text(ctx, Units.Short(Math.Abs(v) / Units.kN), tail + labelShift, 11, ReactBrush);
+            }
+            Force(r.Rx, new Point(1, 0), new Point(-12, 2));
+            Force(r.Ry, new Point(0, -1), new Point(4, -6));
+            if (Math.Abs(r.Mz) > 1e-6)
+            {
+                const double rad = 30;
+                double sign = Math.Sign(r.Mz);
+                var pts = Enumerable.Range(0, 16).Select(k =>
+                {
+                    double t = (200 + 100.0 * k / 15) * Math.PI / 180;
+                    if (sign < 0) t = (340 - 100.0 * k / 15) * Math.PI / 180;
+                    return p + new Point(Math.Cos(t) * rad, -Math.Sin(t) * rad);
+                }).ToArray();
+                ctx.DrawGeometry(null, ReactPen, Poly(false, pts));
+                Arrow(ctx, pts[^2], pts[^1], ReactPen, ReactBrush, 0);
+                Text(ctx, Units.Short(Math.Abs(r.Mz) / Units.kN) + " кН·м", p + new Point(-rad - 10, rad + 2), 11, ReactBrush);
+            }
+        }
+    }
+
+    private void DrawLegend(DrawingContext ctx, LoadCaseResult? result)
+    {
+        if (_doc is null) return;
+        string caseName = _doc.ActiveKey > 0
+            ? _doc.Model.LoadCases.FirstOrDefault(c => c.Id == _doc.ActiveKey)?.Name ?? ""
+            : "Сочетание: " + (_doc.Model.Combinations.FirstOrDefault(c => c.Id == -_doc.ActiveKey)?.Name ?? "");
+        var lines = new List<string> { caseName };
+        if (View != ResultView.None && _legendExtra is not null) lines.Add(_legendExtra);
+        if (ShowReactions && result is not null) lines.Add("Реакции — зелёным, кН / кН·м");
+        _legendExtra = null;
+        double y = 6;
+        foreach (var line in lines)
+        {
+            var ft = Measure(line, 12);
+            ctx.FillRectangle(Palette.LabelBack, new Rect(6, y, ft.Width + 8, ft.Height + 2));
+            ctx.DrawText(ft, new Point(10, y + 1));
+            y += ft.Height + 3;
+        }
+    }
+}

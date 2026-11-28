@@ -69,3 +69,14 @@ dotnet publish src/Sopromat.App -c Release -r win-x64 --self-contained true -p:P
 ```bash
 dotnet run --project src/Sopromat.Cli -- example frame examples/frame.sopromat.json
 ```
+
+## Устройство кода
+- `Sopromat.Core` — расчёт без UI и ввода-вывода:
+  - `Model/` — модель, `ModelIndex` (поиск по номерам за O(1)), `LoadGeometry` (направления и оси нагрузок — только здесь);
+  - `Analysis/` — конечный элемент, сборка, ленточный решатель Холецкого с перенумерацией узлов (обратный Катхилл–Макки);
+  - `Results/` — усилия и перемещения в сечениях; `Design/` — проверка прочности и подбор профиля; `Editing/` — операции редактирования.
+- `Sopromat.App` — интерфейс. Главное окно разбито по ответственности:
+  `MainWindow.axaml.cs` (состояние, обновление), `.Tools.cs` (инструменты), `.Tables.cs` (таблицы),
+  `.Tree.cs` (дерево и нижняя панель, ключи разделов — `PanelKey`), `.Commands.cs` (клавиатура, файлы, меню).
+  Холст: `SchemeView.cs` (ввод, привязка), `.Render.cs` (модель), `.Results.cs` (эпюры, прочность).
+- Все изменения модели из интерфейса — только через `EditorDocument.Edit` (отмена, пересчёт, откат при ошибке).

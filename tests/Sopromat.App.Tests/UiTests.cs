@@ -104,14 +104,14 @@ public class UiTests
         tree.SelectedItem = wind;
         Dispatcher.UIThread.RunJobs();
         Assert.Equal(2, w.Document.ActiveKey);
-        Assert.Equal("loads", w.CurrentPanel);
+        Assert.Equal(MainWindow.PanelKey.Loads, w.CurrentPanel);
 
         // Щелчок по узлу на схеме открывает таблицу узлов
         w.Document.Select(new Selection.NodeSel(2));
-        Assert.Equal("nodes", w.CurrentPanel);
+        Assert.Equal(MainWindow.PanelKey.Nodes, w.CurrentPanel);
         Shot(w, "tree-nodes");
 
-        w.ShowPanel("strength");
+        w.ShowPanel(MainWindow.PanelKey.Strength);
         Shot(w, "tree-strength");
     }
 
@@ -158,16 +158,16 @@ public class UiTests
         w.Document.SetActive(-1);
         w.SelectView(ResultView.M);
         Assert.True(w.Document.ActiveResult!.IsCombination);
-        w.ShowPanel("forces");
+        w.ShowPanel(MainWindow.PanelKey.Forces);
         Shot(w, "frame-combination-M-results");
         w.Document.SetActive(1);
-        w.ShowPanel("loads");
+        w.ShowPanel(MainWindow.PanelKey.Loads);
         Shot(w, "frame-loads-table");
-        w.ShowPanel("strength");
+        w.ShowPanel(MainWindow.PanelKey.Strength);
         w.SelectView(ResultView.Stress);
         Assert.Equal(3, w.Document.Strength.Count);
         Shot(w, "frame-strength");
-        w.ShowPanel("sections");
+        w.ShowPanel(MainWindow.PanelKey.Sections);
         Shot(w, "frame-sections");
     }
 }

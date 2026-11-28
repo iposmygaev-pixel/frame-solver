@@ -117,24 +117,16 @@ internal sealed class FrameElement
             {
                 case BarPointLoad p when p.BarId == Bar.Id:
                 {
-                    var (px, py) = p.Axes == LoadAxes.Local ? (p.Fx, p.Fy) : ToLocal(p.Fx, p.Fy);
+                    var (px, py) = LoadGeometry.LocalForce(p, Cos, Sin);
                     set.Points.Add(new LocalPoint(p.Position, px, py, p.Mz));
                     break;
                 }
                 case BarDistributedLoad d when d.BarId == Bar.Id:
                 {
                     double a = d.Start, b = d.End ?? L;
-                    (double dx, double dy) dir = d.Direction switch
-                    {
-                        LoadDirection.GlobalX => (1, 0),
-                        LoadDirection.GlobalY => (0, 1),
-                        LoadDirection.LocalX => (Cos, Sin),
-                        _ => (-Sin, Cos),
-                    };
-                    double factor = 1;
-                    if (d.Projected && d.Direction == LoadDirection.GlobalY) factor = Math.Abs(Cos);
-                    if (d.Projected && d.Direction == LoadDirection.GlobalX) factor = Math.Abs(Sin);
-                    var (cx, cy) = ToLocal(dir.dx, dir.dy);
+                    var (dx, dy) = LoadGeometry.Direction(d.Direction, Cos, Sin);
+                    double factor = LoadGeometry.ProjectionFactor(d, Cos, Sin);
+                    var (cx, cy) = ToLocal(dx, dy);
                     set.Distributed.Add(new LocalDistributed(a, b,
                         d.Q1 * factor * cx, d.Q2 * factor * cx,
                         d.Q1 * factor * cy, d.Q2 * factor * cy));
@@ -232,8 +224,8 @@ internal sealed class FrameElement
         return (u, f);
     }
 
-    public (double x, double y) ToLocal(double gx, double gy) => (gx * Cos + gy * Sin, -gx * Sin + gy * Cos);
-    public (double x, double y) ToGlobal(double lx, double ly) => (lx * Cos - ly * Sin, lx * Sin + ly * Cos);
+    public (double x, double y) ToLocal(double gx, double gy) => LoadGeometry.ToLocal(gx, gy, Cos, Sin);
+    public (double x, double y) ToGlobal(double lx, double ly) => LoadGeometry.ToGlobal(lx, ly, Cos, Sin);
 
     private double[,] Transformation()
     {
