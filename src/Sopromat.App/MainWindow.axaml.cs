@@ -12,6 +12,8 @@ using Avalonia.Platform.Storage;
 using Avalonia.VisualTree;
 using Sopromat.App.Editor;
 using Sopromat.App.Tables;
+using Sopromat.Core.Catalogs;
+using Sopromat.Core.Design;
 using Sopromat.Core.Editing;
 using Sopromat.Core.Model;
 using Sopromat.Core.Results;
@@ -44,6 +46,10 @@ public partial class MainWindow : Window
     private readonly ObservableCollection<ReactionRow> _reactions = new();
     private readonly ObservableCollection<DisplacementRow> _displacements = new();
     private readonly ObservableCollection<ForceRow> _forces = new();
+    private readonly ObservableCollection<StrengthRow> _strength = new();
+    private DataGrid _sectionsGrid = null!;
+    private TextBlock _strengthSummary = null!;
+    private TextBox _safetyBox = null!;
 
     private readonly Dictionary<DataGrid, Action<IList<object>>> _deleteRows = new();
     private DataGrid _nodesGrid = null!, _barsGrid = null!, _nodalGrid = null!, _pointGrid = null!, _distGrid = null!;
@@ -135,6 +141,7 @@ public partial class MainWindow : Window
         (ResultView v, string text)[] views =
         {
             (ResultView.None, "Схема"), (ResultView.N, "N"), (ResultView.Q, "Q"), (ResultView.M, "M"), (ResultView.Deformed, "Деформ."),
+            (ResultView.Stress, "σ/[σ]"),
         };
         int k = 0;
         foreach (var (v, text) in views)
@@ -322,14 +329,16 @@ public partial class MainWindow : Window
         foreach (var g in new[] { _nodalGrid, _pointGrid, _distGrid })
             Register(g, rows => DeleteLoads(rows.Cast<object>()));
 
-        var sectionsGrid = GridFactory.Grid(_sections).Text("№", nameof(SectionRow.Id), true, 48)
-            .Text("Название", nameof(SectionRow.Name), width: 210)
+        var sectionsGrid = _sectionsGrid = GridFactory.Grid(_sections).Text("№", nameof(SectionRow.Id), true, 48)
+            .Text("Название", nameof(SectionRow.Name), width: 200)
             .Text("A, см²", nameof(SectionRow.A)).Text("I, см⁴", nameof(SectionRow.I), width: 80)
+            .Text("W, см³", nameof(SectionRow.W), width: 76)
             .Text("Стержней", nameof(SectionRow.Used), true, 70);
         Register(sectionsGrid, rows => DeleteUsed(rows.Cast<SectionRow>().Select(r => r.Id), isSection: true));
 
         var materialsGrid = GridFactory.Grid(_materials).Text("№", nameof(MaterialRow.Id), true, 48)
-            .Text("Название", nameof(MaterialRow.Name), width: 200).Text("E, МПа", nameof(MaterialRow.E), width: 100);
+            .Text("Название", nameof(MaterialRow.Name), width: 220).Text("E, МПа", nameof(MaterialRow.E), width: 90)
+            .Text("σт, МПа", nameof(MaterialRow.Yield), width: 76).Text("σв, МПа", nameof(MaterialRow.Ultimate), width: 76);
         Register(materialsGrid, rows => DeleteUsed(rows.Cast<MaterialRow>().Select(r => r.Id), isSection: false));
 
         var casesGrid = GridFactory.Grid(_cases).Text("№", nameof(LoadCaseRow.Id), true, 48)
@@ -349,6 +358,44 @@ public partial class MainWindow : Window
             .Text("M max", "MMax", true, 76).Text("x", "XMax", true, 50).Text("M min", "MMin", true, 76).Text("x", "XMin", true, 50)
             .Text("|w| мм", "WMax", true, 60);
 
+        var strengthGrid = GridFactory.Grid(_strength, readOnly: true).Text("Ст.", "Bar", true, 48)
+            .Text("Статус", "Status", true, 110)
+            .Text("K = σ/[σ]", "K", true, 90).Text("n факт", "Safety", true, 80)
+            .Text("σmax, МПа", "Sigma", true, 96).Text("[σ], МПа", "Allowable", true, 90)
+            .Text("x, м", "X", true, 64).Text("Загружение", "Case", true, 150)
+            .Text("Сечение", "Section", true, 170).Text("Материал", "Material", true, 170);
+        strengthGrid.LoadingRow += (_, e) =>
+        {
+            e.Row.Background = (e.Row.DataContext as StrengthRow)?.State switch
+            {
+                StrengthStatus.Exceeded => new SolidColorBrush(Color.FromRgb(255, 215, 215)),
+                StrengthStatus.NoData => new SolidColorBrush(Color.FromRgb(235, 235, 235)),
+                _ => Brushes.Transparent,
+            };
+        };
+        _strengthSummary = new TextBlock { Margin = new Thickness(2, 4), TextWrapping = TextWrapping.Wrap };
+        _safetyBox = new TextBox { Width = 60 };
+        _safetyBox.LostFocus += (_, _) => ApplySafety();
+        _safetyBox.KeyDown += (_, e) => { if (e.Key == Key.Enter) { ApplySafety(); e.Handled = true; } };
+        var strengthHeader = new StackPanel
+        {
+            Children =
+            {
+                new StackPanel
+                {
+                    Orientation = Orientation.Horizontal,
+                    Children =
+                    {
+                        new TextBlock { Text = "Коэффициент запаса n =", Classes = { "label" }, Margin = new Thickness(2, 0, 4, 0) },
+                        _safetyBox,
+                        new TextBlock { Text = "[σ] = σт / n.  σ = |N|/A + |M|/W, по огибающей всех загружений и сочетаний.", Classes = { "label" }, Foreground = Brushes.DimGray },
+                    },
+                },
+                _strengthSummary,
+            },
+        };
+        DockPanel.SetDock(strengthHeader, Dock.Top);
+
         _nodesTab = new TabItem { Header = "Узлы", Content = Panel(_nodesGrid, ("Добавить узел", () => _doc.Edit(m => m.AddNode(0, 0)))) };
         _barsTab = new TabItem { Header = "Стержни", Content = Panel(_barsGrid) };
         _loadsCaption = new TextBlock { FontWeight = FontWeight.SemiBold, Margin = new Thickness(2, 2, 2, 4) };
@@ -365,9 +412,15 @@ public partial class MainWindow : Window
                 Header = "Сечения",
                 Content = Stack(
                     ("Сечения", Panel(sectionsGrid,
-                        ("Добавить", () => _doc.Edit(m => m.AddSection(new Section(0, "Новое сечение", 26.8e-4, 1840e-8)))),
-                        ("Прямоугольник…", () => AddRectangleSection()))),
-                    ("Материалы", Panel(materialsGrid, ("Добавить", () => _doc.Edit(m => m.AddMaterial("Сталь", 2.06e11)))))),
+                        ("Из сортамента…", AddCatalogSection),
+                        ("Прямоугольник…", () => AddShapeSection(ShapeKind.Rectangle)),
+                        ("Круг…", () => AddShapeSection(ShapeKind.Circle)),
+                        ("Труба круглая…", () => AddShapeSection(ShapeKind.Pipe)),
+                        ("Труба прямоуг.…", () => AddShapeSection(ShapeKind.RectTube)),
+                        ("Подобрать профиль", SelectProfileForSection))),
+                    ("Материалы", Panel(materialsGrid,
+                        ("Из справочника…", AddCatalogMaterial),
+                        ("Добавить", () => _doc.Edit(m => m.AddMaterial(Material.Steel())))))),
             },
             new TabItem
             {
@@ -384,6 +437,7 @@ public partial class MainWindow : Window
                     ("Перемещения узлов", dispGrid),
                     ("Усилия в стержнях: начало / конец, экстремумы M (кН, кН·м, м)", forcesGrid)),
             },
+            new TabItem { Header = "Прочность", Content = new DockPanel { Children = { strengthHeader, strengthGrid } } },
         };
 
         foreach (var (grid, sel) in new (DataGrid, Func<object, Selection?>)[]
@@ -444,10 +498,10 @@ public partial class MainWindow : Window
 
     private static Control Buttons(params (string text, Action action)[] buttons)
     {
-        var sp = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 3), Spacing = 4 };
+        var sp = new WrapPanel { Margin = new Thickness(0, 0, 0, 3) };
         foreach (var (text, action) in buttons)
         {
-            var b = new Button { Content = text, Padding = new Thickness(8, 2) };
+            var b = new Button { Content = text, Padding = new Thickness(8, 2), Margin = new Thickness(0, 0, 4, 3) };
             b.Click += (_, _) => action();
             sp.Children.Add(b);
         }
@@ -512,14 +566,83 @@ public partial class MainWindow : Window
         });
     }
 
-    private async void AddRectangleSection()
+    private enum ShapeKind { Rectangle, Circle, Pipe, RectTube }
+
+    private async void AddShapeSection(ShapeKind kind)
     {
-        var text = await Dialogs.Prompt(this, "Прямоугольное сечение", "Ширина b и высота h, мм (через пробел):", "200 400");
+        var (title, prompt, initial, count) = kind switch
+        {
+            ShapeKind.Rectangle => ("Прямоугольное сечение", "Ширина b и высота h (h — в плоскости изгиба), мм:", "40 80", 2),
+            ShapeKind.Circle => ("Круглое сечение", "Диаметр d, мм:", "50", 1),
+            ShapeKind.Pipe => ("Труба круглая", "Наружный диаметр D и толщина стенки t, мм:", "57 3.5", 2),
+            _ => ("Труба прямоугольная", "Ширина b, высота h (в плоскости изгиба) и толщина t, мм:", "60 80 4", 3),
+        };
+        var text = await Dialogs.Prompt(this, title, prompt, initial);
         if (text is null) return;
-        var parts = text.Split(new[] { ' ', ';', 'x', '×' }, StringSplitOptions.RemoveEmptyEntries);
-        if (parts.Length == 2 && TryParse(parts[0], out double b) && TryParse(parts[1], out double h) && b > 0 && h > 0)
-            _doc.Edit(m => m.AddSection(Section.Rectangle(0, b * mm, h * mm)));
-        else ShowMessage("Неверные размеры сечения.", error: true);
+        var parts = text.Split(new[] { ' ', ';', 'x', 'х', '×' }, StringSplitOptions.RemoveEmptyEntries);
+        var v = new double[parts.Length];
+        bool ok = parts.Length == count;
+        for (int i = 0; ok && i < parts.Length; i++) ok = TryParse(parts[i], out v[i]) && v[i] > 0;
+        if (ok && kind == ShapeKind.Pipe) ok = 2 * v[1] < v[0];
+        if (ok && kind == ShapeKind.RectTube) ok = 2 * v[2] < Math.Min(v[0], v[1]);
+        if (!ok) { ShowMessage("Неверные размеры сечения.", error: true); return; }
+        var section = kind switch
+        {
+            ShapeKind.Rectangle => Section.Rectangle(0, v[0] * mm, v[1] * mm),
+            ShapeKind.Circle => Section.Circle(0, v[0] * mm),
+            ShapeKind.Pipe => Section.Pipe(0, v[0] * mm, v[1] * mm),
+            _ => Section.RectangularTube(0, v[0] * mm, v[1] * mm, v[2] * mm),
+        };
+        _doc.Edit(m => m.AddSection(section));
+    }
+
+    private async void AddCatalogSection()
+    {
+        var all = Catalog.Families.SelectMany(f => f.Profiles).ToList();
+        var items = all.Select(p => $"{p.Name}   A = {Short(p.A / cm2)} см², I = {Short(p.I / cm4)} см⁴, W = {Short(p.W / cm3)} см³").ToList();
+        int k = await Dialogs.Choose(this, "Сортамент", "Профиль (изгиб в плоскости стенки):", items);
+        if (k < 0) return;
+        _doc.Edit(m => m.AddSection(all[k].Clone(0)));
+    }
+
+    private async void AddCatalogMaterial()
+    {
+        var items = Catalog.Materials.Select(x =>
+            $"{x.Name}   E = {Short(x.E / MPa)} МПа, σт = {Short(x.YieldStrength / MPa)} МПа, σв = {Short(x.UltimateStrength / MPa)} МПа").ToList();
+        int k = await Dialogs.Choose(this, "Справочник материалов", "Типовые значения; уточняйте по сертификату на прокат:", items);
+        if (k < 0) return;
+        _doc.Edit(m => m.AddMaterial(Catalog.Materials[k].Clone()));
+    }
+
+    /// <summary>Подбор наименьшего по массе профиля для выбранного в таблице сечения.</summary>
+    private async void SelectProfileForSection()
+    {
+        if (_sectionsGrid.SelectedItem is not SectionRow row) { ShowMessage("Выберите сечение в таблице.", error: true); return; }
+        if (_doc.Result is null) { ShowMessage("Подбор невозможен: расчёт не выполнен. " + _doc.Error, error: true); return; }
+        if (_doc.Model.Bars.All(b => b.SectionId != row.Id)) { ShowMessage("Это сечение не назначено ни одному стержню.", error: true); return; }
+        var section = _doc.Model.Sections.First(s => s.Id == row.Id);
+        var families = Catalog.Families.ToList();
+        int k = await Dialogs.Choose(this, "Подбор профиля", $"Подобрать «{section.Name}» из семейства:", families.Select(f => f.Name).ToList(),
+            Math.Max(0, families.IndexOf(Catalog.FamilyOf(section) ?? families[0])));
+        if (k < 0) return;
+        var chosen = StrengthCheck.SelectProfile(_doc.Model, row.Id, families[k].Profiles);
+        if (chosen is null)
+        {
+            ShowMessage($"В семействе «{families[k].Name}» нет профиля, удовлетворяющего условию прочности.", error: true);
+            return;
+        }
+        _doc.Edit(m =>
+        {
+            var s = m.Sections.First(x => x.Id == row.Id);
+            s.Name = chosen.Name; s.A = chosen.A; s.I = chosen.I; s.W = chosen.W;
+        });
+        ShowMessage($"Подобрано: {chosen.Name} (для всех стержней с этим сечением).");
+    }
+
+    private void ApplySafety()
+    {
+        if (TryParse(_safetyBox.Text, out double n) && n > 0) _doc.Edit(m => m.Design.SafetyFactor = n);
+        else _safetyBox.Text = _doc.Model.Design.SafetyFactor.ToString("0.###", Culture);
     }
 
     // ================= Обновление =================
@@ -553,6 +676,7 @@ public partial class MainWindow : Window
             _loadsCaption.Text = lc is null ? "Выбрано сочетание — нагрузки редактируются в загружениях." : $"Загружение {lc.Id}. {lc.Name}";
 
             RefreshResults();
+            RefreshStrength();
 
             if (_doc.Error is { } err)
             {
@@ -592,6 +716,44 @@ public partial class MainWindow : Window
                 K2(mx.Max), mx.XMax.ToString("F2", Culture), K2(mx.Min), mx.XMin.ToString("F2", Culture),
                 (Math.Abs(w.AbsMax) / mm).ToString("F2", Culture));
         }));
+    }
+
+    private void RefreshStrength()
+    {
+        var m = _doc.Model;
+        if (!_safetyBox.IsFocused) _safetyBox.Text = m.Design.SafetyFactor.ToString("0.###", Culture);
+        var list = _doc.Strength;
+        if (list.Count == 0)
+        {
+            _strength.Clear();
+            _strengthSummary.Text = "Проверка не выполнена: " + (_doc.Error ?? "нет результатов расчёта.");
+            return;
+        }
+        GridFactory.Replace(_strength, list.Select(b =>
+        {
+            var sec = m.Sections.First(s => s.Id == b.SectionId);
+            var mat = m.Materials.First(x => x.Id == b.MaterialId);
+            string status = b.Status switch
+            {
+                StrengthStatus.Ok => "OK",
+                StrengthStatus.Exceeded => "ПРЕВЫШЕНИЕ",
+                _ => sec.W <= 0 ? "нет W сечения" : "нет σт",
+            };
+            bool data = b.Status != StrengthStatus.NoData;
+            return new StrengthRow(b.BarId, sec.Name, mat.Name,
+                (b.SigmaMax / MPa).ToString("F1", Culture),
+                data ? (b.Allowable / MPa).ToString("F1", Culture) : "—",
+                data ? b.Utilization.ToString("F2", Culture) : "—",
+                data ? (b.SigmaMax > 0 ? b.ActualSafety(mat.YieldStrength).ToString("F2", Culture) : "∞") : "—",
+                b.X.ToString("F2", Culture), b.CaseName, status, b.Status);
+        }));
+        var checkedBars = list.Where(b => b.Status != StrengthStatus.NoData).ToList();
+        int bad = list.Count(b => b.Status == StrengthStatus.Exceeded), noData = list.Count(b => b.Status == StrengthStatus.NoData);
+        string worst = checkedBars.Count == 0 ? "" :
+            checkedBars.MaxBy(b => b.Utilization) is { } w ? $"Наибольший K = {w.Utilization:F2} (стержень {w.BarId}, «{w.CaseName}»). " : "";
+        _strengthSummary.Text = worst + (bad == 0 ? "Прочность всех проверенных стержней обеспечена." : $"Не проходят: {bad} стерж.") +
+                                (noData > 0 ? $" Без проверки (нет W или σт): {noData}." : "");
+        _strengthSummary.Foreground = bad > 0 ? new SolidColorBrush(Color.FromRgb(190, 0, 0)) : new SolidColorBrush(Color.FromRgb(0, 110, 0));
     }
 
     private void SyncSelectionToTables()
@@ -685,7 +847,8 @@ public partial class MainWindow : Window
         ResultView? view = e.Key switch
         {
             Key.D0 or Key.NumPad0 => ResultView.None, Key.D1 or Key.NumPad1 => ResultView.N, Key.D2 or Key.NumPad2 => ResultView.Q,
-            Key.D3 or Key.NumPad3 => ResultView.M, Key.D4 or Key.NumPad4 => ResultView.Deformed, _ => null,
+            Key.D3 or Key.NumPad3 => ResultView.M, Key.D4 or Key.NumPad4 => ResultView.Deformed,
+            Key.D5 or Key.NumPad5 => ResultView.Stress, _ => null,
         };
         if (tool is { } t) { SetTool(t); e.Handled = true; }
         else if (view is { } v) { SetView(v); e.Handled = true; }
@@ -814,7 +977,7 @@ public partial class MainWindow : Window
     private async void OnHelpKeys(object? sender, RoutedEventArgs e) => await Dialogs.Info(this, "Клавиши", """
         V — выбор        B — стержень       N — узел         S — опора        H — шарнир
         F — сила в узле  P — сила на стержне  Q — распределённая нагрузка    D — удаление
-        0 — схема   1 — N   2 — Q   3 — M   4 — деформированная схема
+        0 — схема   1 — N   2 — Q   3 — M   4 — деформированная схема   5 — σ/[σ]
         Esc — отмена / выбор      Del — удалить выделенное (или строки таблицы)
         Ctrl+Z / Ctrl+Y — отменить / повторить     Ctrl+F — показать всё
         Ctrl+N / Ctrl+O / Ctrl+S / Ctrl+Shift+S — новый / открыть / сохранить / сохранить как

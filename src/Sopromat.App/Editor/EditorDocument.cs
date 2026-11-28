@@ -1,4 +1,5 @@
 using Sopromat.Core.Analysis;
+using Sopromat.Core.Design;
 using Sopromat.Core.Model;
 using Sopromat.Core.Results;
 using Sopromat.Project;
@@ -29,6 +30,8 @@ public sealed class EditorDocument
     public bool IsDirty { get; private set; }
 
     public AnalysisResult? Result { get; private set; }
+    /// <summary>Проверка прочности по огибающей всех загружений и сочетаний.</summary>
+    public IReadOnlyList<BarStrength> Strength { get; private set; } = Array.Empty<BarStrength>();
     /// <summary>Сообщение, почему расчёт не выполнен (схема не готова, изменяема и т. п.).</summary>
     public string? Error { get; private set; }
 
@@ -165,12 +168,14 @@ public sealed class EditorDocument
     private void Recalculate()
     {
         Result = null;
+        Strength = Array.Empty<BarStrength>();
         Error = null;
         if (Model.Bars.Count == 0) { Error = "Схема пуста: начертите стержни (инструмент «Стержень», клавиша B)."; return; }
         if (Model.Supports.Count == 0) { Error = "Не заданы опоры (инструмент «Опора», клавиша S)."; return; }
         try
         {
             Result = StaticAnalysis.Run(Model);
+            Strength = StrengthCheck.Run(Model, Result);
             if (Result.Warnings.Count > 0) Error = string.Join(" ", Result.Warnings);
         }
         catch (ModelValidationException ex) { Error = string.Join(" ", ex.Errors); }
@@ -181,8 +186,8 @@ public sealed class EditorDocument
     public static StructuralModel DefaultModel()
     {
         var m = new StructuralModel();
-        m.AddMaterial("Сталь С245", 2.06e11);
-        m.AddSection(new Section(0, "Двутавр 20 (ГОСТ 8239)", 26.8e-4, 1840e-8));
+        m.AddMaterial(Material.Steel());
+        m.AddSection(Section.RectangularTube(0, 0.06, 0.06, 0.004));
         m.AddLoadCase("Загружение 1");
         return m;
     }

@@ -21,15 +21,28 @@ public sealed class Material
     public string Name { get; set; } = "";
     /// <summary>Модуль упругости E, Па.</summary>
     public double E { get; set; }
+    /// <summary>Предел текучести σт, Па (0 — не задан, проверка прочности невозможна).</summary>
+    public double YieldStrength { get; set; }
+    /// <summary>Временное сопротивление σв, Па (справочно).</summary>
+    public double UltimateStrength { get; set; }
 
     public Material() { }
-    public Material(int id, string name, double e) { Id = id; Name = name; E = e; }
+    public Material(int id, string name, double e, double yieldStrength = 0, double ultimateStrength = 0)
+    {
+        Id = id; Name = name; E = e; YieldStrength = yieldStrength; UltimateStrength = ultimateStrength;
+    }
 
-    /// <summary>Сталь, E = 2.06·10⁵ МПа (СП 16.13330).</summary>
-    public static Material Steel(int id = 1) => new(id, "Сталь", 2.06e11);
+    /// <summary>Копия (номер присваивается при добавлении в модель).</summary>
+    public Material Clone() => new(0, Name, E, YieldStrength, UltimateStrength);
+
+    /// <summary>Сталь 20: E = 2·10⁵ МПа, σт = 245 МПа, σв = 410 МПа.</summary>
+    public static Material Steel(int id = 1) => new(id, "Сталь 20", 2.0e11, 245e6, 410e6);
 }
 
-/// <summary>Поперечное сечение. На этапе 1 нужны только A и I.</summary>
+/// <summary>
+/// Поперечное сечение. Изгиб — в плоскости схемы, относительно оси сечения с моментом инерции I.
+/// W — наименьший момент сопротивления для этой оси (для проверки σ = |N|/A + |M|/W).
+/// </summary>
 public sealed class Section
 {
     public int Id { get; set; }
@@ -38,22 +51,39 @@ public sealed class Section
     public double A { get; set; }
     /// <summary>Момент инерции относительно оси изгиба I, м⁴.</summary>
     public double I { get; set; }
+    /// <summary>Момент сопротивления W, м³ (0 — не задан).</summary>
+    public double W { get; set; }
 
     public Section() { }
-    public Section(int id, string name, double a, double i) { Id = id; Name = name; A = a; I = i; }
+    public Section(int id, string name, double a, double i, double w = 0) { Id = id; Name = name; A = a; I = i; W = w; }
 
+    /// <summary>Копия с другим номером.</summary>
+    public Section Clone(int id) => new(id, Name, A, I, W);
+
+    private static string Mm(double v) => (v * 1e3).ToString("0.#", System.Globalization.CultureInfo.InvariantCulture);
+
+    /// <summary>Прямоугольник b×h (h — по направлению изгиба), м.</summary>
     public static Section Rectangle(int id, double b, double h) =>
-        new(id, $"Прямоугольник {b * 1e3:0.#}×{h * 1e3:0.#} мм", b * h, b * h * h * h / 12.0);
+        new(id, $"Прямоугольник {Mm(b)}×{Mm(h)}", b * h, b * h * h * h / 12.0, b * h * h / 6.0);
 
+    /// <summary>Сплошной круг диаметром d, м.</summary>
     public static Section Circle(int id, double d) =>
-        new(id, $"Круг d={d * 1e3:0.#} мм", Math.PI * d * d / 4.0, Math.PI * Math.Pow(d, 4) / 64.0);
+        new(id, $"Круг ⌀{Mm(d)}", Math.PI * d * d / 4.0, Math.PI * Math.Pow(d, 4) / 64.0, Math.PI * Math.Pow(d, 3) / 32.0);
 
+    /// <summary>Круглая труба: наружный диаметр и толщина стенки, м.</summary>
     public static Section Pipe(int id, double outerDiameter, double wall)
     {
         double d = outerDiameter, di = outerDiameter - 2 * wall;
-        return new(id, $"Труба {d * 1e3:0.#}×{wall * 1e3:0.#} мм",
-            Math.PI * (d * d - di * di) / 4.0,
-            Math.PI * (Math.Pow(d, 4) - Math.Pow(di, 4)) / 64.0);
+        double i = Math.PI * (Math.Pow(d, 4) - Math.Pow(di, 4)) / 64.0;
+        return new(id, $"Труба ⌀{Mm(d)}×{Mm(wall)}", Math.PI * (d * d - di * di) / 4.0, i, 2 * i / d);
+    }
+
+    /// <summary>Прямоугольная труба b×h×t (h — по направлению изгиба), м. Скругления углов не учитываются.</summary>
+    public static Section RectangularTube(int id, double b, double h, double t)
+    {
+        double bi = b - 2 * t, hi = h - 2 * t;
+        double i = (b * h * h * h - bi * hi * hi * hi) / 12.0;
+        return new(id, $"Труба прямоуг. {Mm(b)}×{Mm(h)}×{Mm(t)}", b * h - bi * hi, i, 2 * i / h);
     }
 }
 

@@ -42,6 +42,27 @@ public static class Dialogs
         return result;
     }
 
+    /// <summary>Выбор из списка; возвращает индекс или −1.</summary>
+    public static async Task<int> Choose(Window owner, string title, string text, IReadOnlyList<string> items, int selected = 0)
+    {
+        int result = -1;
+        var dlg = Make(title);
+        dlg.SizeToContent = SizeToContent.Width;
+        dlg.Height = Math.Min(560, 150 + 26 * items.Count);
+        var list = new ListBox { ItemsSource = items, SelectedIndex = Math.Clamp(selected, -1, items.Count - 1), FontSize = 12 };
+        var ok = new Button { Content = "Выбрать", MinWidth = 90, IsDefault = true, HorizontalContentAlignment = HorizontalAlignment.Center };
+        var cancel = new Button { Content = "Отмена", MinWidth = 90, IsCancel = true, HorizontalContentAlignment = HorizontalAlignment.Center };
+        ok.Click += (_, _) => { result = list.SelectedIndex; dlg.Close(); };
+        cancel.Click += (_, _) => dlg.Close();
+        list.DoubleTapped += (_, _) => { result = list.SelectedIndex; dlg.Close(); };
+        var head = new TextBlock { Text = text, Margin = new Thickness(0, 0, 0, 6) };
+        DockPanel.SetDock(head, Dock.Top);
+        dlg.Content = Body(new DockPanel { Children = { head, list } },
+            new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Spacing = 6, Children = { ok, cancel } });
+        await dlg.ShowDialog(owner);
+        return result;
+    }
+
     public static async Task Info(Window owner, string title, string text)
     {
         var dlg = Make(title);

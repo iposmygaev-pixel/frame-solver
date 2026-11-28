@@ -193,6 +193,7 @@ public sealed class SectionRow : RowBase
     public string Name { get => S.Name; set => Doc.Edit(m => m.Sections.First(s => s.Id == _id).Name = value ?? ""); }
     public string A { get => F(S.A, cm2); set => SetNumber(value, cm2, (m, v) => m.Sections.First(s => s.Id == _id).A = v); }
     public string I { get => F(S.I, cm4); set => SetNumber(value, cm4, (m, v) => m.Sections.First(s => s.Id == _id).I = v); }
+    public string W { get => F(S.W, cm3); set => SetNumber(value, cm3, (m, v) => m.Sections.First(s => s.Id == _id).W = v); }
     public int Used => M.Bars.Count(b => b.SectionId == _id);
 }
 
@@ -205,6 +206,8 @@ public sealed class MaterialRow : RowBase
     public int Id => _id;
     public string Name { get => Mt.Name; set => Doc.Edit(m => m.Materials.First(s => s.Id == _id).Name = value ?? ""); }
     public string E { get => F(Mt.E, MPa); set => SetNumber(value, MPa, (m, v) => m.Materials.First(s => s.Id == _id).E = v); }
+    public string Yield { get => F(Mt.YieldStrength, MPa); set => SetNumber(value, MPa, (m, v) => m.Materials.First(s => s.Id == _id).YieldStrength = v); }
+    public string Ultimate { get => F(Mt.UltimateStrength, MPa); set => SetNumber(value, MPa, (m, v) => m.Materials.First(s => s.Id == _id).UltimateStrength = v); }
 }
 
 public sealed class LoadCaseRow : RowBase
@@ -256,5 +259,7 @@ public sealed class CombinationRow : RowBase
 
 public sealed record ReactionRow(int Node, string Rx, string Ry, string Mz);
 public sealed record DisplacementRow(int Node, string Ux, string Uy, string Rz);
+public sealed record StrengthRow(int Bar, string Section, string Material, string Sigma, string Allowable, string K,
+    string Safety, string X, string Case, string Status, Sopromat.Core.Design.StrengthStatus State);
 public sealed record ForceRow(int Bar, string L, string N1, string N2, string Q1, string Q2, string M1, string M2,
     string MMax, string XMax, string MMin, string XMin, string WMax);

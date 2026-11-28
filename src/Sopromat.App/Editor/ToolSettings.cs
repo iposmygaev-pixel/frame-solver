@@ -31,6 +31,8 @@ public enum ResultView
     Q,
     M,
     Deformed,
+    /// <summary>Коэффициент использования σmax/[σ] по огибающей.</summary>
+    Stress,
 }
 
 /// <summary>Параметры инструментов, задаваемые на панели (в единицах интерфейса).</summary>

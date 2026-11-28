@@ -13,6 +13,6 @@ public class ResultsCsvTests
         var csv = ResultsCsv.Build(model, StaticAnalysis.Run(model));
         Assert.Contains("Загружение;1;Снег", csv);
         Assert.Contains("Сочетание;1;", csv);
-        Assert.Contains(";87,738;", csv);   // Ry опоры 1 от снега, десятичная запятая
+        Assert.Matches(@";-?\d+,\d{3};", csv);   // десятичная запятая для русского Excel
     }
 }

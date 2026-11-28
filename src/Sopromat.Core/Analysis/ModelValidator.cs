@@ -34,6 +34,12 @@ public static class ModelValidator
             errors.Add($"Материал {x.Id}: модуль упругости должен быть положительным.");
         foreach (var x in m.Sections.Where(x => !(x.A > 0) || !(x.I > 0)))
             errors.Add($"Сечение {x.Id}: площадь и момент инерции должны быть положительными.");
+        foreach (var x in m.Sections.Where(x => x.W < 0))
+            errors.Add($"Сечение {x.Id}: момент сопротивления не может быть отрицательным.");
+        foreach (var x in m.Materials.Where(x => x.YieldStrength < 0 || x.UltimateStrength < 0))
+            errors.Add($"Материал {x.Id}: прочностные характеристики не могут быть отрицательными.");
+        if (!(m.Design.SafetyFactor > 0))
+            errors.Add("Коэффициент запаса должен быть положительным.");
 
         var barLength = new Dictionary<int, double>();
         foreach (var b in m.Bars)

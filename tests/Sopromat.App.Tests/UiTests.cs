@@ -98,7 +98,7 @@ public class UiTests
             w.Document.LoadModel(create());
             w.SchemeControl.FitAll();
             Assert.Null(w.Document.Error);
-            foreach (var view in new[] { ResultView.M, ResultView.Q, ResultView.N, ResultView.Deformed })
+            foreach (var view in new[] { ResultView.M, ResultView.Q, ResultView.N, ResultView.Deformed, ResultView.Stress })
             {
                 w.SelectView(view);
                 Shot(w, $"{name}-{view}");
@@ -114,5 +114,11 @@ public class UiTests
         w.Document.SetActive(1);
         w.Tabs.SelectedIndex = 3;
         Shot(w, "frame-loads-table");
+        w.Tabs.SelectedIndex = 7;
+        w.SelectView(ResultView.Stress);
+        Assert.Equal(3, w.Document.Strength.Count);
+        Shot(w, "frame-strength");
+        w.Tabs.SelectedIndex = 4;
+        Shot(w, "frame-sections");
     }
 }

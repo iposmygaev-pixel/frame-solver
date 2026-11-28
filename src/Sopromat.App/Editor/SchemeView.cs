@@ -400,6 +400,7 @@ public sealed class SchemeView : Control
 
         var result = _doc.ActiveResult;
         if (result is not null && View is ResultView.N or ResultView.Q or ResultView.M) DrawDiagrams(ctx, result);
+        if (View == ResultView.Stress) DrawStrength(ctx);
 
         // Подсветка под курсором для активного инструмента
         var hover = Settings.Tool switch
@@ -751,6 +752,37 @@ public sealed class SchemeView : Control
 
     private string? _legendExtra;
 
+    private void DrawStrength(DrawingContext ctx)
+    {
+        var list = _doc!.Strength;
+        if (list.Count == 0) return;
+        foreach (var b in list)
+        {
+            var bar = _doc.Model.Bars.FirstOrDefault(x => x.Id == b.BarId);
+            if (bar is null) continue;
+            var (a, e) = BarScreen(bar);
+            double k = b.Utilization;
+            var c = b.Status == Core.Design.StrengthStatus.NoData ? Color.FromRgb(150, 150, 150)
+                : k > 1 ? Color.FromRgb(220, 0, 0)
+                : k > 0.7 ? Color.FromRgb(240, 150, 0)
+                : Color.FromRgb(0, 160, 60);
+            ctx.DrawLine(new Pen(new SolidColorBrush(Color.FromArgb(140, c.R, c.G, c.B)), 9), a, e);
+            string label = b.Status == Core.Design.StrengthStatus.NoData ? "нет данных" : k.ToString("F2", CultureInfo.InvariantCulture);
+            double len = Dist(a, e);
+            var dir = len > 0 ? (e - a) / len : new Point(1, 0);
+            var nrm = new Point(dir.Y, -dir.X);
+            if (nrm.Y > 0) nrm = -nrm;
+            var ft = Measure(label, 11, new SolidColorBrush(c));
+            var at = (a + e) / 2 + nrm * 24 + dir * 18 - new Point(ft.Width / 2, ft.Height / 2);
+            ctx.FillRectangle(new SolidColorBrush(Color.FromArgb(220, 255, 255, 255)), new Rect(at, new Size(ft.Width, ft.Height)));
+            ctx.DrawText(ft, at);
+        }
+        var worst = list.Where(b => b.Status != Core.Design.StrengthStatus.NoData).OrderByDescending(b => b.Utilization).FirstOrDefault();
+        _legendExtra = worst is null
+            ? "σ/[σ]: нет данных для проверки (задайте W сечений и σт материалов)"
+            : $"σ/[σ] по огибающей, n = {_doc.Model.Design.SafetyFactor:0.##}: max K = {worst.Utilization:F2} (стержень {worst.BarId}, σ = {worst.SigmaMax / 1e6:F1} МПа)";
+    }
+
     private void DrawDeformed(DrawingContext ctx, LoadCaseResult result)
     {
         var shapes = result.Bars.Values.Select(b =>
@@ -816,7 +848,7 @@ public sealed class SchemeView : Control
             ? _doc.Model.LoadCases.FirstOrDefault(c => c.Id == _doc.ActiveKey)?.Name ?? ""
             : "Сочетание: " + (_doc.Model.Combinations.FirstOrDefault(c => c.Id == -_doc.ActiveKey)?.Name ?? "");
         var lines = new List<string> { caseName };
-        if (result is not null && View != ResultView.None && _legendExtra is not null) lines.Add(_legendExtra);
+        if (View != ResultView.None && _legendExtra is not null) lines.Add(_legendExtra);
         if (ShowReactions && result is not null) lines.Add("Реакции — зелёным, кН / кН·м");
         _legendExtra = null;
         double y = 6;

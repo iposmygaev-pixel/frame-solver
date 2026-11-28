@@ -13,6 +13,8 @@ public sealed class StructuralModel
     public List<Support> Supports { get; set; } = new();
     public List<LoadCase> LoadCases { get; set; } = new();
     public List<LoadCombination> Combinations { get; set; } = new();
+    /// <summary>Параметры проверки прочности.</summary>
+    public DesignOptions Design { get; set; } = new();
 
     // ---- Удобные методы построения (для кода и тестов) ----
 
@@ -23,11 +25,18 @@ public sealed class StructuralModel
         return n;
     }
 
-    public Material AddMaterial(string name, double e)
+    public Material AddMaterial(string name, double e, double yieldStrength = 0, double ultimateStrength = 0)
     {
-        var m = new Material(NextId(Materials.Select(m => m.Id)), name, e);
+        var m = new Material(NextId(Materials.Select(m => m.Id)), name, e, yieldStrength, ultimateStrength);
         Materials.Add(m);
         return m;
+    }
+
+    public Material AddMaterial(Material material)
+    {
+        material.Id = NextId(Materials.Select(m => m.Id));
+        Materials.Add(material);
+        return material;
     }
 
     public Section AddSection(Section section)
@@ -67,4 +76,11 @@ public sealed class StructuralModel
     }
 
     private static int NextId(IEnumerable<int> ids) => ids.DefaultIfEmpty(0).Max() + 1;
+}
+
+/// <summary>Параметры проверки прочности по допускаемым напряжениям: [σ] = σт / n.</summary>
+public sealed class DesignOptions
+{
+    /// <summary>Коэффициент запаса по пределу текучести n.</summary>
+    public double SafetyFactor { get; set; } = 1.5;
 }

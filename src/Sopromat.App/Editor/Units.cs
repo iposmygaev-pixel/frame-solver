@@ -9,6 +9,7 @@ public static class Units
     public const double MPa = 1e6;
     public const double cm2 = 1e-4;
     public const double cm4 = 1e-8;
+    public const double cm3 = 1e-6;
     public const double mm = 1e-3;
 
     public static readonly CultureInfo Culture = CultureInfo.InvariantCulture;
