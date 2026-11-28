@@ -40,7 +40,7 @@ public sealed partial class SchemeView
         foreach (var bar in bars)
         {
             var (a, b) = BarScreen(bar);
-            if (_doc.Selected is Selection.BarSel sb && sb.Id == bar.Id) ctx.DrawLine(SelPen, a, b);
+            if (_doc.IsBarSelected(bar.Id)) ctx.DrawLine(SelPen, a, b);
             else if (hover is Selection.BarSel hbar && hbar.Id == bar.Id) ctx.DrawLine(HoverPen, a, b);
             ctx.DrawLine(BarPen, a, b);
         }
@@ -54,7 +54,7 @@ public sealed partial class SchemeView
         foreach (var n in m.Nodes)
         {
             var p = ToScreen(n.X, n.Y);
-            bool sel = _doc.Selected is Selection.NodeSel ns && ns.Id == n.Id;
+            bool sel = _doc.IsNodeSelected(n.Id);
             bool hov = hover is Selection.NodeSel hn2 && hn2.Id == n.Id;
             if (sel || hov) ctx.DrawEllipse(null, sel ? SelPen : HoverPen, p, 7, 7);
             ctx.FillRectangle(Palette.Bar, new Rect(p.X - 2.5, p.Y - 2.5, 5, 5));
@@ -91,6 +91,14 @@ public sealed partial class SchemeView
         }
         if (_dragNode is not null && _dragTarget is { } dt)
             ctx.DrawRectangle(null, PreviewPen, new Rect(ToScreen(dt.x, dt.y) - new Point(5, 5), new Size(10, 10)));
+
+        if (_boxStart is { } bs && _panStart is null)
+        {
+            bool crossing = _mouse.X < bs.X;
+            var color = crossing ? Palette.Reaction : Palette.Preview;
+            var pen = new Pen(new SolidColorBrush(color), 1, crossing ? new DashStyle(new double[] { 4, 3 }, 0) : null);
+            ctx.DrawRectangle(new SolidColorBrush(Color.FromArgb(30, color.R, color.G, color.B)), pen, new Rect(bs, _mouse).Normalize());
+        }
 
         DrawLegend(ctx, result);
     }

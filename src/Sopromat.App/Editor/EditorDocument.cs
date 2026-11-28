@@ -145,14 +145,64 @@ public sealed class EditorDocument
 
     public void Select(Selection? selection)
     {
-        if (selection == Selected) return;
+        if (selection == Selected && SelectionCount == (selection is Selection.NodeSel or Selection.BarSel ? 1 : 0)) return;
+        _selNodes.Clear(); _selBars.Clear();
+        if (selection is Selection.NodeSel n) _selNodes.Add(n.Id);
+        if (selection is Selection.BarSel b) _selBars.Add(b.Id);
         Selected = selection;
         SelectionChanged?.Invoke();
     }
 
+    // ---- Множественное выделение узлов и стержней ----
+    private readonly HashSet<int> _selNodes = new();
+    private readonly HashSet<int> _selBars = new();
+
+    public IReadOnlyCollection<int> SelectedNodes => _selNodes;
+    public IReadOnlyCollection<int> SelectedBars => _selBars;
+    public int SelectionCount => _selNodes.Count + _selBars.Count;
+    public bool IsNodeSelected(int id) => _selNodes.Contains(id);
+    public bool IsBarSelected(int id) => _selBars.Contains(id);
+
+    /// <summary>Выделить группу (рамкой). add — добавить к текущему выделению.</summary>
+    public void SelectGroup(IEnumerable<int> nodes, IEnumerable<int> bars, bool add = false)
+    {
+        if (!add || Selected is Selection.LoadSel) { _selNodes.Clear(); _selBars.Clear(); }
+        _selNodes.UnionWith(nodes);
+        _selBars.UnionWith(bars);
+        UpdateSingle();
+        SelectionChanged?.Invoke();
+    }
+
+    /// <summary>Добавить объект к выделению или убрать из него (щелчок с Shift).</summary>
+    public void Toggle(Selection item)
+    {
+        if (Selected is Selection.LoadSel) { _selNodes.Clear(); _selBars.Clear(); }
+        switch (item)
+        {
+            case Selection.NodeSel n: if (!_selNodes.Remove(n.Id)) _selNodes.Add(n.Id); break;
+            case Selection.BarSel b: if (!_selBars.Remove(b.Id)) _selBars.Add(b.Id); break;
+            default: return;
+        }
+        UpdateSingle();
+        SelectionChanged?.Invoke();
+    }
+
+    /// <summary>Одиночный объект в <see cref="Selected"/>, если выделен ровно один узел или стержень.</summary>
+    private void UpdateSingle() => Selected =
+        SelectionCount != 1 ? null
+        : _selNodes.Count == 1 ? new Selection.NodeSel(_selNodes.First())
+        : new Selection.BarSel(_selBars.First());
+
     /// <summary>Удаляет выделенный объект.</summary>
     public void DeleteSelected()
     {
+        if (SelectionCount > 1)
+        {
+            var nodes = _selNodes.ToList(); var bars = _selBars.ToList();
+            Edit(m => Core.Editing.GroupEditing.DeleteGroup(m, nodes, bars));
+            Select(null);
+            return;
+        }
         switch (Selected)
         {
             case Selection.NodeSel n: Edit(m => Core.Editing.ModelEditing.DeleteNode(m, n.Id)); break;
@@ -185,7 +235,14 @@ public sealed class EditorDocument
         if (ActiveKey > 0 && Model.LoadCases.All(c => c.Id != ActiveKey) ||
             ActiveKey < 0 && Model.Combinations.All(c => c.Id != -ActiveKey))
             ActiveKey = Model.LoadCases.FirstOrDefault()?.Id ?? 0;
-        if (!SelectionValid()) { Selected = null; SelectionChanged?.Invoke(); }
+        int before = SelectionCount;
+        _selNodes.RemoveWhere(id => !Index.Nodes.ContainsKey(id));
+        _selBars.RemoveWhere(id => !Index.Bars.ContainsKey(id));
+        if (Selected is Selection.LoadSel ? !SelectionValid() : SelectionCount != before)
+        {
+            if (Selected is Selection.LoadSel) Selected = null; else UpdateSingle();
+            SelectionChanged?.Invoke();
+        }
         Recalculate();
         Changed?.Invoke();
     }

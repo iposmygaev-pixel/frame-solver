@@ -51,6 +51,8 @@ public sealed partial class SchemeView : Control
     private Point? _panStart;
     private bool _panMoved;
     private int? _dragNode;
+    private Point? _boxStart;
+    private bool _boxAdd;
     private (double x, double y)? _dragTarget;
     private readonly List<(Point anchor, int caseId, int index)> _loadAnchors = new();
 
@@ -221,6 +223,37 @@ public sealed partial class SchemeView : Control
         return m.AddNode(x, y);
     }
 
+    /// <summary>Узлы и стержни в рамке. Слева направо — целиком внутри; справа налево — касающиеся рамки.</summary>
+    private (List<int> nodes, List<int> bars) BoxSelection(Point a, Point b)
+    {
+        var rect = new Rect(a, b).Normalize();
+        bool crossing = b.X < a.X;
+        var nodes = _doc!.Model.Nodes.Where(n => rect.Contains(ToScreen(n.X, n.Y))).Select(n => n.Id).ToList();
+        var inside = nodes.ToHashSet();
+        var bars = new List<int>();
+        foreach (var bar in _doc.Model.Bars.Where(Drawable))
+        {
+            var (p, q) = BarScreen(bar);
+            bool take = crossing ? SegmentTouchesRect(p, q, rect) : inside.Contains(bar.StartNodeId) && inside.Contains(bar.EndNodeId);
+            if (take) bars.Add(bar.Id);
+        }
+        return (nodes, bars);
+    }
+
+    /// <summary>Отрезок пересекает прямоугольник (отсечение Лианга — Барски).</summary>
+    private static bool SegmentTouchesRect(Point p, Point q, Rect r)
+    {
+        double t0 = 0, t1 = 1, dx = q.X - p.X, dy = q.Y - p.Y;
+        foreach (var (pk, qk) in new[] { (-dx, p.X - r.Left), (dx, r.Right - p.X), (-dy, p.Y - r.Top), (dy, r.Bottom - p.Y) })
+        {
+            if (pk == 0) { if (qk < 0) return false; continue; }
+            double t = qk / pk;
+            if (pk < 0) t0 = Math.Max(t0, t); else t1 = Math.Min(t1, t);
+            if (t0 > t1) return false;
+        }
+        return true;
+    }
+
     // ================= Мышь и клавиатура =================
 
     protected override void OnPointerPressed(PointerPressedEventArgs e)
@@ -242,6 +275,15 @@ public sealed partial class SchemeView : Control
         if (Settings.Tool == Tool.Select)
         {
             var hit = HitTest(pt);
+            bool shift = e.KeyModifiers.HasFlag(KeyModifiers.Shift);
+            if (hit is null)
+            {
+                // Выделение рамкой: слева направо — объекты целиком внутри, справа налево — задетые рамкой.
+                _boxStart = pt; _boxAdd = shift;
+                e.Pointer.Capture(this);
+                return;
+            }
+            if (shift && hit is Selection.NodeSel or Selection.BarSel) { _doc.Toggle(hit); return; }
             _doc.Select(hit);
             if (hit is Selection.NodeSel ns) { _dragNode = ns.Id; _dragTarget = null; e.Pointer.Capture(this); }
             return;
@@ -277,6 +319,23 @@ public sealed partial class SchemeView : Control
             _panStart = null;
             e.Pointer.Capture(null);
             if (!_panMoved && e.InitialPressMouseButton == MouseButton.Right) CancelOperation();
+            return;
+        }
+        if (_boxStart is { } bs && _doc is not null)
+        {
+            _boxStart = null;
+            e.Pointer.Capture(null);
+            var end = e.GetPosition(this);
+            if (Math.Abs(end.X - bs.X) + Math.Abs(end.Y - bs.Y) < 4)
+            {
+                if (!_boxAdd) _doc.Select(null);   // щелчок по пустому месту снимает выделение
+            }
+            else
+            {
+                var (nodes, bars) = BoxSelection(bs, end);
+                _doc.SelectGroup(nodes, bars, _boxAdd);
+            }
+            InvalidateVisual();
             return;
         }
         if (_dragNode is { } id && _dragTarget is { } t && _doc is not null)

@@ -113,6 +113,53 @@ public class UiTests
         Assert.Single(toggles, t => t.IsChecked == true);
     }
 
+    private static void Drag(MainWindow w, (double x, double y) from, (double x, double y) to, RawInputModifiers mods = RawInputModifiers.None)
+    {
+        var a = w.SchemeControl.TranslatePoint(w.SchemeControl.WorldToView(from.x, from.y), w)!.Value;
+        var b = w.SchemeControl.TranslatePoint(w.SchemeControl.WorldToView(to.x, to.y), w)!.Value;
+        w.MouseMove(a, mods);
+        w.MouseDown(a, MouseButton.Left, mods);
+        w.MouseMove(new Point((a.X + b.X) / 2, (a.Y + b.Y) / 2), mods);
+        w.MouseMove(b, mods);
+        w.MouseUp(b, MouseButton.Left, mods);
+        Dispatcher.UIThread.RunJobs();
+    }
+
+    [AvaloniaFact]
+    public void BoxSelection_WindowCrossingShiftAndGroupDelete()
+    {
+        var w = Open();
+        var doc = w.Document;
+        doc.LoadModel(Examples.PortalFrame());          // узлы (0,0) (0,5) (12,5) (12,0); стержни 1–3
+        Dispatcher.UIThread.RunJobs();
+        w.SelectTool(Tool.Select);
+
+        Drag(w, (-1, 6), (13, -1));                       // слева направо вокруг всего — окно
+        Assert.Equal(4, doc.SelectedNodes.Count);
+        Assert.Equal(3, doc.SelectedBars.Count);
+        Assert.Contains("Выделено", ((Avalonia.Controls.StackPanel)w.PropertiesPanel.Content!).Children.OfType<Avalonia.Controls.TextBlock>().First().Text);
+        Shot(w, "group-selected");
+
+        Drag(w, (7, 5.5), (5, 4.5));                      // справа налево поперёк ригеля — пересечение
+        Assert.Empty(doc.SelectedNodes);
+        Assert.Equal(new[] { 2 }, doc.SelectedBars.ToArray());
+        Assert.NotNull(w.PropertiesPanel.Content);         // свойства одного стержня
+
+        Click(w, 0, 2.5);                                 // обычный щелчок по стойке — заменяет выделение
+        Assert.Equal(new[] { 1 }, doc.SelectedBars.ToArray());
+        var p = w.SchemeControl.TranslatePoint(w.SchemeControl.WorldToView(12, 2.5), w)!.Value;
+        w.MouseMove(p, RawInputModifiers.Shift);
+        w.MouseDown(p, MouseButton.Left, RawInputModifiers.Shift);
+        w.MouseUp(p, MouseButton.Left, RawInputModifiers.Shift);
+        Dispatcher.UIThread.RunJobs();
+        Assert.Equal(new[] { 1, 3 }, doc.SelectedBars.OrderBy(x => x).ToArray());
+
+        doc.DeleteSelected();
+        Assert.Single(doc.Model.Bars);
+        doc.Undo();
+        Assert.Equal(3, doc.Model.Bars.Count);
+    }
+
     [AvaloniaFact]
     public void Stability_ComputedInBackground_AndShown()
     {

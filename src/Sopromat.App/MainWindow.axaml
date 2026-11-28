@@ -30,14 +30,23 @@
       </Grid>
     </Border>
 
-    <Grid ColumnDefinitions="250,5,*">
+    <Grid ColumnDefinitions="270,5,*">
       <!-- Дерево модели -->
-      <DockPanel Grid.Column="0" Background="{StaticResource PanelBackground}">
-        <Border DockPanel.Dock="Top" Classes="caption">
-          <TextBlock Text="Модель" />
-        </Border>
-        <TreeView x:Name="ModelTree" />
-      </DockPanel>
+      <Grid Grid.Column="0" RowDefinitions="*,5,260" Background="{StaticResource PanelBackground}">
+        <DockPanel Grid.Row="0">
+          <Border DockPanel.Dock="Top" Classes="caption">
+            <TextBlock Text="Модель" />
+          </Border>
+          <TreeView x:Name="ModelTree" />
+        </DockPanel>
+        <GridSplitter Grid.Row="1" ResizeDirection="Rows" Background="{StaticResource FrameBorder}" />
+        <DockPanel Grid.Row="2">
+          <Border DockPanel.Dock="Top" Classes="caption">
+            <TextBlock Text="Свойства" />
+          </Border>
+          <ScrollViewer x:Name="PropertiesPanel" HorizontalScrollBarVisibility="Disabled" />
+        </DockPanel>
+      </Grid>
       <GridSplitter Grid.Column="1" ResizeDirection="Columns" Background="{StaticResource FrameBorder}" />
 
       <!-- Рабочая область: схема и таблица выбранного раздела -->

@@ -111,6 +111,12 @@ public static class Icons
     public static readonly IconLayer[] PointLoad = { L("M11,2 L13,2 L13,9 L11,9 Z M7.5,9 L16.5,9 L12,14 Z", Tone.Load), L("M2,15.5 L22,15.5 L22,18 L2,18 Z", Tone.Base) };
     /// <summary>Распределённая нагрузка.</summary>
     public static readonly IconLayer[] DistributedLoad = { L("M3,3 L21,3 L21,4.5 L3,4.5 Z M4.25,4.5 L5.75,4.5 L5.75,9 L4.25,9 Z M2.5,9 L7.5,9 L5,12.5 Z M11.25,4.5 L12.75,4.5 L12.75,9 L11.25,9 Z M9.5,9 L14.5,9 L12,12.5 Z M18.25,4.5 L19.75,4.5 L19.75,9 L18.25,9 Z M16.5,9 L21.5,9 L19,12.5 Z", Tone.Load), L("M2,14.5 L22,14.5 L22,17 L2,17 Z", Tone.Base) };
+    /// <summary>Массив копий.</summary>
+    public static readonly IconLayer[] ArrayCopy = { L("M2,7 L8,7 L8,17 L2,17 Z", Tone.Base), L("M9,7 L15,7 L15,17 L9,17 Z M10.4,8.4 L10.4,15.6 L13.6,15.6 L13.6,8.4 Z M16,7 L22,7 L22,17 L16,17 Z M17.4,8.4 L17.4,15.6 L20.6,15.6 L20.6,8.4 Z", Tone.Accent) };
+    /// <summary>Зеркало.</summary>
+    public static readonly IconLayer[] Mirror = { L("M10,5 L10,19 L2,19 Z", Tone.Base), L("M14,5 L22,19 L14,19 Z M15.4,10 L15.4,17.6 L19.6,17.6 Z", Tone.Accent), L("M11.4,2 L12.6,2 L12.6,5 L11.4,5 Z M11.4,7 L12.6,7 L12.6,10 L11.4,10 Z M11.4,12 L12.6,12 L12.6,15 L11.4,15 Z M11.4,17 L12.6,17 L12.6,20 L11.4,20 Z M11.4,22 L12.6,22 L12.6,23.5 L11.4,23.5 Z", Tone.Load) };
+    /// <summary>Переместить.</summary>
+    public static readonly IconLayer[] Move = { L("M13,11H18L16.5,9.5L17.92,8.08L21.84,12L17.92,15.92L16.5,14.5L18,13H13V18L14.5,16.5L15.92,17.92L12,21.84L8.08,17.92L9.5,16.5L11,18V13H6L7.5,14.5L6.08,15.92L2.16,12L6.08,8.08L7.5,9.5L6,11H11V6L9.5,7.5L8.08,6.08L12,2.16L15.92,6.08L14.5,7.5L13,6V11Z", Tone.Accent) };
     /// <summary>Форма потери устойчивости.</summary>
     public static readonly IconLayer[] Buckling = { L("M11.4,3 L12.6,3 L12.6,20 L11.4,20 Z M6,20.5 L18,20.5 L18,22 L6,22 Z M9.5,1 L14.5,1 L12,3 Z", Tone.Base), L("M12,3 Q21,11.5 12,20 L10.6,20 Q19,11.5 10.6,3 Z", Tone.Load) };
     /// <summary>Собственный вес.</summary>

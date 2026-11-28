@@ -90,6 +90,7 @@ public partial class MainWindow : Window
         _doc.Changed += RefreshAll;
         _doc.Failed += msg => ShowMessage(msg, error: true);
         _doc.SelectionChanged += SyncSelectionToTables;
+        _doc.SelectionChanged += RefreshProperties;
 
         SetView(ResultView.M);
         SetTool(Tool.Select);
@@ -157,6 +158,7 @@ public partial class MainWindow : Window
             RefreshResults();
             RefreshStrength();
             RefreshStability();
+            RefreshProperties();
             SyncRibbon();
             UpdateTree();
             UpdatePanelTitle();

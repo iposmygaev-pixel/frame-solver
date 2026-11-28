@@ -42,6 +42,59 @@ public static class Dialogs
         return result;
     }
 
+    public sealed record FormField(string Label, string Value);
+    public sealed record FormChoice(string Label, string[] Options, int Index);
+    public sealed record FormCheck(string Label, bool Value);
+    public sealed record FormResult(string[] Values, int[] Choices, bool[] Checks);
+
+    /// <summary>Форма параметров: числовые поля, выпадающие списки, флажки. null — отмена.</summary>
+    public static async Task<FormResult?> Form(Window owner, string title, string? note,
+        FormField[] fields, FormChoice[]? choices = null, FormCheck[]? checks = null)
+    {
+        choices ??= System.Array.Empty<FormChoice>();
+        checks ??= System.Array.Empty<FormCheck>();
+        FormResult? result = null;
+        var dlg = Make(title);
+        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,160"), RowSpacing = 6, ColumnSpacing = 10 };
+        int row = 0;
+        void Row(string label, Control editor)
+        {
+            grid.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
+            var t = new TextBlock { Text = label, VerticalAlignment = VerticalAlignment.Center };
+            Grid.SetRow(t, row); Grid.SetRow(editor, row); Grid.SetColumn(editor, 1);
+            grid.Children.Add(t); grid.Children.Add(editor);
+            row++;
+        }
+        var choiceBoxes = choices.Select(c => { var b = new ComboBox { ItemsSource = c.Options, SelectedIndex = c.Index, HorizontalAlignment = HorizontalAlignment.Stretch }; Row(c.Label, b); return b; }).ToList();
+        var boxes = fields.Select(f => { var b = new TextBox { Text = f.Value }; Row(f.Label, b); return b; }).ToList();
+        var checkBoxes = checks.Select(c =>
+        {
+            var b = new CheckBox { Content = c.Label, IsChecked = c.Value };
+            grid.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
+            Grid.SetRow(b, row); Grid.SetColumnSpan(b, 2);
+            grid.Children.Add(b);
+            row++;
+            return b;
+        }).ToList();
+
+        var ok = new Button { Content = "OK", MinWidth = 80, IsDefault = true, HorizontalContentAlignment = HorizontalAlignment.Center };
+        var cancel = new Button { Content = "Отмена", MinWidth = 80, IsCancel = true, HorizontalContentAlignment = HorizontalAlignment.Center };
+        ok.Click += (_, _) =>
+        {
+            result = new FormResult(boxes.Select(b => b.Text ?? "").ToArray(), choiceBoxes.Select(b => b.SelectedIndex).ToArray(),
+                checkBoxes.Select(b => b.IsChecked == true).ToArray());
+            dlg.Close();
+        };
+        cancel.Click += (_, _) => dlg.Close();
+        var body = new StackPanel { Spacing = 10 };
+        if (note is not null) body.Children.Add(new TextBlock { Text = note, TextWrapping = TextWrapping.Wrap, MaxWidth = 420, Foreground = Palette.TextDim });
+        body.Children.Add(grid);
+        dlg.Content = Body(body, new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Spacing = 6, Children = { ok, cancel } });
+        dlg.Opened += (_, _) => { if (boxes.Count > 0) { boxes[0].Focus(); boxes[0].SelectAll(); } };
+        await dlg.ShowDialog(owner);
+        return result;
+    }
+
     /// <summary>Выбор из списка; возвращает индекс или −1.</summary>
     public static async Task<int> Choose(Window owner, string title, string text, IReadOnlyList<string> items, int selected = 0)
     {
