@@ -1,0 +1,118 @@
+using Avalonia;
+using Avalonia.Headless;
+using Avalonia.Headless.XUnit;
+using Avalonia.Input;
+using Avalonia.Threading;
+using Sopromat.App;
+using Sopromat.App.Editor;
+using Sopromat.Core.Results;
+using Sopromat.Project;
+using Xunit;
+
+[assembly: AvaloniaTestApplication(typeof(Sopromat.App.Tests.TestApp))]
+
+namespace Sopromat.App.Tests;
+
+public class TestApp
+{
+    public static AppBuilder BuildAvaloniaApp() => AppBuilder.Configure<App>()
+        .UseSkia()
+        .UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false });
+}
+
+public class UiTests
+{
+    private static MainWindow Open()
+    {
+        var w = new MainWindow { Width = 1400, Height = 860 };
+        w.Show();
+        Dispatcher.UIThread.RunJobs();
+        return w;
+    }
+
+    /// <summary>Скриншот в каталог из переменной SOPROMAT_SCREENSHOTS (если задана).</summary>
+    private static void Shot(MainWindow w, string name)
+    {
+        Dispatcher.UIThread.RunJobs();
+        var frame = w.CaptureRenderedFrame();
+        var dir = Environment.GetEnvironmentVariable("SOPROMAT_SCREENSHOTS");
+        if (frame is not null && !string.IsNullOrEmpty(dir))
+        {
+            Directory.CreateDirectory(dir);
+            frame.Save(Path.Combine(dir, name + ".png"));
+        }
+    }
+
+    private static void Click(MainWindow w, double x, double y, MouseButton button = MouseButton.Left)
+    {
+        var p = w.SchemeControl.TranslatePoint(w.SchemeControl.WorldToView(x, y), w)!.Value;
+        w.MouseMove(p);
+        w.MouseDown(p, button);
+        w.MouseUp(p, button);
+        Dispatcher.UIThread.RunJobs();
+    }
+
+    [AvaloniaFact]
+    public void DrawBeamWithMouse_AndGetResults()
+    {
+        var w = Open();
+        w.SelectTool(Tool.Bar);
+        Click(w, 0, 0);
+        Click(w, 6, 0);
+        Click(w, 6, 0, MouseButton.Right);
+
+        w.SelectTool(Tool.Support);
+        w.Settings.SupportKind = SupportKind.Pinned;
+        Click(w, 0, 0);
+        w.Settings.SupportKind = SupportKind.Roller;
+        Click(w, 6, 0);
+
+        w.SelectTool(Tool.DistributedLoad);
+        w.Settings.Q1 = w.Settings.Q2 = -10;
+        Click(w, 3, 0);
+
+        var doc = w.Document;
+        Assert.Equal(2, doc.Model.Nodes.Count);
+        Assert.Single(doc.Model.Bars);
+        Assert.Null(doc.Error);
+        var bar = doc.ActiveResult!.Bars.Values.Single();
+        Assert.Equal(45e3, bar.Extremes(Quantity.M).Max, 6);
+
+        // Узел в середине пролёта делит стержень; нагрузка переносится, результат тот же.
+        w.SelectTool(Tool.Node);
+        Click(w, 3, 0);
+        Assert.Equal(2, doc.Model.Bars.Count);
+        Assert.Equal(45e3, doc.ActiveResult!.Bars.Values.Max(b => b.Extremes(Quantity.M).Max), 6);
+
+        doc.Undo();
+        Assert.Single(doc.Model.Bars);
+        Shot(w, "01-beam-drawn");
+    }
+
+    [AvaloniaFact]
+    public void Examples_RenderAllViews()
+    {
+        var w = Open();
+        foreach (var (name, create) in Examples.All)
+        {
+            w.Document.LoadModel(create());
+            w.SchemeControl.FitAll();
+            Assert.Null(w.Document.Error);
+            foreach (var view in new[] { ResultView.M, ResultView.Q, ResultView.N, ResultView.Deformed })
+            {
+                w.SelectView(view);
+                Shot(w, $"{name}-{view}");
+            }
+        }
+        // Сочетание в примере рамы
+        w.Document.LoadModel(Examples.PortalFrame());
+        w.Document.SetActive(-1);
+        w.SelectView(ResultView.M);
+        Assert.True(w.Document.ActiveResult!.IsCombination);
+        w.Tabs.SelectedIndex = 6;
+        Shot(w, "frame-combination-M-results");
+        w.Document.SetActive(1);
+        w.Tabs.SelectedIndex = 3;
+        Shot(w, "frame-loads-table");
+    }
+}

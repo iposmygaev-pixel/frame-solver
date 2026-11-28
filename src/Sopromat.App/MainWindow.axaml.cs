@@ -1,0 +1,831 @@
+using System.Collections.ObjectModel;
+using System.Globalization;
+using System.Text;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
+using Avalonia.Input;
+using Avalonia.Interactivity;
+using Avalonia.Layout;
+using Avalonia.Media;
+using Avalonia.Platform.Storage;
+using Avalonia.VisualTree;
+using Sopromat.App.Editor;
+using Sopromat.App.Tables;
+using Sopromat.Core.Editing;
+using Sopromat.Core.Model;
+using Sopromat.Core.Results;
+using Sopromat.Project;
+using static Sopromat.App.Editor.Units;
+
+namespace Sopromat.App;
+
+public partial class MainWindow : Window
+{
+    private readonly EditorDocument _doc = new();
+    private readonly ToolSettings _settings = new();
+    private readonly Dictionary<Tool, ToggleButton> _toolButtons = new();
+    private readonly Dictionary<ResultView, ToggleButton> _viewButtons = new();
+    private bool _updating;
+    private bool _forceClose;
+
+    // Таблицы ввода
+    private readonly ObservableCollection<NodeRow> _nodes = new();
+    private readonly ObservableCollection<BarRow> _bars = new();
+    private readonly ObservableCollection<SupportRow> _supports = new();
+    private readonly ObservableCollection<NodalLoadRow> _nodalLoads = new();
+    private readonly ObservableCollection<PointLoadRow> _pointLoads = new();
+    private readonly ObservableCollection<DistributedLoadRow> _distLoads = new();
+    private readonly ObservableCollection<SectionRow> _sections = new();
+    private readonly ObservableCollection<MaterialRow> _materials = new();
+    private readonly ObservableCollection<LoadCaseRow> _cases = new();
+    private readonly ObservableCollection<CombinationRow> _combos = new();
+    // Таблицы результатов
+    private readonly ObservableCollection<ReactionRow> _reactions = new();
+    private readonly ObservableCollection<DisplacementRow> _displacements = new();
+    private readonly ObservableCollection<ForceRow> _forces = new();
+
+    private readonly Dictionary<DataGrid, Action<IList<object>>> _deleteRows = new();
+    private DataGrid _nodesGrid = null!, _barsGrid = null!, _nodalGrid = null!, _pointGrid = null!, _distGrid = null!;
+    private TabItem _nodesTab = null!, _barsTab = null!, _loadsTab = null!;
+    private TextBlock _loadsCaption = null!;
+
+    private sealed record CaseItem(int Key, string Text)
+    {
+        public override string ToString() => Text;
+    }
+
+    public MainWindow()
+    {
+        InitializeComponent();
+
+        Scheme.Document = _doc;
+        Scheme.Settings = _settings;
+        Scheme.CursorMoved += (x, y) => CoordText.Text = $"X {x:F3}  Y {y:F3} м";
+        Scheme.Message += msg => ShowMessage(msg);
+
+        BuildToolButtons();
+        BuildViewButtons();
+        BuildTabs();
+        BuildExamplesMenu();
+
+        CaseBox.SelectionChanged += (_, _) =>
+        {
+            if (_updating || CaseBox.SelectedItem is not CaseItem item) return;
+            _doc.SetActive(item.Key);
+        };
+        ReactionsCheck.IsCheckedChanged += (_, _) => { Scheme.ShowReactions = ReactionsCheck.IsChecked == true; Scheme.InvalidateVisual(); };
+        LoadsCheck.IsCheckedChanged += (_, _) => { Scheme.ShowLoads = LoadsCheck.IsChecked == true; Scheme.InvalidateVisual(); };
+
+        _doc.Changed += RefreshAll;
+        _doc.SelectionChanged += SyncSelectionToTables;
+
+        SetTool(Tool.Select);
+        RefreshAll();
+    }
+
+    // Для UI-тестов
+    internal EditorDocument Document => _doc;
+    internal SchemeView SchemeControl => Scheme;
+    internal ToolSettings Settings => _settings;
+    internal void SelectTool(Tool tool) => SetTool(tool);
+    internal void SelectView(ResultView view) => SetView(view);
+
+    public void OpenFile(string path)
+    {
+        try
+        {
+            _doc.Open(path);
+            Scheme.FitAll();
+        }
+        catch (Exception ex) when (ex is ProjectFormatException or IOException or UnauthorizedAccessException)
+        {
+            ShowMessage(ex.Message, error: true);
+        }
+    }
+
+    // ================= Панели инструментов =================
+
+    private void BuildToolButtons()
+    {
+        (Tool tool, string text, string key)[] tools =
+        {
+            (Tool.Select, "Выбор", "V"),
+            (Tool.Bar, "Стержень", "B"),
+            (Tool.Node, "Узел", "N"),
+            (Tool.Support, "Опора", "S"),
+            (Tool.Hinge, "Шарнир", "H"),
+            (Tool.NodalLoad, "Сила в узле", "F"),
+            (Tool.PointLoad, "Сила на стержне", "P"),
+            (Tool.DistributedLoad, "Распр. нагрузка", "Q"),
+            (Tool.Delete, "Удалить", "D"),
+        };
+        foreach (var (tool, text, key) in tools)
+        {
+            var b = new ToggleButton { Content = text, Classes = { "tool" } };
+            ToolTip.SetTip(b, $"{text} [{key}]");
+            b.Click += (_, _) => SetTool(tool);
+            _toolButtons[tool] = b;
+            ToolPanel.Children.Add(b);
+        }
+    }
+
+    private void BuildViewButtons()
+    {
+        (ResultView v, string text)[] views =
+        {
+            (ResultView.None, "Схема"), (ResultView.N, "N"), (ResultView.Q, "Q"), (ResultView.M, "M"), (ResultView.Deformed, "Деформ."),
+        };
+        int k = 0;
+        foreach (var (v, text) in views)
+        {
+            var b = new ToggleButton { Content = text, Classes = { "tool" }, MinWidth = 34, HorizontalContentAlignment = HorizontalAlignment.Center };
+            ToolTip.SetTip(b, $"{text} [{k++}]");
+            b.Click += (_, _) => SetView(v);
+            _viewButtons[v] = b;
+            ViewPanel.Children.Add(b);
+        }
+        SetView(ResultView.M);
+    }
+
+    private void SetView(ResultView v)
+    {
+        Scheme.View = v;
+        foreach (var (key, b) in _viewButtons) b.IsChecked = key == v;
+        Scheme.InvalidateVisual();
+    }
+
+    private void SetTool(Tool tool)
+    {
+        _settings.Tool = tool;
+        foreach (var (key, b) in _toolButtons) b.IsChecked = key == tool;
+        Scheme.CancelOperation();
+        HintText.Text = ToolSettings.Hint(tool);
+        HintText.Foreground = new SolidColorBrush(Color.FromRgb(64, 64, 64));
+        BuildParams();
+    }
+
+    /// <summary>Поля параметров для текущего инструмента.</summary>
+    private void BuildParams()
+    {
+        var p = ParamsPanel.Children;
+        p.Clear();
+        var s = _settings;
+        switch (s.Tool)
+        {
+            case Tool.Bar:
+                AddLabel("Сечение");
+                p.Add(ComboFor(_doc.Model.Sections.Select(x => $"{x.Id}: {x.Name}"), $"{s.SectionId}:", v => s.SectionId = v, 220));
+                AddLabel("Материал");
+                p.Add(ComboFor(_doc.Model.Materials.Select(x => $"{x.Id}: {x.Name}"), $"{s.MaterialId}:", v => s.MaterialId = v, 150));
+                var truss = new CheckBox { Content = "Ферменный (шарниры по концам)", IsChecked = s.Truss, Margin = new Thickness(10, 0) };
+                truss.IsCheckedChanged += (_, _) => s.Truss = truss.IsChecked == true;
+                p.Add(truss);
+                AddCoordinateInput();
+                break;
+            case Tool.Node:
+                AddCoordinateInput();
+                break;
+            case Tool.Support:
+                AddLabel("Тип");
+                var kinds = new[] { "Шарнирно-неподвижная", "Шарнирно-подвижная", "Заделка", "Скользящая заделка", "Нет (снять опору)" };
+                var kindBox = new ComboBox { ItemsSource = kinds, SelectedIndex = (int)s.SupportKind, Width = 210 };
+                kindBox.SelectionChanged += (_, _) => s.SupportKind = (SupportKind)Math.Max(0, kindBox.SelectedIndex);
+                p.Add(kindBox);
+                AddNumber("Угол, °", s.SupportAngle, v => s.SupportAngle = v);
+                AddNote("Угол поворачивает опору (наклонная поверхность; для заделки — сторона стены: 90/−90).");
+                break;
+            case Tool.NodalLoad:
+            case Tool.PointLoad:
+                AddNumber("Fx, кН", s.Fx, v => s.Fx = v);
+                AddNumber("Fy, кН", s.Fy, v => s.Fy = v);
+                AddNumber("M, кН·м", s.Mz, v => s.Mz = v);
+                AddNote("Глобальные оси: X вправо, Y вверх, M > 0 против часовой стрелки.");
+                break;
+            case Tool.DistributedLoad:
+                AddNumber("q1, кН/м", s.Q1, v => s.Q1 = v);
+                AddNumber("q2, кН/м", s.Q2, v => s.Q2 = v);
+                AddLabel("Направление");
+                var dirBox = new ComboBox { ItemsSource = DistributedLoadRow.Directions, Width = 100 };
+                dirBox.SelectedIndex = s.Direction switch { LoadDirection.GlobalY => 0, LoadDirection.GlobalX => 1, LoadDirection.LocalY => 2, _ => 3 };
+                dirBox.SelectionChanged += (_, _) => s.Direction = dirBox.SelectedIndex switch
+                {
+                    0 => LoadDirection.GlobalY, 1 => LoadDirection.GlobalX, 2 => LoadDirection.LocalY, _ => LoadDirection.LocalX,
+                };
+                p.Add(dirBox);
+                var proj = new CheckBox { Content = "на проекцию", IsChecked = s.Projected, Margin = new Thickness(10, 0) };
+                proj.IsCheckedChanged += (_, _) => s.Projected = proj.IsChecked == true;
+                p.Add(proj);
+                break;
+        }
+
+        if (p.Count > 0) p.Add(new Border { Width = 1, Background = Brushes.Silver, Margin = new Thickness(10, 2) });
+        AddLabel("Шаг сетки, м");
+        var steps = new[] { "0.05", "0.1", "0.25", "0.5", "1", "2" };
+        var stepBox = new ComboBox { ItemsSource = steps, Width = 80, SelectedItem = s.GridStep.ToString(Culture) };
+        stepBox.SelectionChanged += (_, _) =>
+        {
+            if (TryParse(stepBox.SelectedItem as string, out double v)) { s.GridStep = v; Scheme.InvalidateVisual(); }
+        };
+        p.Add(stepBox);
+
+        void AddLabel(string text) => p.Add(new TextBlock { Text = text, Classes = { "label" } });
+        void AddNote(string text) => p.Add(new TextBlock { Text = text, Classes = { "label" }, Foreground = Brushes.DimGray });
+        void AddNumber(string label, double value, Action<double> set)
+        {
+            AddLabel(label);
+            var box = new TextBox { Text = value.ToString("0.###", Culture), Width = 70 };
+            box.TextChanged += (_, _) => { if (TryParse(box.Text, out double v)) set(v); };
+            p.Add(box);
+        }
+    }
+
+    private ComboBox ComboFor(IEnumerable<string> items, string selectedPrefix, Action<int> set, double width)
+    {
+        var list = items.ToList();
+        var box = new ComboBox { ItemsSource = list, Width = width };
+        box.SelectedItem = list.FirstOrDefault(i => i.StartsWith(selectedPrefix)) ?? list.FirstOrDefault();
+        box.SelectionChanged += (_, _) =>
+        {
+            if (box.SelectedItem is string item && int.TryParse(item.Split(':')[0], out int id)) set(id);
+        };
+        if (box.SelectedItem is string first && int.TryParse(first.Split(':')[0], out int fid)) set(fid);
+        return box;
+    }
+
+    /// <summary>Поле ввода координат: «x y» — абсолютные, «@dx dy» — от последней точки.</summary>
+    private void AddCoordinateInput()
+    {
+        ParamsPanel.Children.Add(new TextBlock { Text = "Точка (x y или @dx dy), Enter:", Classes = { "label" } });
+        var box = new TextBox { Width = 140, Watermark = "6 0" };
+        box.KeyDown += (_, e) =>
+        {
+            if (e.Key != Key.Enter) return;
+            e.Handled = true;
+            var text = (box.Text ?? "").Trim();
+            bool relative = text.StartsWith('@');
+            var parts = text.TrimStart('@').Split(new[] { ' ', ';', '\t' }, StringSplitOptions.RemoveEmptyEntries);
+            if (parts.Length != 2 || !TryParse(parts[0], out double x) || !TryParse(parts[1], out double y))
+            {
+                ShowMessage("Введите координаты в виде «x y» или «@dx dy» (м).", error: true);
+                return;
+            }
+            if (relative)
+            {
+                if (Scheme.LastPoint is not { } last) { ShowMessage("Нет предыдущей точки для относительного ввода.", error: true); return; }
+                x += last.x; y += last.y;
+            }
+            Scheme.SubmitPoint(x, y);
+            box.Text = "";
+        };
+        ParamsPanel.Children.Add(box);
+    }
+
+    // ================= Таблицы =================
+
+    private void BuildTabs()
+    {
+        IEnumerable<string> Sections() => _doc.Model.Sections.Select(s => $"{s.Id}: {s.Name}");
+        IEnumerable<string> Materials() => _doc.Model.Materials.Select(s => $"{s.Id}: {s.Name}");
+
+        _nodesGrid = GridFactory.Grid(_nodes).Text("№", nameof(NodeRow.Id), true, 50)
+            .Text("X, м", nameof(NodeRow.X)).Text("Y, м", nameof(NodeRow.Y)).Text("Опора", nameof(NodeRow.Support), true, 170);
+        Register(_nodesGrid, rows => _doc.Edit(m => { foreach (NodeRow r in rows) m.DeleteNode(r.Id); }));
+
+        _barsGrid = GridFactory.Grid(_bars).Text("№", nameof(BarRow.Id), true, 54)
+            .Text("Нач.", nameof(BarRow.Start), width: 50).Text("Кон.", nameof(BarRow.End), width: 50)
+            .Text("L, м", nameof(BarRow.Length), true, 60)
+            .Combo("Сечение", nameof(BarRow.Section), Sections, 170)
+            .Combo("Материал", nameof(BarRow.Material), Materials, 120)
+            .Check("Шарн. н.", nameof(BarRow.StartHinge)).Check("Шарн. к.", nameof(BarRow.EndHinge));
+        Register(_barsGrid, rows => _doc.Edit(m => { foreach (BarRow r in rows) m.DeleteBar(r.Id); }));
+
+        var supportsGrid = GridFactory.Grid(_supports).Text("Узел", nameof(SupportRow.Node), true, 54)
+            .Combo("Тип", nameof(SupportRow.Kind), () => SupportRow.Kinds, 170)
+            .Check("X", nameof(SupportRow.FixX), 36).Check("Y", nameof(SupportRow.FixY), 36).Check("φ", nameof(SupportRow.FixRz), 36)
+            .Text("Угол, °", nameof(SupportRow.Angle), width: 60)
+            .Text("kx, кН/м", nameof(SupportRow.SpringX)).Text("ky, кН/м", nameof(SupportRow.SpringY))
+            .Text("kφ, кН·м/рад", nameof(SupportRow.SpringRz), width: 90);
+        Register(supportsGrid, rows => _doc.Edit(m => { foreach (SupportRow r in rows) m.Supports.RemoveAll(s => s.NodeId == r.Node); }));
+
+        _nodalGrid = GridFactory.Grid(_nodalLoads).Text("Узел", nameof(NodalLoadRow.Node), width: 50)
+            .Text("Fx, кН", nameof(NodalLoadRow.Fx)).Text("Fy, кН", nameof(NodalLoadRow.Fy)).Text("M, кН·м", nameof(NodalLoadRow.Mz));
+        _pointGrid = GridFactory.Grid(_pointLoads).Text("Стерж.", nameof(PointLoadRow.Bar), width: 50)
+            .Text("a, м", nameof(PointLoadRow.Position), width: 60)
+            .Text("Fx, кН", nameof(PointLoadRow.Fx)).Text("Fy, кН", nameof(PointLoadRow.Fy)).Text("M, кН·м", nameof(PointLoadRow.Mz))
+            .Check("Местн. оси", nameof(PointLoadRow.Local), 80);
+        _distGrid = GridFactory.Grid(_distLoads).Text("Стерж.", nameof(DistributedLoadRow.Bar), width: 50)
+            .Text("от, м", nameof(DistributedLoadRow.Start), width: 55).Text("до, м", nameof(DistributedLoadRow.End), width: 55)
+            .Text("q1, кН/м", nameof(DistributedLoadRow.Q1)).Text("q2, кН/м", nameof(DistributedLoadRow.Q2))
+            .Combo("Направл.", nameof(DistributedLoadRow.Direction), () => DistributedLoadRow.Directions, 90)
+            .Check("Проекц.", nameof(DistributedLoadRow.Projected), 65);
+        foreach (var g in new[] { _nodalGrid, _pointGrid, _distGrid })
+            Register(g, rows => DeleteLoads(rows.Cast<object>()));
+
+        var sectionsGrid = GridFactory.Grid(_sections).Text("№", nameof(SectionRow.Id), true, 48)
+            .Text("Название", nameof(SectionRow.Name), width: 210)
+            .Text("A, см²", nameof(SectionRow.A)).Text("I, см⁴", nameof(SectionRow.I), width: 80)
+            .Text("Стержней", nameof(SectionRow.Used), true, 70);
+        Register(sectionsGrid, rows => DeleteUsed(rows.Cast<SectionRow>().Select(r => r.Id), isSection: true));
+
+        var materialsGrid = GridFactory.Grid(_materials).Text("№", nameof(MaterialRow.Id), true, 48)
+            .Text("Название", nameof(MaterialRow.Name), width: 200).Text("E, МПа", nameof(MaterialRow.E), width: 100);
+        Register(materialsGrid, rows => DeleteUsed(rows.Cast<MaterialRow>().Select(r => r.Id), isSection: false));
+
+        var casesGrid = GridFactory.Grid(_cases).Text("№", nameof(LoadCaseRow.Id), true, 48)
+            .Text("Загружение", nameof(LoadCaseRow.Name), width: 240).Text("Нагрузок", nameof(LoadCaseRow.Count), true, 70);
+        Register(casesGrid, rows => _doc.Edit(m => { foreach (LoadCaseRow r in rows) m.DeleteLoadCase(r.Id); }));
+        var combosGrid = GridFactory.Grid(_combos).Text("№", nameof(CombinationRow.Id), true, 48)
+            .Text("Сочетание", nameof(CombinationRow.Name), width: 170).Text("Формула (k*№ + …)", nameof(CombinationRow.Formula), width: 230);
+        Register(combosGrid, rows => _doc.Edit(m => { foreach (CombinationRow r in rows) m.Combinations.RemoveAll(c => c.Id == r.Id); }));
+
+        var reactionsGrid = GridFactory.Grid(_reactions, readOnly: true).Text("Узел", "Node", true, 60)
+            .Text("Rx, кН", "Rx", true, 90).Text("Ry, кН", "Ry", true, 90).Text("M, кН·м", "Mz", true, 90);
+        var dispGrid = GridFactory.Grid(_displacements, readOnly: true).Text("Узел", "Node", true, 60)
+            .Text("ux, мм", "Ux", true, 90).Text("uy, мм", "Uy", true, 90).Text("φ, мрад", "Rz", true, 90);
+        var forcesGrid = GridFactory.Grid(_forces, readOnly: true).Text("Ст.", "Bar", true, 48).Text("L", "L", true, 50)
+            .Text("N н.", "N1", true, 72).Text("N к.", "N2", true, 72).Text("Q н.", "Q1", true, 72).Text("Q к.", "Q2", true, 72)
+            .Text("M н.", "M1", true, 76).Text("M к.", "M2", true, 76)
+            .Text("M max", "MMax", true, 76).Text("x", "XMax", true, 50).Text("M min", "MMin", true, 76).Text("x", "XMin", true, 50)
+            .Text("|w| мм", "WMax", true, 60);
+
+        _nodesTab = new TabItem { Header = "Узлы", Content = Panel(_nodesGrid, ("Добавить узел", () => _doc.Edit(m => m.AddNode(0, 0)))) };
+        _barsTab = new TabItem { Header = "Стержни", Content = Panel(_barsGrid) };
+        _loadsCaption = new TextBlock { FontWeight = FontWeight.SemiBold, Margin = new Thickness(2, 2, 2, 4) };
+        _loadsTab = new TabItem { Header = "Нагрузки", Content = LoadsPanel() };
+
+        Tabs.ItemsSource = new[]
+        {
+            _nodesTab,
+            _barsTab,
+            new TabItem { Header = "Опоры", Content = Panel(supportsGrid) },
+            _loadsTab,
+            new TabItem
+            {
+                Header = "Сечения",
+                Content = Stack(
+                    ("Сечения", Panel(sectionsGrid,
+                        ("Добавить", () => _doc.Edit(m => m.AddSection(new Section(0, "Новое сечение", 26.8e-4, 1840e-8)))),
+                        ("Прямоугольник…", () => AddRectangleSection()))),
+                    ("Материалы", Panel(materialsGrid, ("Добавить", () => _doc.Edit(m => m.AddMaterial("Сталь", 2.06e11)))))),
+            },
+            new TabItem
+            {
+                Header = "Загружения",
+                Content = Stack(
+                    ("Загружения", Panel(casesGrid, ("Добавить", () => _doc.Edit(m => m.AddLoadCase($"Загружение {m.LoadCases.Count + 1}"))))),
+                    ("Сочетания", Panel(combosGrid, ("Добавить", AddCombination)))),
+            },
+            new TabItem
+            {
+                Header = "Результаты",
+                Content = Stack(
+                    ("Реакции опор", Panel(reactionsGrid, ("Экспорт всех результатов в CSV…", () => _ = ExportCsv()))),
+                    ("Перемещения узлов", dispGrid),
+                    ("Усилия в стержнях: начало / конец, экстремумы M (кН, кН·м, м)", forcesGrid)),
+            },
+        };
+
+        foreach (var (grid, sel) in new (DataGrid, Func<object, Selection?>)[]
+                 {
+                     (_nodesGrid, o => new Selection.NodeSel(((NodeRow)o).Id)),
+                     (_barsGrid, o => new Selection.BarSel(((BarRow)o).Id)),
+                     (_nodalGrid, o => new Selection.LoadSel(((NodalLoadRow)o).CaseId, ((NodalLoadRow)o).Index)),
+                     (_pointGrid, o => new Selection.LoadSel(((PointLoadRow)o).CaseId, ((PointLoadRow)o).Index)),
+                     (_distGrid, o => new Selection.LoadSel(((DistributedLoadRow)o).CaseId, ((DistributedLoadRow)o).Index)),
+                 })
+        {
+            grid.SelectionChanged += (_, _) =>
+            {
+                if (_updating || grid.SelectedItems.Count != 1 || grid.SelectedItem is null) return;
+                _updating = true;
+                try { _doc.Select(sel(grid.SelectedItem)); } finally { _updating = false; }
+            };
+        }
+    }
+
+    private Control LoadsPanel()
+    {
+        var g = new Grid { RowDefinitions = new RowDefinitions("Auto,Auto,*,Auto,*,Auto,*") };
+        g.Children.Add(_loadsCaption);
+        void Add(int row, string caption, DataGrid grid)
+        {
+            var t = new TextBlock { Text = caption, Margin = new Thickness(2, 6, 2, 2), Foreground = Brushes.DimGray };
+            Grid.SetRow(t, row); Grid.SetRow(grid, row + 1);
+            g.Children.Add(t); g.Children.Add(grid);
+        }
+        Grid.SetRow(_loadsCaption, 0);
+        Add(1, "Узловые нагрузки (глобальные оси)", _nodalGrid);
+        Add(3, "Сосредоточенные на стержнях (a — от начала стержня)", _pointGrid);
+        Add(5, "Распределённые (пустое «до» — до конца стержня)", _distGrid);
+        return new DockPanel
+        {
+            Children =
+            {
+                Buttons(("Удалить выбранные", () => DeleteLoads(
+                    _nodalGrid.SelectedItems.Cast<object>().Concat(_pointGrid.SelectedItems.Cast<object>()).Concat(_distGrid.SelectedItems.Cast<object>())))),
+                g,
+            },
+        };
+    }
+
+    private void Register(DataGrid grid, Action<IList<object>> delete) => _deleteRows[grid] = delete;
+
+    private Control Panel(DataGrid grid, params (string text, Action action)[] buttons)
+    {
+        var all = buttons.ToList();
+        if (_deleteRows.TryGetValue(grid, out var del))
+            all.Add(("Удалить выбранные", () => { var rows = grid.SelectedItems.Cast<object>().ToList(); if (rows.Count > 0) del(rows); }));
+        var dock = new DockPanel();
+        if (all.Count > 0) dock.Children.Add(Buttons(all.ToArray()));
+        dock.Children.Add(grid);
+        return dock;
+    }
+
+    private static Control Buttons(params (string text, Action action)[] buttons)
+    {
+        var sp = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 3), Spacing = 4 };
+        foreach (var (text, action) in buttons)
+        {
+            var b = new Button { Content = text, Padding = new Thickness(8, 2) };
+            b.Click += (_, _) => action();
+            sp.Children.Add(b);
+        }
+        DockPanel.SetDock(sp, Dock.Top);
+        return sp;
+    }
+
+    private static Control Stack(params (string caption, Control content)[] parts)
+    {
+        var g = new Grid();
+        for (int i = 0; i < parts.Length; i++)
+        {
+            g.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
+            g.RowDefinitions.Add(new RowDefinition(1, GridUnitType.Star));
+            var t = new TextBlock { Text = parts[i].caption, FontWeight = FontWeight.SemiBold, Margin = new Thickness(2, i == 0 ? 2 : 8, 2, 3) };
+            Grid.SetRow(t, 2 * i); Grid.SetRow(parts[i].content, 2 * i + 1);
+            g.Children.Add(t); g.Children.Add(parts[i].content);
+        }
+        return g;
+    }
+
+    private void DeleteLoads(IEnumerable<object> rows)
+    {
+        var keys = rows.Select(r => r switch
+        {
+            NodalLoadRow n => (n.CaseId, n.Index),
+            PointLoadRow p => (p.CaseId, p.Index),
+            DistributedLoadRow d => (d.CaseId, d.Index),
+            _ => (-1, -1),
+        }).Where(k => k.Item1 >= 0).OrderByDescending(k => k.Item2).ToList();
+        if (keys.Count == 0) return;
+        _doc.Edit(m =>
+        {
+            foreach (var (caseId, index) in keys) m.LoadCases.First(c => c.Id == caseId).Loads.RemoveAt(index);
+        });
+    }
+
+    private void DeleteUsed(IEnumerable<int> ids, bool isSection)
+    {
+        var list = ids.ToList();
+        var used = list.Where(id => _doc.Model.Bars.Any(b => (isSection ? b.SectionId : b.MaterialId) == id)).ToList();
+        if (used.Count > 0)
+        {
+            ShowMessage($"{(isSection ? "Сечения" : "Материалы")} {string.Join(", ", used)} используются стержнями — сначала назначьте другие.", error: true);
+            return;
+        }
+        _doc.Edit(m =>
+        {
+            if (isSection) m.Sections.RemoveAll(s => list.Contains(s.Id));
+            else m.Materials.RemoveAll(s => list.Contains(s.Id));
+        });
+    }
+
+    private void AddCombination()
+    {
+        if (_doc.Model.LoadCases.Count == 0) { ShowMessage("Сначала создайте загружения.", error: true); return; }
+        _doc.Edit(m =>
+        {
+            var c = new LoadCombination(m.Combinations.Select(x => x.Id).DefaultIfEmpty(0).Max() + 1,
+                $"Сочетание {m.Combinations.Count + 1}", m.LoadCases.Select(lc => (lc.Id, 1.0)).ToArray());
+            m.Combinations.Add(c);
+        });
+    }
+
+    private async void AddRectangleSection()
+    {
+        var text = await Dialogs.Prompt(this, "Прямоугольное сечение", "Ширина b и высота h, мм (через пробел):", "200 400");
+        if (text is null) return;
+        var parts = text.Split(new[] { ' ', ';', 'x', '×' }, StringSplitOptions.RemoveEmptyEntries);
+        if (parts.Length == 2 && TryParse(parts[0], out double b) && TryParse(parts[1], out double h) && b > 0 && h > 0)
+            _doc.Edit(m => m.AddSection(Section.Rectangle(0, b * mm, h * mm)));
+        else ShowMessage("Неверные размеры сечения.", error: true);
+    }
+
+    // ================= Обновление =================
+
+    private void RefreshAll()
+    {
+        _updating = true;
+        try
+        {
+            Title = $"{_doc.Title} — Sopromat";
+            var m = _doc.Model;
+
+            var items = m.LoadCases.Select(c => new CaseItem(c.Id, $"{c.Id}. {c.Name}"))
+                .Concat(m.Combinations.Select(c => new CaseItem(-c.Id, $"Сочетание {c.Id}. {c.Name}"))).ToList();
+            CaseBox.ItemsSource = items;
+            CaseBox.SelectedItem = items.FirstOrDefault(i => i.Key == _doc.ActiveKey);
+
+            GridFactory.Sync(_nodes, m.Nodes.Select(n => new NodeRow(_doc, n.Id)).ToList());
+            GridFactory.Sync(_bars, m.Bars.Select(b => new BarRow(_doc, b.Id)).ToList());
+            GridFactory.Sync(_supports, m.Supports.Select(s => new SupportRow(_doc, s.NodeId)).ToList());
+            GridFactory.Sync(_sections, m.Sections.Select(s => new SectionRow(_doc, s.Id)).ToList());
+            GridFactory.Sync(_materials, m.Materials.Select(s => new MaterialRow(_doc, s.Id)).ToList());
+            GridFactory.Sync(_cases, m.LoadCases.Select(s => new LoadCaseRow(_doc, s.Id)).ToList());
+            GridFactory.Sync(_combos, m.Combinations.Select(s => new CombinationRow(_doc, s.Id)).ToList());
+
+            var lc = _doc.ActiveLoadCase;
+            var loads = lc?.Loads ?? new List<Load>();
+            GridFactory.Sync(_nodalLoads, loads.Select((l, i) => (l, i)).Where(t => t.l is NodalLoad).Select(t => new NodalLoadRow(_doc, lc!.Id, t.i)).ToList());
+            GridFactory.Sync(_pointLoads, loads.Select((l, i) => (l, i)).Where(t => t.l is BarPointLoad).Select(t => new PointLoadRow(_doc, lc!.Id, t.i)).ToList());
+            GridFactory.Sync(_distLoads, loads.Select((l, i) => (l, i)).Where(t => t.l is BarDistributedLoad).Select(t => new DistributedLoadRow(_doc, lc!.Id, t.i)).ToList());
+            _loadsCaption.Text = lc is null ? "Выбрано сочетание — нагрузки редактируются в загружениях." : $"Загружение {lc.Id}. {lc.Name}";
+
+            RefreshResults();
+
+            if (_doc.Error is { } err)
+            {
+                CalcText.Text = "⚠ " + err;
+                CalcText.Foreground = new SolidColorBrush(Color.FromRgb(190, 0, 0));
+                ToolTip.SetTip(CalcText, err);
+            }
+            else
+            {
+                CalcText.Text = $"Расчёт выполнен: узлов {m.Nodes.Count}, стержней {m.Bars.Count}, загружений {m.LoadCases.Count}, сочетаний {m.Combinations.Count}";
+                CalcText.Foreground = new SolidColorBrush(Color.FromRgb(0, 110, 0));
+                ToolTip.SetTip(CalcText, null);
+            }
+
+            if (_settings.Tool == Tool.Bar) BuildParams(); // списки сечений/материалов
+        }
+        finally { _updating = false; }
+    }
+
+    private void RefreshResults()
+    {
+        var r = _doc.ActiveResult;
+        static string K(double v) => Math.Abs(v) < 5e-6 ? "0.000" : (v / kN).ToString("F3", Culture);
+        if (r is null)
+        {
+            _reactions.Clear(); _displacements.Clear(); _forces.Clear();
+            return;
+        }
+        GridFactory.Replace(_reactions, r.Reactions.Select(x => new ReactionRow(x.NodeId, K(x.Rx), K(x.Ry), K(x.Mz))));
+        GridFactory.Replace(_displacements, r.Displacements.Values.Select(d =>
+            new DisplacementRow(d.NodeId, (d.Ux / mm).ToString("F3", Culture), (d.Uy / mm).ToString("F3", Culture), (d.Rz * 1e3).ToString("F3", Culture))));
+        static string K2(double v) => Math.Abs(v) < 5e-6 ? "0.00" : (v / kN).ToString("F2", Culture);
+        GridFactory.Replace(_forces, r.Bars.Values.Select(b =>
+        {
+            var s = b.Start; var e = b.End; var mx = b.Extremes(Quantity.M); var w = b.Extremes(Quantity.Deflection);
+            return new ForceRow(b.BarId, b.Length.ToString("0.###", Culture), K2(s.N), K2(e.N), K2(s.Q), K2(e.Q), K2(s.M), K2(e.M),
+                K2(mx.Max), mx.XMax.ToString("F2", Culture), K2(mx.Min), mx.XMin.ToString("F2", Culture),
+                (Math.Abs(w.AbsMax) / mm).ToString("F2", Culture));
+        }));
+    }
+
+    private void SyncSelectionToTables()
+    {
+        if (_updating) return;
+        _updating = true;
+        try
+        {
+            switch (_doc.Selected)
+            {
+                case Selection.NodeSel n:
+                    Tabs.SelectedItem = _nodesTab;
+                    SelectRow(_nodesGrid, _nodes.FirstOrDefault(r => r.Id == n.Id));
+                    break;
+                case Selection.BarSel b:
+                    Tabs.SelectedItem = _barsTab;
+                    SelectRow(_barsGrid, _bars.FirstOrDefault(r => r.Id == b.Id));
+                    break;
+                case Selection.LoadSel l:
+                    Tabs.SelectedItem = _loadsTab;
+                    SelectRow(_nodalGrid, _nodalLoads.FirstOrDefault(r => r.Index == l.Index));
+                    SelectRow(_pointGrid, _pointLoads.FirstOrDefault(r => r.Index == l.Index));
+                    SelectRow(_distGrid, _distLoads.FirstOrDefault(r => r.Index == l.Index));
+                    break;
+            }
+        }
+        finally { _updating = false; }
+    }
+
+    private static void SelectRow(DataGrid grid, object? row)
+    {
+        grid.SelectedItem = row;
+        if (row is not null) grid.ScrollIntoView(row, null);
+    }
+
+    private void ShowMessage(string text, bool error = false)
+    {
+        HintText.Text = text;
+        HintText.Foreground = error ? new SolidColorBrush(Color.FromRgb(190, 0, 0)) : new SolidColorBrush(Color.FromRgb(0, 70, 160));
+    }
+
+    // ================= Клавиатура =================
+
+    protected override void OnKeyDown(KeyEventArgs e)
+    {
+        base.OnKeyDown(e);
+        if (e.Handled) return;
+        var focused = FocusManager?.GetFocusedElement() as Visual;
+        bool inText = focused is TextBox;
+        var grid = focused as DataGrid ?? focused?.FindAncestorOfType<DataGrid>();
+        bool ctrl = e.KeyModifiers.HasFlag(KeyModifiers.Control), shift = e.KeyModifiers.HasFlag(KeyModifiers.Shift);
+
+        if (ctrl)
+        {
+            switch (e.Key)
+            {
+                case Key.N: OnNew(null, e); break;
+                case Key.O: OnOpen(null, e); break;
+                case Key.S when shift: OnSaveAs(null, e); break;
+                case Key.S: OnSave(null, e); break;
+                case Key.Z when !inText: _doc.Undo(); break;
+                case Key.Y when !inText: _doc.Redo(); break;
+                case Key.F: Scheme.FitAll(); break;
+                default: return;
+            }
+            e.Handled = true;
+            return;
+        }
+        if (inText) return;
+
+        if (e.Key == Key.Escape) { SetTool(Tool.Select); _doc.Select(null); e.Handled = true; return; }
+        if (e.Key == Key.Delete)
+        {
+            if (grid is not null && _deleteRows.TryGetValue(grid, out var del))
+            {
+                var rows = grid.SelectedItems.Cast<object>().ToList();
+                if (rows.Count > 0) del(rows);
+            }
+            else _doc.DeleteSelected();
+            e.Handled = true;
+            return;
+        }
+        if (grid is not null || e.KeyModifiers != KeyModifiers.None) return;
+
+        Tool? tool = e.Key switch
+        {
+            Key.V => Tool.Select, Key.B => Tool.Bar, Key.N => Tool.Node, Key.S => Tool.Support, Key.H => Tool.Hinge,
+            Key.F => Tool.NodalLoad, Key.P => Tool.PointLoad, Key.Q => Tool.DistributedLoad, Key.D => Tool.Delete,
+            _ => null,
+        };
+        ResultView? view = e.Key switch
+        {
+            Key.D0 or Key.NumPad0 => ResultView.None, Key.D1 or Key.NumPad1 => ResultView.N, Key.D2 or Key.NumPad2 => ResultView.Q,
+            Key.D3 or Key.NumPad3 => ResultView.M, Key.D4 or Key.NumPad4 => ResultView.Deformed, _ => null,
+        };
+        if (tool is { } t) { SetTool(t); e.Handled = true; }
+        else if (view is { } v) { SetView(v); e.Handled = true; }
+    }
+
+    // ================= Файл и меню =================
+
+    private static readonly FilePickerFileType ProjectType = new("Проект Sopromat") { Patterns = new[] { "*.sopromat.json", "*.json" } };
+
+    private async Task<bool> ConfirmDiscard()
+    {
+        if (!_doc.IsDirty) return true;
+        var answer = await Dialogs.Ask(this, "Несохранённые изменения", "Сохранить изменения в проекте?", "Сохранить", "Не сохранять", "Отмена");
+        return answer switch
+        {
+            0 => await SaveAsync(false),
+            1 => true,
+            _ => false,
+        };
+    }
+
+    private async void OnNew(object? sender, RoutedEventArgs e)
+    {
+        if (!await ConfirmDiscard()) return;
+        _doc.New();
+        Scheme.FitAll();
+    }
+
+    private async void OnOpen(object? sender, RoutedEventArgs e)
+    {
+        if (!await ConfirmDiscard()) return;
+        var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+        {
+            Title = "Открыть проект", AllowMultiple = false, FileTypeFilter = new[] { ProjectType },
+        });
+        if (files.Count > 0 && files[0].TryGetLocalPath() is { } path) OpenFile(path);
+    }
+
+    private async void OnSave(object? sender, RoutedEventArgs e) => await SaveAsync(false);
+    private async void OnSaveAs(object? sender, RoutedEventArgs e) => await SaveAsync(true);
+
+    private async Task<bool> SaveAsync(bool askPath)
+    {
+        string? path = askPath ? null : _doc.FilePath;
+        if (path is null)
+        {
+            var file = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
+            {
+                Title = "Сохранить проект", DefaultExtension = "sopromat.json", SuggestedFileName = "Проект.sopromat.json",
+                FileTypeChoices = new[] { ProjectType },
+            });
+            path = file?.TryGetLocalPath();
+            if (path is null) return false;
+        }
+        try
+        {
+            _doc.Save(path);
+            ShowMessage($"Сохранено: {path}");
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            ShowMessage($"Не удалось сохранить: {ex.Message}", error: true);
+            return false;
+        }
+    }
+
+    private async Task ExportCsv()
+    {
+        if (_doc.Result is null) { ShowMessage("Нет результатов: расчёт не выполнен.", error: true); return; }
+        var file = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
+        {
+            Title = "Экспорт результатов", DefaultExtension = "csv", SuggestedFileName = "Результаты.csv",
+            FileTypeChoices = new[] { new FilePickerFileType("CSV (Excel)") { Patterns = new[] { "*.csv" } } },
+        });
+        if (file?.TryGetLocalPath() is not { } path) return;
+        File.WriteAllText(path, ResultsCsv.Build(_doc.Model, _doc.Result), new UTF8Encoding(true));
+        ShowMessage($"Результаты записаны: {path}");
+    }
+
+    private void BuildExamplesMenu()
+    {
+        var names = new Dictionary<string, string> { ["beam"] = "Неразрезная балка", ["frame"] = "Рама", ["truss"] = "Ферма" };
+        foreach (var (key, create) in Examples.All)
+        {
+            var item = new MenuItem { Header = names.GetValueOrDefault(key, key) };
+            item.Click += async (_, _) =>
+            {
+                if (!await ConfirmDiscard()) return;
+                _doc.LoadModel(create());
+                Scheme.FitAll();
+            };
+            ExamplesMenu.Items.Add(item);
+        }
+    }
+
+    private void OnExit(object? sender, RoutedEventArgs e) => Close();
+    private void OnUndo(object? sender, RoutedEventArgs e) => _doc.Undo();
+    private void OnRedo(object? sender, RoutedEventArgs e) => _doc.Redo();
+    private void OnDelete(object? sender, RoutedEventArgs e) => _doc.DeleteSelected();
+    private void OnFit(object? sender, RoutedEventArgs e) => Scheme.FitAll();
+    private void OnDiagramBigger(object? sender, RoutedEventArgs e) { Scheme.DiagramScale *= 1.4; Scheme.InvalidateVisual(); }
+    private void OnDiagramSmaller(object? sender, RoutedEventArgs e) { Scheme.DiagramScale /= 1.4; Scheme.InvalidateVisual(); }
+
+    private void OnViewOptions(object? sender, RoutedEventArgs e)
+    {
+        Scheme.ShowNodeIds = MenuNodeIds.IsChecked;
+        Scheme.ShowBarIds = MenuBarIds.IsChecked;
+        Scheme.ShowGrid = MenuGrid.IsChecked;
+        Scheme.InvalidateVisual();
+    }
+
+    private async void OnHelpSigns(object? sender, RoutedEventArgs e) => await Dialogs.Info(this, "Правила знаков и единицы", """
+        Глобальные оси: X вправо, Y вверх; момент и поворот положительны против часовой стрелки.
+        Местные оси стержня: x — от начального узла к конечному, y — повёрнута на 90° против часовой.
+
+        N > 0 — растяжение.
+        Q > 0 — вращает отсечённую часть по часовой стрелке.
+        M > 0 — растянуто волокно со стороны −y местных осей (у горизонтального стержня слева направо — нижнее).
+        Эпюра M строится на растянутом волокне; N и Q откладываются положительными в сторону +y.
+
+        Ввод: м, кН, кН·м, кН/м; сечения — см², см⁴; E — МПа.
+        Результаты: кН, кН·м, перемещения — мм, углы — мрад.
+        """);
+
+    private async void OnHelpKeys(object? sender, RoutedEventArgs e) => await Dialogs.Info(this, "Клавиши", """
+        V — выбор        B — стержень       N — узел         S — опора        H — шарнир
+        F — сила в узле  P — сила на стержне  Q — распределённая нагрузка    D — удаление
+        0 — схема   1 — N   2 — Q   3 — M   4 — деформированная схема
+        Esc — отмена / выбор      Del — удалить выделенное (или строки таблицы)
+        Ctrl+Z / Ctrl+Y — отменить / повторить     Ctrl+F — показать всё
+        Ctrl+N / Ctrl+O / Ctrl+S / Ctrl+Shift+S — новый / открыть / сохранить / сохранить как
+        Колесо мыши — масштаб; средняя или правая кнопка — сдвиг; правый щелчок — закончить цепочку стержней.
+        """);
+
+    protected override async void OnClosing(WindowClosingEventArgs e)
+    {
+        base.OnClosing(e);
+        if (_forceClose || !_doc.IsDirty) return;
+        e.Cancel = true;
+        if (await ConfirmDiscard()) { _forceClose = true; Close(); }
+    }
+}

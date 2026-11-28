@@ -1,0 +1,71 @@
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Layout;
+using Avalonia.Media;
+
+namespace Sopromat.App;
+
+/// <summary>Простые модальные окна: вопрос, ввод строки, сообщение.</summary>
+public static class Dialogs
+{
+    /// <summary>Возвращает номер нажатой кнопки или −1, если окно закрыто.</summary>
+    public static async Task<int> Ask(Window owner, string title, string text, params string[] buttons)
+    {
+        int result = -1;
+        var dlg = Make(title);
+        var panel = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Spacing = 6 };
+        for (int i = 0; i < buttons.Length; i++)
+        {
+            int k = i;
+            var b = new Button { Content = buttons[i], MinWidth = 90, HorizontalContentAlignment = HorizontalAlignment.Center, IsDefault = i == 0, IsCancel = i == buttons.Length - 1 };
+            b.Click += (_, _) => { result = k; dlg.Close(); };
+            panel.Children.Add(b);
+        }
+        dlg.Content = Body(new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap }, panel);
+        await dlg.ShowDialog(owner);
+        return result;
+    }
+
+    public static async Task<string?> Prompt(Window owner, string title, string text, string initial)
+    {
+        string? result = null;
+        var dlg = Make(title);
+        var box = new TextBox { Text = initial };
+        var ok = new Button { Content = "OK", MinWidth = 80, IsDefault = true, HorizontalContentAlignment = HorizontalAlignment.Center };
+        var cancel = new Button { Content = "Отмена", MinWidth = 80, IsCancel = true, HorizontalContentAlignment = HorizontalAlignment.Center };
+        ok.Click += (_, _) => { result = box.Text; dlg.Close(); };
+        cancel.Click += (_, _) => dlg.Close();
+        dlg.Content = Body(new StackPanel { Spacing = 6, Children = { new TextBlock { Text = text }, box } },
+            new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Spacing = 6, Children = { ok, cancel } });
+        dlg.Opened += (_, _) => { box.Focus(); box.SelectAll(); };
+        await dlg.ShowDialog(owner);
+        return result;
+    }
+
+    public static async Task Info(Window owner, string title, string text)
+    {
+        var dlg = Make(title);
+        var ok = new Button { Content = "Закрыть", MinWidth = 90, IsDefault = true, IsCancel = true, HorizontalAlignment = HorizontalAlignment.Right };
+        ok.Click += (_, _) => dlg.Close();
+        dlg.Content = Body(new SelectableTextBlock { Text = text, FontFamily = new FontFamily("Consolas,DejaVu Sans Mono,monospace"), FontSize = 12 }, ok);
+        await dlg.ShowDialog(owner);
+    }
+
+    private static Window Make(string title) => new()
+    {
+        Title = title,
+        SizeToContent = SizeToContent.WidthAndHeight,
+        MinWidth = 360,
+        MaxWidth = 900,
+        CanResize = false,
+        ShowInTaskbar = false,
+        WindowStartupLocation = WindowStartupLocation.CenterOwner,
+    };
+
+    private static Control Body(Control content, Control buttons)
+    {
+        DockPanel.SetDock(buttons, Dock.Bottom);
+        buttons.Margin = new Thickness(0, 12, 0, 0);
+        return new DockPanel { Margin = new Thickness(14), Children = { buttons, content } };
+    }
+}
