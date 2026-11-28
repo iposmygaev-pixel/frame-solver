@@ -25,6 +25,19 @@ public class ProjectFileTests
                 Assert.Equal(c1.Bars[id].Extremes(Quantity.M).Max, c2.Bars[id].Extremes(Quantity.M).Max);
     }
 
+    /// <summary>Файлы в examples/ должны совпадать с примерами в коде (пересоздать: sopromat example &lt;имя&gt; examples/&lt;имя&gt;.sopromat.json).</summary>
+    [Theory]
+    [InlineData("beam")]
+    [InlineData("frame")]
+    [InlineData("truss")]
+    public void ExampleFiles_AreUpToDate(string example)
+    {
+        var file = ProjectFile.ResolvePath(Path.Combine("examples", example + ProjectFile.Extension));
+        Assert.True(File.Exists(file), file);
+        static string Norm(string t) => t.Replace("\r\n", "\n").TrimEnd('\n');   // CRLF на Windows, LF на macOS
+        Assert.Equal(Norm(ProjectFile.Serialize(Examples.All[example]())), Norm(File.ReadAllText(file)));
+    }
+
     [Fact]
     public void ForeignJson_IsRejected()
     {

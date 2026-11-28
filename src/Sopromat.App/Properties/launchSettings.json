@@ -1,0 +1,12 @@
+{
+  "$schema": "https://json.schemastore.org/launchsettings.json",
+  "profiles": {
+    "Sopromat": {
+      "commandName": "Project"
+    },
+    "Sopromat — открыть пример рамы": {
+      "commandName": "Project",
+      "commandLineArgs": "examples/frame.sopromat.json"
+    }
+  }
+}

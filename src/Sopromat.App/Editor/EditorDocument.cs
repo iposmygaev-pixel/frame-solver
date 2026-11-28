@@ -105,7 +105,11 @@ public sealed class EditorDocument
 
     public void New() => Replace(DefaultModel(), null);
 
-    public void Open(string path) => Replace(ProjectFile.Load(path), path);
+    public void Open(string path)
+    {
+        path = Path.GetFullPath(ProjectFile.ResolvePath(path));
+        Replace(ProjectFile.Load(path), path);
+    }
 
     public void LoadModel(StructuralModel model) => Replace(model, null);
 

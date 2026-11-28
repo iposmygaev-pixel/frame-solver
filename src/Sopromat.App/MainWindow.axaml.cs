@@ -88,8 +88,30 @@ public partial class MainWindow : Window
         _doc.Failed += msg => ShowMessage(msg, error: true);
         _doc.SelectionChanged += SyncSelectionToTables;
 
+        AdaptShortcutsToPlatform();
         SetTool(Tool.Select);
         RefreshAll();
+    }
+
+    /// <summary>Модификатор команд: Ctrl на Windows/Linux, ⌘ (Cmd) на macOS.</summary>
+    private static KeyModifiers CommandModifier =>
+        Application.Current?.PlatformSettings?.HotkeyConfiguration.CommandModifiers ?? KeyModifiers.Control;
+
+    /// <summary>На macOS подписи пунктов меню показывают ⌘ вместо Ctrl.</summary>
+    private void AdaptShortcutsToPlatform()
+    {
+        var cmd = CommandModifier;
+        if (cmd == KeyModifiers.Control) return;
+        void Walk(IEnumerable<object?> items)
+        {
+            foreach (var item in items.OfType<MenuItem>())
+            {
+                if (item.InputGesture is { } g && g.KeyModifiers.HasFlag(KeyModifiers.Control))
+                    item.InputGesture = new KeyGesture(g.Key, (g.KeyModifiers & ~KeyModifiers.Control) | cmd);
+                Walk(item.Items);
+            }
+        }
+        Walk(MainMenu.Items);
     }
 
     // Для UI-тестов
@@ -811,7 +833,7 @@ public partial class MainWindow : Window
         var focused = FocusManager?.GetFocusedElement() as Visual;
         bool inText = focused is TextBox;
         var grid = focused as DataGrid ?? focused?.FindAncestorOfType<DataGrid>();
-        bool ctrl = e.KeyModifiers.HasFlag(KeyModifiers.Control), shift = e.KeyModifiers.HasFlag(KeyModifiers.Shift);
+        bool ctrl = e.KeyModifiers.HasFlag(CommandModifier), shift = e.KeyModifiers.HasFlag(KeyModifiers.Shift);
 
         if (ctrl)
         {
@@ -821,6 +843,7 @@ public partial class MainWindow : Window
                 case Key.O: OnOpen(null, e); break;
                 case Key.S when shift: OnSaveAs(null, e); break;
                 case Key.S: OnSave(null, e); break;
+                case Key.Z when shift && !inText: _doc.Redo(); break; // ⌘+Shift+Z на macOS
                 case Key.Z when !inText: _doc.Undo(); break;
                 case Key.Y when !inText: _doc.Redo(); break;
                 case Key.F: Scheme.FitAll(); break;
@@ -832,7 +855,8 @@ public partial class MainWindow : Window
         if (inText) return;
 
         if (e.Key == Key.Escape) { SetTool(Tool.Select); _doc.Select(null); e.Handled = true; return; }
-        if (e.Key == Key.Delete)
+        // На клавиатуре Mac клавиша «delete» — это Backspace.
+        if (e.Key == Key.Delete || e.Key == Key.Back)
         {
             if (grid is not null && _deleteRows.TryGetValue(grid, out var del))
             {
@@ -988,6 +1012,7 @@ public partial class MainWindow : Window
         Esc — отмена / выбор      Del — удалить выделенное (или строки таблицы)
         Ctrl+Z / Ctrl+Y — отменить / повторить     Ctrl+F — показать всё
         Ctrl+N / Ctrl+O / Ctrl+S / Ctrl+Shift+S — новый / открыть / сохранить / сохранить как
+        На macOS вместо Ctrl — ⌘ (Cmd), вместо Del — delete (Backspace).
         Колесо мыши — масштаб; средняя или правая кнопка — сдвиг; правый щелчок — закончить цепочку стержней.
         """);
 

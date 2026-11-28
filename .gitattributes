@@ -1,0 +1,20 @@
+# Единые переводы строк для Windows и macOS: в репозитории — LF, при checkout — как принято в ОС.
+* text=auto
+
+*.cs      text diff=csharp
+*.axaml   text
+*.xaml    text
+*.csproj  text
+*.props   text
+*.json    text
+*.md      text
+*.yml     text
+*.sh      text eol=lf
+*.cmd     text eol=crlf
+*.bat     text eol=crlf
+# Visual Studio лучше работает с CRLF в .sln
+*.sln     text eol=crlf
+
+*.png     binary
+*.ico     binary
+*.icns    binary

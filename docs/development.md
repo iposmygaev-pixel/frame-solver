@@ -1,0 +1,69 @@
+# Разработка: Rider (macOS) и Visual Studio (Windows)
+
+Решение одно — `Sopromat.sln`, оно открывается в обеих средах без дополнительной настройки.
+
+## Что установить
+- **.NET SDK 8.0** или новее: <https://dotnet.microsoft.com/download>.
+  `global.json` требует не ниже 8.0.100 и разрешает более новые версии (9, 10…).
+- **Windows:** Visual Studio 2022 (17.8+) с нагрузкой «Разработка классических приложений .NET».
+  Для предпросмотра разметки `.axaml` — расширение *Avalonia for Visual Studio* (необязательно).
+- **macOS:** JetBrains Rider 2023.3+. Для предпросмотра `.axaml` — плагин *AvaloniaRider* (необязательно).
+  Работает и на Apple Silicon, и на Intel.
+
+## Запуск
+Профили запуска лежат в `Properties/launchSettings.json` проектов — их показывают и VS, и Rider:
+
+| Проект | Профиль | Что делает |
+|---|---|---|
+| Sopromat.App | `Sopromat` | Редактор с пустым проектом |
+| Sopromat.App | `Sopromat — открыть пример рамы` | Редактор с `examples/frame.sopromat.json` |
+| Sopromat.Cli | `Расчёт примера рамы` | Консольный расчёт примера |
+| Sopromat.Cli | `Эпюра M, пример балки, стержень 2` | Точки эпюры в CSV |
+
+- **Visual Studio:** `Sopromat.App` — первый проект решения и запускается по F5 по умолчанию.
+  Профиль выбирается в выпадающем списке рядом с кнопкой запуска.
+- **Rider:** конфигурации появляются в списке запуска автоматически (из launchSettings);
+  выберите `Sopromat.App: Sopromat` и нажмите ▶.
+
+Пути вида `examples/...` в профилях работают в обеих средах: программа ищет файл
+от рабочего каталога и, если не нашла, — вверх от папки сборки.
+
+Из терминала (одинаково на обеих ОС):
+```bash
+dotnet run --project src/Sopromat.App
+```
+```bash
+dotnet run --project src/Sopromat.Cli --launch-profile "Расчёт примера рамы"
+```
+
+## Тесты
+- VS: *Test → Test Explorer*; Rider: окно *Unit Tests* (или правый щелчок по решению → *Run Unit Tests*).
+- Терминал: `dotnet test`.
+- `Sopromat.App.Tests` — UI-тесты без экрана (Avalonia Headless). Чтобы сохранить скриншоты,
+  задайте переменную окружения `SOPROMAT_SCREENSHOTS` — путь к папке.
+
+## Клавиши на macOS
+В программе команды работают через ⌘ (Cmd) вместо Ctrl: ⌘Z / ⌘⇧Z, ⌘S, ⌘O, ⌘N, ⌘F.
+Удаление выделенного — клавиша *delete* (Backspace). Сдвиг схемы — правая кнопка
+(двумя пальцами на трекпаде) с перетаскиванием, масштаб — прокрутка.
+
+## Общие настройки
+- `.editorconfig` — отступы, кодировка UTF-8, стиль C#; учитывается обеими средами.
+- `.gitattributes` — переводы строк: в репозитории LF, при checkout — как принято в ОС
+  (Windows получает CRLF, macOS — LF), поэтому изменения не «перекрашивают» весь файл.
+- `Directory.Build.props` — общие для всех проектов параметры сборки (net8.0, nullable, предупреждения как ошибки).
+- Папки `.vs/` и `.idea/` (личные настройки сред) в репозиторий не попадают.
+
+## Сборка exe для Windows
+CI собирает `Sopromat.exe` автоматически. Вручную (на любой ОС):
+```bash
+dotnet publish src/Sopromat.App -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o publish
+```
+Для Mac (Apple Silicon) — `-r osx-arm64`, для Intel — `-r osx-x64`; результат запускается из терминала (`./publish/Sopromat`).
+
+## Примеры
+Файлы `examples/*.sopromat.json` генерируются из кода (`Sopromat.Project/Examples.cs`); тест следит,
+чтобы они не отставали. После изменения примеров:
+```bash
+dotnet run --project src/Sopromat.Cli -- example frame examples/frame.sopromat.json
+```

@@ -5,7 +5,11 @@ on:
 
 jobs:
   test:
-    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
@@ -15,8 +19,10 @@ jobs:
       - run: dotnet test -c Release --no-build
 
       - name: Сборка Sopromat.exe (Windows x64, один файл)
+        if: runner.os == 'Windows'
         run: dotnet publish src/Sopromat.App -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o publish
       - uses: actions/upload-artifact@v4
+        if: runner.os == 'Windows'
         with:
           name: Sopromat-win-x64
           path: publish/Sopromat.exe

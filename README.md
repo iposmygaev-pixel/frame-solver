@@ -30,6 +30,7 @@ tests/Sopromat.Core.Tests  эталонные задачи с аналитиче
 tests/Sopromat.App.Tests   UI-тесты без экрана (headless): построение схемы мышью, отрисовка
 docs/conventions.md    оси, правила знаков, единицы
 docs/roadmap.md        этапы
+docs/development.md    работа в Rider (macOS) и Visual Studio (Windows)
 ```
 
 ## Быстрый старт

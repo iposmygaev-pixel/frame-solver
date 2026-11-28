@@ -68,7 +68,23 @@ public static class ProjectFile
 
     public static void Save(StructuralModel model, string path) => File.WriteAllText(path, Serialize(model));
 
-    public static StructuralModel Load(string path) => Deserialize(File.ReadAllText(path));
+    public static StructuralModel Load(string path) => Deserialize(File.ReadAllText(ResolvePath(path)));
+
+    /// <summary>
+    /// Путь к существующему файлу. Относительный путь ищется от текущего каталога, а если там файла нет —
+    /// от каталога программы и выше (так профили запуска IDE с путём «examples/…» работают
+    /// одинаково в Visual Studio и Rider, на Windows и macOS).
+    /// </summary>
+    public static string ResolvePath(string path)
+    {
+        if (File.Exists(path) || Path.IsPathRooted(path)) return path;
+        for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir is not null; dir = dir.Parent)
+        {
+            var candidate = Path.Combine(dir.FullName, path);
+            if (File.Exists(candidate)) return candidate;
+        }
+        return path;
+    }
 
     private static JsonSerializerOptions CreateOptions()
     {

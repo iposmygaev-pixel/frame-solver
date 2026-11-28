@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json.schemastore.org/launchsettings.json",
+  "profiles": {
+    "Справка": {
+      "commandName": "Project"
+    },
+    "Расчёт примера рамы": {
+      "commandName": "Project",
+      "commandLineArgs": "solve examples/frame.sopromat.json"
+    },
+    "Эпюра M, пример балки, стержень 2": {
+      "commandName": "Project",
+      "commandLineArgs": "diagram examples/beam.sopromat.json --bar 2 --q M"
+    }
+  }
+}

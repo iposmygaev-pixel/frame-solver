@@ -3,6 +3,8 @@ Microsoft Visual Studio Solution File, Format Version 12.00
 # Visual Studio Version 17
 VisualStudioVersion = 17.0.31903.59
 MinimumVisualStudioVersion = 10.0.40219.1
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Sopromat.App", "src\Sopromat.App\Sopromat.App.csproj", "{63DDEA60-3873-4339-B72F-40909105F83F}"
+EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "src", "src", "{A75054F7-E1C8-46BB-A614-5212DD5C7383}"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Sopromat.Cli", "src\Sopromat.Cli\Sopromat.Cli.csproj", "{F176E3DE-5DAD-42D3-A450-699D7FA54E1B}"
@@ -14,8 +16,6 @@ EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tests", "tests", "{D97ACD90-DEA7-40F4-810C-A43FE8120B43}"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Sopromat.Core.Tests", "tests\Sopromat.Core.Tests\Sopromat.Core.Tests.csproj", "{3CD21849-A55B-4565-8AA0-A68E37FB8478}"
-EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Sopromat.App", "src\Sopromat.App\Sopromat.App.csproj", "{63DDEA60-3873-4339-B72F-40909105F83F}"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Sopromat.App.Tests", "tests\Sopromat.App.Tests\Sopromat.App.Tests.csproj", "{FFA51DB5-B88F-4578-AA5B-DC491F1BE361}"
 EndProject
