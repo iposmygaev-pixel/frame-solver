@@ -61,7 +61,8 @@
         "name": "Ст3сп (ГОСТ 380)",
         "e": 200000000000,
         "yieldStrength": 245000000,
-        "ultimateStrength": 370000000
+        "ultimateStrength": 370000000,
+        "density": 7850
       }
     ],
     "sections": [
@@ -297,7 +298,8 @@
             "fy": -15000,
             "mz": 0
           }
-        ]
+        ],
+        "selfWeight": false
       }
     ],
     "combinations": [],

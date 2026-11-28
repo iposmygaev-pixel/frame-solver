@@ -221,6 +221,7 @@ public sealed class MaterialRow : RowBase
     public string Name { get => Mt.Name; set => Doc.Edit(m => m.Materials.First(s => s.Id == _id).Name = value ?? ""); }
     public string E { get => F(Mt.E, MPa); set => SetNumber(value, MPa, (m, v) => m.Materials.First(s => s.Id == _id).E = v); }
     public string Yield { get => F(Mt.YieldStrength, MPa); set => SetNumber(value, MPa, (m, v) => m.Materials.First(s => s.Id == _id).YieldStrength = v); }
+    public string Density { get => F(Mt.Density); set => SetNumber(value, 1, (m, v) => m.Materials.First(s => s.Id == _id).Density = v); }
     public string Ultimate { get => F(Mt.UltimateStrength, MPa); set => SetNumber(value, MPa, (m, v) => m.Materials.First(s => s.Id == _id).UltimateStrength = v); }
 }
 
@@ -232,6 +233,7 @@ public sealed class LoadCaseRow : RowBase
     public int Id => _id;
     public string Name { get => Ix.LoadCases[_id].Name; set => Doc.Edit(m => m.LoadCases.First(c => c.Id == _id).Name = value ?? ""); }
     public int Count => Ix.LoadCases[_id].Loads.Count;
+    public bool SelfWeight { get => Ix.LoadCases[_id].SelfWeight; set => Doc.Edit(m => m.LoadCases.First(c => c.Id == _id).SelfWeight = value); }
 }
 
 public sealed class CombinationRow : RowBase

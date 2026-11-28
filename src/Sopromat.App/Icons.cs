@@ -111,6 +111,8 @@ public static class Icons
     public static readonly IconLayer[] PointLoad = { L("M11,2 L13,2 L13,9 L11,9 Z M7.5,9 L16.5,9 L12,14 Z", Tone.Load), L("M2,15.5 L22,15.5 L22,18 L2,18 Z", Tone.Base) };
     /// <summary>Распределённая нагрузка.</summary>
     public static readonly IconLayer[] DistributedLoad = { L("M3,3 L21,3 L21,4.5 L3,4.5 Z M4.25,4.5 L5.75,4.5 L5.75,9 L4.25,9 Z M2.5,9 L7.5,9 L5,12.5 Z M11.25,4.5 L12.75,4.5 L12.75,9 L11.25,9 Z M9.5,9 L14.5,9 L12,12.5 Z M18.25,4.5 L19.75,4.5 L19.75,9 L18.25,9 Z M16.5,9 L21.5,9 L19,12.5 Z", Tone.Load), L("M2,14.5 L22,14.5 L22,17 L2,17 Z", Tone.Base) };
+    /// <summary>Собственный вес.</summary>
+    public static readonly IconLayer[] SelfWeight = { L("M7,9 L17,9 L20,21 L4,21 Z M10.5,14 L13.5,14 L13.5,17 L10.5,17 Z", Tone.Accent), L("M9.2,6 A2.8,2.8 0 1,1 14.8,6 A2.8,2.8 0 1,1 9.2,6 Z M10.6,6 A1.4,1.4 0 1,0 13.4,6 A1.4,1.4 0 1,0 10.6,6 Z", Tone.Base) };
     /// <summary>Новое загружение.</summary>
     public static readonly IconLayer[] LoadCase = { L(Mdi.LayersOutline, Tone.Base), Badge(Mdi.PlusCircle, Tone.Accent) };
     /// <summary>Новое сочетание.</summary>

@@ -11,17 +11,17 @@ public static class Catalog
 {
     private const double MPa = 1e6, cm2 = 1e-4, cm3 = 1e-6, cm4 = 1e-8;
 
-    /// <summary>Материалы: E, σт, σв.</summary>
+    /// <summary>Материалы: E, σт, σв, плотность.</summary>
     public static IReadOnlyList<Material> Materials { get; } = new[]
     {
-        new Material(0, "Ст3сп (ГОСТ 380)", 2.0e11, 245 * MPa, 370 * MPa),
-        new Material(0, "Сталь 20 (ГОСТ 1050)", 2.0e11, 245 * MPa, 410 * MPa),
-        new Material(0, "Сталь 45 (ГОСТ 1050), нормализ.", 2.0e11, 355 * MPa, 600 * MPa),
-        new Material(0, "Сталь 40Х (ГОСТ 4543), улучш.", 2.0e11, 785 * MPa, 980 * MPa),
-        new Material(0, "09Г2С (ГОСТ 19281)", 2.0e11, 325 * MPa, 470 * MPa),
-        new Material(0, "12Х18Н10Т (ГОСТ 5632)", 2.0e11, 196 * MPa, 510 * MPa),
-        new Material(0, "Д16Т (ГОСТ 4784)", 0.72e11, 290 * MPa, 420 * MPa),
-        new Material(0, "АМг6 (ГОСТ 4784)", 0.71e11, 160 * MPa, 320 * MPa),
+        new Material(0, "Ст3сп (ГОСТ 380)", 2.0e11, 245 * MPa, 370 * MPa, 7850),
+        new Material(0, "Сталь 20 (ГОСТ 1050)", 2.0e11, 245 * MPa, 410 * MPa, 7850),
+        new Material(0, "Сталь 45 (ГОСТ 1050), нормализ.", 2.0e11, 355 * MPa, 600 * MPa, 7850),
+        new Material(0, "Сталь 40Х (ГОСТ 4543), улучш.", 2.0e11, 785 * MPa, 980 * MPa, 7850),
+        new Material(0, "09Г2С (ГОСТ 19281)", 2.0e11, 325 * MPa, 470 * MPa, 7850),
+        new Material(0, "12Х18Н10Т (ГОСТ 5632)", 2.0e11, 196 * MPa, 510 * MPa, 7900),
+        new Material(0, "Д16Т (ГОСТ 4784)", 0.72e11, 290 * MPa, 420 * MPa, 2780),
+        new Material(0, "АМг6 (ГОСТ 4784)", 0.71e11, 160 * MPa, 320 * MPa, 2640),
     };
 
     /// <summary>Семейство прокатных профилей; профили упорядочены по возрастанию.</summary>

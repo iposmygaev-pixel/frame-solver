@@ -67,6 +67,11 @@ public partial class MainWindow
                     ToolButton("В узле", Icons.NodalLoad, Tool.NodalLoad, "F", "Сосредоточенная сила или момент в узле"),
                     ToolButton("На стержне", Icons.PointLoad, Tool.PointLoad, "P", "Сосредоточенная сила или момент на стержне"),
                     ToolButton("Распределённая", Icons.DistributedLoad, Tool.DistributedLoad, "Q", "Распределённая нагрузка на стержень"),
+                    Toggle("Собств. вес", Icons.SelfWeight, () => _doc.ActiveLoadCase?.SelfWeight == true, v =>
+                    {
+                        if (_doc.ActiveLoadCase is { } lc) _doc.Edit(m => m.LoadCases.First(c => c.Id == lc.Id).SelfWeight = v);
+                        else ShowMessage("Собственный вес включается в загружении, а не в сочетании.", error: true);
+                    }, tip: "Собственный вес стержней (ρ·g·A) в текущем загружении"),
                     Large("Таблица", Icons.Table, () => ShowPanel(PanelKey.Loads), tip: "Таблица нагрузок текущего загружения"))),
 
             Tab("Сечения",

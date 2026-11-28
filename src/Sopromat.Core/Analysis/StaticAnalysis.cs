@@ -128,12 +128,12 @@ public static class StaticAnalysis
         });
 
         // ---- Загружения и сочетания ----
-        var cases = model.LoadCases.Select(c => (c.Id, c.Name, combo: false, loads: (IReadOnlyList<Load>)c.Loads)).ToList();
+        var cases = model.LoadCases.Select(c => (c.Id, c.Name, combo: false, loads: LoadsOf(model, c))).ToList();
         var caseById = model.LoadCases.ToDictionary(c => c.Id);
         foreach (var c in model.Combinations)
         {
-            var loads = c.Terms.SelectMany(t => caseById[t.LoadCaseId].Loads.Select(l => l.Scaled(t.Factor))).ToList();
-            cases.Add((c.Id, c.Name, true, loads));
+            var loads = c.Terms.SelectMany(t => LoadsOf(model, caseById[t.LoadCaseId]).Select(l => l.Scaled(t.Factor))).ToList();
+            cases.Add((c.Id, c.Name, true, (IReadOnlyList<Load>)loads));
         }
 
         var warnings = new List<string>();
@@ -231,6 +231,27 @@ public static class StaticAnalysis
         }
 
         return new AnalysisResult(caseResults, comboResults, warnings);
+    }
+
+    /// <summary>Ускорение свободного падения, м/с².</summary>
+    public const double Gravity = 9.81;
+
+    /// <summary>
+    /// Все нагрузки загружения, включая собственный вес (если он включён):
+    /// q = −ρ·g·A по глобальной Y на каждом стержне.
+    /// </summary>
+    public static IReadOnlyList<Load> LoadsOf(StructuralModel model, LoadCase loadCase)
+    {
+        if (!loadCase.SelfWeight) return loadCase.Loads;
+        var materials = model.Materials.ToDictionary(m => m.Id);
+        var sections = model.Sections.ToDictionary(s => s.Id);
+        var loads = new List<Load>(loadCase.Loads);
+        foreach (var bar in model.Bars)
+        {
+            double q = materials[bar.MaterialId].Density * Gravity * sections[bar.SectionId].A;
+            if (q > 0) loads.Add(BarDistributedLoad.Uniform(bar.Id, -q));
+        }
+        return loads;
     }
 
     /// <summary>K ← Rᵀ·K·R для поступательных степеней свободы узла (оси опоры повёрнуты на угол α).</summary>

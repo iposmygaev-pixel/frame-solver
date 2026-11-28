@@ -20,7 +20,7 @@ public sealed class StructuralModel
     public StructuralModel Clone() => new()
     {
         Nodes = Nodes.Select(n => new Node(n.Id, n.X, n.Y)).ToList(),
-        Materials = Materials.Select(m => new Material(m.Id, m.Name, m.E, m.YieldStrength, m.UltimateStrength)).ToList(),
+        Materials = Materials.Select(m => new Material(m.Id, m.Name, m.E, m.YieldStrength, m.UltimateStrength, m.Density)).ToList(),
         Sections = Sections.Select(x => x.Clone(x.Id)).ToList(),
         Bars = Bars.Select(b => new Bar(b.Id, b.StartNodeId, b.EndNodeId, b.MaterialId, b.SectionId, b.StartHinge, b.EndHinge)).ToList(),
         Supports = Supports.Select(x => new Support
@@ -28,7 +28,7 @@ public sealed class StructuralModel
             NodeId = x.NodeId, FixX = x.FixX, FixY = x.FixY, FixRz = x.FixRz, Angle = x.Angle,
             SpringX = x.SpringX, SpringY = x.SpringY, SpringRz = x.SpringRz,
         }).ToList(),
-        LoadCases = LoadCases.Select(c => new LoadCase(c.Id, c.Name) { Loads = c.Loads.Select(l => l.Scaled(1)).ToList() }).ToList(),
+        LoadCases = LoadCases.Select(c => new LoadCase(c.Id, c.Name) { Loads = c.Loads.Select(l => l.Scaled(1)).ToList(), SelfWeight = c.SelfWeight }).ToList(),
         Combinations = Combinations.Select(c => new LoadCombination
         {
             Id = c.Id, Name = c.Name, Terms = c.Terms.Select(t => new CombinationTerm(t.LoadCaseId, t.Factor)).ToList(),

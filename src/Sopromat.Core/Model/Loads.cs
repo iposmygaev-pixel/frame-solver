@@ -98,6 +98,8 @@ public sealed class LoadCase
     public int Id { get; set; }
     public string Name { get; set; } = "";
     public List<Load> Loads { get; set; } = new();
+    /// <summary>Добавлять собственный вес стержней (ρ·g·A, вниз по глобальной Y).</summary>
+    public bool SelfWeight { get; set; }
 
     public LoadCase() { }
     public LoadCase(int id, string name) { Id = id; Name = name; }

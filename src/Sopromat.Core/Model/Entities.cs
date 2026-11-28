@@ -25,18 +25,20 @@ public sealed class Material
     public double YieldStrength { get; set; }
     /// <summary>Временное сопротивление σв, Па (справочно).</summary>
     public double UltimateStrength { get; set; }
+    /// <summary>Плотность ρ, кг/м³ (для собственного веса).</summary>
+    public double Density { get; set; }
 
     public Material() { }
-    public Material(int id, string name, double e, double yieldStrength = 0, double ultimateStrength = 0)
+    public Material(int id, string name, double e, double yieldStrength = 0, double ultimateStrength = 0, double density = 0)
     {
-        Id = id; Name = name; E = e; YieldStrength = yieldStrength; UltimateStrength = ultimateStrength;
+        Id = id; Name = name; E = e; YieldStrength = yieldStrength; UltimateStrength = ultimateStrength; Density = density;
     }
 
     /// <summary>Копия (номер присваивается при добавлении в модель).</summary>
-    public Material Clone() => new(0, Name, E, YieldStrength, UltimateStrength);
+    public Material Clone() => new(0, Name, E, YieldStrength, UltimateStrength, Density);
 
     /// <summary>Сталь 20: E = 2·10⁵ МПа, σт = 245 МПа, σв = 410 МПа.</summary>
-    public static Material Steel(int id = 1) => new(id, "Сталь 20", 2.0e11, 245e6, 410e6);
+    public static Material Steel(int id = 1) => new(id, "Сталь 20", 2.0e11, 245e6, 410e6, 7850);
 }
 
 /// <summary>

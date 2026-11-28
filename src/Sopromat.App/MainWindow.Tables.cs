@@ -75,11 +75,13 @@ public partial class MainWindow
 
         var materialsGrid = GridFactory.Grid(_materials).Text("№", nameof(MaterialRow.Id), true, 48)
             .Text("Название", nameof(MaterialRow.Name), width: 220).Text("E, МПа", nameof(MaterialRow.E), width: 90)
-            .Text("σт, МПа", nameof(MaterialRow.Yield), width: 76).Text("σв, МПа", nameof(MaterialRow.Ultimate), width: 76);
+            .Text("σт, МПа", nameof(MaterialRow.Yield), width: 76).Text("σв, МПа", nameof(MaterialRow.Ultimate), width: 76)
+            .Text("ρ, кг/м³", nameof(MaterialRow.Density), width: 80);
         Register(materialsGrid, rows => DeleteUsed(rows.Cast<MaterialRow>().Select(r => r.Id), isSection: false));
 
         var casesGrid = GridFactory.Grid(_cases).Text("№", nameof(LoadCaseRow.Id), true, 48)
-            .Text("Загружение", nameof(LoadCaseRow.Name), width: 240).Text("Нагрузок", nameof(LoadCaseRow.Count), true, 70);
+            .Text("Загружение", nameof(LoadCaseRow.Name), width: 240).Text("Нагрузок", nameof(LoadCaseRow.Count), true, 70)
+            .Check("Собств. вес", nameof(LoadCaseRow.SelfWeight), 90);
         Register(casesGrid, rows => _doc.Edit(m => { foreach (LoadCaseRow r in rows) m.DeleteLoadCase(r.Id); }));
         var combosGrid = GridFactory.Grid(_combos).Text("№", nameof(CombinationRow.Id), true, 48)
             .Text("Сочетание", nameof(CombinationRow.Name), width: 170).Text("Формула (k*№ + …)", nameof(CombinationRow.Formula), width: 230);

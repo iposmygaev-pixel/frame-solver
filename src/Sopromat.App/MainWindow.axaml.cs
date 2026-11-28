@@ -153,6 +153,7 @@ public partial class MainWindow : Window
 
             RefreshResults();
             RefreshStrength();
+            SyncRibbon();
             UpdateTree();
             UpdatePanelTitle();
 

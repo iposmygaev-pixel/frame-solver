@@ -217,6 +217,7 @@ public sealed partial class SchemeView
         string caseName = _doc.ActiveKey > 0
             ? _doc.Model.LoadCases.FirstOrDefault(c => c.Id == _doc.ActiveKey)?.Name ?? ""
             : "Сочетание: " + (_doc.Model.Combinations.FirstOrDefault(c => c.Id == -_doc.ActiveKey)?.Name ?? "");
+        if (_doc.ActiveLoadCase?.SelfWeight == true) caseName += "  + собственный вес";
         var lines = new List<string> { caseName };
         if (View != ResultView.None && _legendExtra is not null) lines.Add(_legendExtra);
         if (ShowReactions && result is not null) lines.Add("Реакции — зелёным, кН / кН·м");

@@ -38,6 +38,11 @@ public static class ModelValidator
             errors.Add($"Сечение {x.Id}: момент сопротивления не может быть отрицательным.");
         foreach (var x in m.Materials.Where(x => x.YieldStrength < 0 || x.UltimateStrength < 0))
             errors.Add($"Материал {x.Id}: прочностные характеристики не могут быть отрицательными.");
+        if (m.LoadCases.Any(c => c.SelfWeight))
+            foreach (var x in m.Materials.Where(x => !(x.Density > 0) && m.Bars.Any(b => b.MaterialId == x.Id)))
+                errors.Add($"Материал {x.Id} «{x.Name}»: для собственного веса задайте плотность.");
+        foreach (var x in m.Materials.Where(x => x.Density < 0))
+            errors.Add($"Материал {x.Id}: плотность не может быть отрицательной.");
         if (!(m.Design.SafetyFactor > 0))
             errors.Add("Коэффициент запаса должен быть положительным.");
 
