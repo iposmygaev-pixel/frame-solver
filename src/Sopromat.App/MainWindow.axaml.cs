@@ -54,7 +54,12 @@ public partial class MainWindow : Window
 
     private readonly Dictionary<DataGrid, Action<IList<object>>> _deleteRows = new();
     private DataGrid _nodesGrid = null!, _barsGrid = null!, _nodalGrid = null!, _pointGrid = null!, _distGrid = null!;
-    private TabItem _nodesTab = null!, _barsTab = null!, _loadsTab = null!;
+    // Панели таблиц (нижняя часть рабочей области), выбираются деревом модели.
+    private readonly Dictionary<string, (string title, Control content)> _panels = new();
+    private readonly Dictionary<string, TreeViewItem> _treeItems = new();
+    private TreeViewItem _casesNode = null!, _combosNode = null!;
+    private string _panelKey = "nodes";
+    private static readonly HashSet<string> ResultPanels = new() { "reactions", "displacements", "forces", "strength" };
     private TextBlock _loadsCaption = null!;
 
     private sealed record CaseItem(int Key, string Text)
@@ -74,6 +79,7 @@ public partial class MainWindow : Window
         BuildToolButtons();
         BuildViewButtons();
         BuildTabs();
+        BuildTree();
         BuildExamplesMenu();
 
         CaseBox.SelectionChanged += (_, _) =>
@@ -91,6 +97,7 @@ public partial class MainWindow : Window
         AdaptShortcutsToPlatform();
         SetTool(Tool.Select);
         RefreshAll();
+        ShowPanel("nodes");
     }
 
     /// <summary>Модификатор команд: Ctrl на Windows/Linux, ⌘ (Cmd) на macOS.</summary>
@@ -120,6 +127,9 @@ public partial class MainWindow : Window
     internal ToolSettings Settings => _settings;
     internal void SelectTool(Tool tool) => SetTool(tool);
     internal void SelectView(ResultView view) => SetView(view);
+    internal DataGrid NodesGrid => _nodesGrid;
+    internal void ShowNodesTable() => ShowPanel("nodes");
+    internal string CurrentPanel => _panelKey;
 
     public void OpenFile(string path)
     {
@@ -383,7 +393,7 @@ public partial class MainWindow : Window
             .Text("|w| мм", "WMax", true, 60);
 
         var strengthGrid = GridFactory.Grid(_strength, readOnly: true).Text("Ст.", "Bar", true, 48)
-            .Text("Статус", "Status", true, 110)
+            .Text("Статус", "Status", true, 125)
             .Text("K = σ/[σ]", "K", true, 90).Text("n факт", "Safety", true, 80)
             .Text("σmax, МПа", "Sigma", true, 96).Text("[σ], МПа", "Allowable", true, 90)
             .Text("x, м", "X", true, 64).Text("Загружение", "Case", true, 150)
@@ -420,49 +430,28 @@ public partial class MainWindow : Window
         };
         DockPanel.SetDock(strengthHeader, Dock.Top);
 
-        _nodesTab = new TabItem { Header = "Узлы", Content = Panel(_nodesGrid, ("Добавить узел", () => _doc.Edit(m => m.AddNode(0, 0)))) };
-        _barsTab = new TabItem { Header = "Стержни", Content = Panel(_barsGrid) };
         _loadsCaption = new TextBlock { FontWeight = FontWeight.SemiBold, Margin = new Thickness(2, 2, 2, 4) };
-        _loadsTab = new TabItem { Header = "Нагрузки", Content = LoadsPanel() };
-
-        Tabs.ItemsSource = new[]
-        {
-            _nodesTab,
-            _barsTab,
-            new TabItem { Header = "Опоры", Content = Panel(supportsGrid) },
-            _loadsTab,
-            new TabItem
-            {
-                Header = "Сечения",
-                Content = Stack(
-                    ("Сечения", Panel(sectionsGrid,
-                        ("Из сортамента…", AddCatalogSection),
-                        ("Прямоугольник…", () => AddShapeSection(ShapeKind.Rectangle)),
-                        ("Круг…", () => AddShapeSection(ShapeKind.Circle)),
-                        ("Труба круглая…", () => AddShapeSection(ShapeKind.Pipe)),
-                        ("Труба прямоуг.…", () => AddShapeSection(ShapeKind.RectTube)),
-                        ("Подобрать профиль", SelectProfileForSection))),
-                    ("Материалы", Panel(materialsGrid,
-                        ("Из справочника…", AddCatalogMaterial),
-                        ("Добавить", () => _doc.Edit(m => m.AddMaterial(Material.Steel())))))),
-            },
-            new TabItem
-            {
-                Header = "Загружения",
-                Content = Stack(
-                    ("Загружения", Panel(casesGrid, ("Добавить", () => _doc.Edit(m => m.AddLoadCase($"Загружение {m.LoadCases.Count + 1}"))))),
-                    ("Сочетания", Panel(combosGrid, ("Добавить", AddCombination)))),
-            },
-            new TabItem
-            {
-                Header = "Результаты",
-                Content = Stack(
-                    ("Реакции опор", Panel(reactionsGrid, ("Экспорт всех результатов в CSV…", () => _ = ExportCsv()))),
-                    ("Перемещения узлов", dispGrid),
-                    ("Усилия в стержнях: начало / конец, экстремумы M (кН, кН·м, м)", forcesGrid)),
-            },
-            new TabItem { Header = "Прочность", Content = new DockPanel { Children = { strengthHeader, strengthGrid } } },
-        };
+        Action export = () => _ = ExportCsv();
+        _panels["nodes"] = ("Узлы", Panel(_nodesGrid, ("Добавить узел", () => _doc.Edit(m => m.AddNode(0, 0)))));
+        _panels["bars"] = ("Стержни", Panel(_barsGrid));
+        _panels["supports"] = ("Опоры", Panel(supportsGrid));
+        _panels["sections"] = ("Сечения", Panel(sectionsGrid,
+            ("Из сортамента…", AddCatalogSection),
+            ("Прямоугольник…", () => AddShapeSection(ShapeKind.Rectangle)),
+            ("Круг…", () => AddShapeSection(ShapeKind.Circle)),
+            ("Труба круглая…", () => AddShapeSection(ShapeKind.Pipe)),
+            ("Труба прямоуг.…", () => AddShapeSection(ShapeKind.RectTube)),
+            ("Подобрать профиль", SelectProfileForSection)));
+        _panels["materials"] = ("Материалы", Panel(materialsGrid,
+            ("Из справочника…", AddCatalogMaterial),
+            ("Добавить", () => _doc.Edit(m => m.AddMaterial(Material.Steel())))));
+        _panels["cases"] = ("Загружения", Panel(casesGrid, ("Добавить загружение", () => _doc.Edit(m => m.AddLoadCase($"Загружение {m.LoadCases.Count + 1}")))));
+        _panels["loads"] = ("Нагрузки", LoadsPanel());
+        _panels["combos"] = ("Сочетания", Panel(combosGrid, ("Добавить сочетание", AddCombination)));
+        _panels["reactions"] = ("Реакции опор, кН / кН·м", Panel(reactionsGrid, ("Экспорт всех результатов в CSV…", export)));
+        _panels["displacements"] = ("Перемещения узлов", Panel(dispGrid, ("Экспорт всех результатов в CSV…", export)));
+        _panels["forces"] = ("Усилия в стержнях: начало / конец, экстремумы M (кН, кН·м, м)", Panel(forcesGrid, ("Экспорт всех результатов в CSV…", export)));
+        _panels["strength"] = ("Проверка прочности по огибающей", new DockPanel { Children = { strengthHeader, strengthGrid } });
 
         foreach (var (grid, sel) in new (DataGrid, Func<object, Selection?>)[]
                  {
@@ -484,27 +473,173 @@ public partial class MainWindow : Window
 
     private Control LoadsPanel()
     {
-        var g = new Grid { RowDefinitions = new RowDefinitions("Auto,Auto,*,Auto,*,Auto,*") };
-        g.Children.Add(_loadsCaption);
-        void Add(int row, string caption, DataGrid grid)
+        // Три таблицы рядом: узловые, сосредоточенные на стержнях, распределённые.
+        var g = new Grid { ColumnDefinitions = new ColumnDefinitions("3*,4*,5*"), RowDefinitions = new RowDefinitions("Auto,*") };
+        void Add(int col, string caption, DataGrid grid)
         {
-            var t = new TextBlock { Text = caption, Margin = new Thickness(2, 6, 2, 2), Foreground = Brushes.DimGray };
-            Grid.SetRow(t, row); Grid.SetRow(grid, row + 1);
+            var t = new TextBlock { Text = caption, Margin = new Thickness(2, 2, 2, 2), Foreground = Brushes.DimGray };
+            grid.Margin = new Thickness(0, 0, col < 2 ? 4 : 0, 0);
+            Grid.SetColumn(t, col); Grid.SetColumn(grid, col); Grid.SetRow(grid, 1);
             g.Children.Add(t); g.Children.Add(grid);
         }
-        Grid.SetRow(_loadsCaption, 0);
-        Add(1, "Узловые нагрузки (глобальные оси)", _nodalGrid);
-        Add(3, "Сосредоточенные на стержнях (a — от начала стержня)", _pointGrid);
-        Add(5, "Распределённые (пустое «до» — до конца стержня)", _distGrid);
-        return new DockPanel
+        Add(0, "В узлах (глобальные оси)", _nodalGrid);
+        Add(1, "Сосредоточенные на стержнях (a — от начала)", _pointGrid);
+        Add(2, "Распределённые (пустое «до» — до конца стержня)", _distGrid);
+        var top = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10 };
+        top.Children.Add(_loadsCaption);
+        top.Children.Add(Buttons(("Удалить выбранные", () => DeleteLoads(
+            _nodalGrid.SelectedItems.Cast<object>().Concat(_pointGrid.SelectedItems.Cast<object>()).Concat(_distGrid.SelectedItems.Cast<object>())))));
+        DockPanel.SetDock(top, Dock.Top);
+        return new DockPanel { Children = { top, g } };
+    }
+
+    // ================= Дерево модели =================
+
+    private void BuildTree()
+    {
+        TreeViewItem Item(string key, bool expanded = false)
         {
-            Children =
-            {
-                Buttons(("Удалить выбранные", () => DeleteLoads(
-                    _nodalGrid.SelectedItems.Cast<object>().Concat(_pointGrid.SelectedItems.Cast<object>()).Concat(_distGrid.SelectedItems.Cast<object>())))),
-                g,
-            },
+            var t = new TreeViewItem { Tag = key, IsExpanded = expanded };
+            _treeItems[key] = t;
+            return t;
+        }
+
+        var scheme = Item("scheme", true);
+        scheme.Items.Add(Item("nodes"));
+        scheme.Items.Add(Item("bars"));
+        scheme.Items.Add(Item("supports"));
+        scheme.Items.Add(Item("sections"));
+        scheme.Items.Add(Item("materials"));
+
+        _casesNode = Item("cases", true);
+        _combosNode = Item("combos", true);
+        var loading = Item("loading", true);
+        loading.Items.Add(_casesNode);
+        loading.Items.Add(_combosNode);
+
+        var results = Item("results", true);
+        results.Items.Add(Item("reactions"));
+        results.Items.Add(Item("displacements"));
+        results.Items.Add(Item("forces"));
+        results.Items.Add(Item("strength"));
+
+        ModelTree.Items.Add(scheme);
+        ModelTree.Items.Add(loading);
+        ModelTree.Items.Add(results);
+        ModelTree.SelectionChanged += (_, _) =>
+        {
+            if (_updating || ModelTree.SelectedItem is not TreeViewItem { Tag: string key }) return;
+            OnTreeSelected(key);
         };
+    }
+
+    /// <summary>Подписи и состав дерева по текущей модели.</summary>
+    private void UpdateTree()
+    {
+        var m = _doc.Model;
+        void H(string key, string text) => _treeItems[key].Header = text;
+        H("scheme", "Расчётная схема");
+        H("nodes", $"Узлы ({m.Nodes.Count})");
+        H("bars", $"Стержни ({m.Bars.Count})");
+        H("supports", $"Опоры ({m.Supports.Count})");
+        H("sections", $"Сечения ({m.Sections.Count})");
+        H("materials", $"Материалы ({m.Materials.Count})");
+        H("loading", "Нагрузки");
+        H("cases", $"Загружения ({m.LoadCases.Count})");
+        H("combos", $"Сочетания ({m.Combinations.Count})");
+        H("results", _doc.Result is null ? "Результаты — нет расчёта" : "Результаты");
+        H("reactions", "Реакции опор");
+        H("displacements", "Перемещения");
+        H("forces", "Усилия N, Q, M");
+        int bad = _doc.Strength.Count(b => b.Status == StrengthStatus.Exceeded);
+        H("strength", _doc.Strength.Count == 0 ? "Прочность" : bad > 0 ? $"Прочность — превышение ({bad})" : "Прочность — OK");
+        _treeItems["strength"].Foreground = bad > 0 ? new SolidColorBrush(Color.FromRgb(190, 0, 0)) : Brushes.Black;
+
+        SyncChildren(_casesNode, m.LoadCases.Select(c => ($"case:{c.Id}", $"{c.Id}. {c.Name} ({c.Loads.Count})")).ToList());
+        SyncChildren(_combosNode, m.Combinations.Select(c => ($"combo:{c.Id}", $"{c.Id}. {c.Name}")).ToList());
+
+        // Подсветка активного загружения или сочетания
+        string activeKey = _doc.ActiveKey > 0 ? $"case:{_doc.ActiveKey}" : $"combo:{-_doc.ActiveKey}";
+        foreach (var (key, item) in _treeItems)
+            if (key.StartsWith("case:") || key.StartsWith("combo:"))
+                item.FontWeight = key == activeKey ? FontWeight.Bold : FontWeight.Normal;
+    }
+
+    private void SyncChildren(TreeViewItem parent, List<(string key, string header)> children)
+    {
+        var current = parent.Items.OfType<TreeViewItem>().Select(i => (string)i.Tag!).ToList();
+        if (!current.SequenceEqual(children.Select(c => c.key)))
+        {
+            foreach (var k in current) _treeItems.Remove(k);
+            parent.Items.Clear();
+            foreach (var (key, _) in children)
+            {
+                var item = new TreeViewItem { Tag = key };
+                _treeItems[key] = item;
+                parent.Items.Add(item);
+            }
+        }
+        foreach (var (key, header) in children) _treeItems[key].Header = header;
+    }
+
+    private void OnTreeSelected(string key)
+    {
+        if (key.StartsWith("case:") && int.TryParse(key[5..], out int caseId))
+        {
+            _doc.SetActive(caseId);
+            ShowPanel("loads");
+            return;
+        }
+        if (key.StartsWith("combo:") && int.TryParse(key[6..], out int comboId))
+        {
+            _doc.SetActive(-comboId);
+            ShowPanel("combos");
+            return;
+        }
+        switch (key)
+        {
+            case "scheme": ShowPanel("nodes"); return;
+            case "loading": ShowPanel("cases"); return;
+            case "results": ShowPanel("forces"); return;
+            case "displacements": SetView(ResultView.Deformed); break;
+            case "forces" when Scheme.View is not (ResultView.N or ResultView.Q or ResultView.M): SetView(ResultView.M); break;
+            case "strength": SetView(ResultView.Stress); break;
+            case "reactions": ReactionsCheck.IsChecked = true; break;
+        }
+        ShowPanel(key);
+    }
+
+    /// <summary>Показать таблицу раздела в нижней части рабочей области.</summary>
+    internal void ShowPanel(string key)
+    {
+        if (!_panels.TryGetValue(key, out var panel)) return;
+        _panelKey = key;
+        TablePanel.Content = panel.content;
+        UpdatePanelTitle();
+        // Пункт дерева для панели: нагрузки — активное загружение, сочетания — активное сочетание.
+        string treeKey = key switch
+        {
+            "loads" => _doc.ActiveKey > 0 ? $"case:{_doc.ActiveKey}" : "cases",
+            "combos" when _doc.ActiveKey < 0 => $"combo:{-_doc.ActiveKey}",
+            _ => key,
+        };
+        if (_treeItems.TryGetValue(treeKey, out var item) && !ReferenceEquals(ModelTree.SelectedItem, item))
+        {
+            bool was = _updating;
+            _updating = true;
+            try { ModelTree.SelectedItem = item; } finally { _updating = was; }
+        }
+    }
+
+    private void UpdatePanelTitle()
+    {
+        var title = _panels[_panelKey].title;
+        if (ResultPanels.Contains(_panelKey) && _panelKey != "strength")
+        {
+            var r = _doc.ActiveResult;
+            title += r is null ? " — нет результатов" : $" — {(r.IsCombination ? "сочетание" : "загружение")} «{r.Name}»";
+        }
+        PanelTitle.Text = title;
     }
 
     private void Register(DataGrid grid, Action<IList<object>> delete) => _deleteRows[grid] = delete;
@@ -531,20 +666,6 @@ public partial class MainWindow : Window
         }
         DockPanel.SetDock(sp, Dock.Top);
         return sp;
-    }
-
-    private static Control Stack(params (string caption, Control content)[] parts)
-    {
-        var g = new Grid();
-        for (int i = 0; i < parts.Length; i++)
-        {
-            g.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
-            g.RowDefinitions.Add(new RowDefinition(1, GridUnitType.Star));
-            var t = new TextBlock { Text = parts[i].caption, FontWeight = FontWeight.SemiBold, Margin = new Thickness(2, i == 0 ? 2 : 8, 2, 3) };
-            Grid.SetRow(t, 2 * i); Grid.SetRow(parts[i].content, 2 * i + 1);
-            g.Children.Add(t); g.Children.Add(parts[i].content);
-        }
-        return g;
     }
 
     private void DeleteLoads(IEnumerable<object> rows)
@@ -701,6 +822,8 @@ public partial class MainWindow : Window
 
             RefreshResults();
             RefreshStrength();
+            UpdateTree();
+            UpdatePanelTitle();
 
             if (_doc.Error is { } err)
             {
@@ -794,15 +917,15 @@ public partial class MainWindow : Window
             switch (_doc.Selected)
             {
                 case Selection.NodeSel n:
-                    Tabs.SelectedItem = _nodesTab;
+                    ShowPanel("nodes");
                     SelectRow(_nodesGrid, _nodes.FirstOrDefault(r => r.Id == n.Id));
                     break;
                 case Selection.BarSel b:
-                    Tabs.SelectedItem = _barsTab;
+                    ShowPanel("bars");
                     SelectRow(_barsGrid, _bars.FirstOrDefault(r => r.Id == b.Id));
                     break;
                 case Selection.LoadSel l:
-                    Tabs.SelectedItem = _loadsTab;
+                    ShowPanel("loads");
                     SelectRow(_nodalGrid, _nodalLoads.FirstOrDefault(r => r.Index == l.Index));
                     SelectRow(_pointGrid, _pointLoads.FirstOrDefault(r => r.Index == l.Index));
                     SelectRow(_distGrid, _distLoads.FirstOrDefault(r => r.Index == l.Index));

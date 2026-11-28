@@ -28,10 +28,18 @@
     <Style Selector="DataGridCell">
       <Setter Property="MinHeight" Value="22" />
     </Style>
-    <Style Selector="TabItem">
+    <Style Selector="Border.caption">
+      <Setter Property="Background" Value="#E9EDF2" />
+      <Setter Property="BorderBrush" Value="#C8C8C8" />
+      <Setter Property="BorderThickness" Value="0,0,0,1" />
+      <Setter Property="Padding" Value="6,3" />
+    </Style>
+    <Style Selector="Border.caption > TextBlock">
+      <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+    <Style Selector="TreeViewItem">
+      <Setter Property="MinHeight" Value="24" />
       <Setter Property="FontSize" Value="13" />
-      <Setter Property="MinHeight" Value="28" />
-      <Setter Property="Padding" Value="8,2" />
     </Style>
     <Style Selector="ToggleButton.tool">
       <Setter Property="Padding" Value="8,3" />

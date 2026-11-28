@@ -70,12 +70,29 @@
       </Grid>
     </Border>
 
-    <Grid ColumnDefinitions="*,5,560">
-      <Border Grid.Column="0" BorderBrush="#C8C8C8" BorderThickness="0,0,1,0">
-        <ed:SchemeView x:Name="Scheme" />
-      </Border>
-      <GridSplitter Grid.Column="1" ResizeDirection="Columns" Background="#E8E8E8" />
-      <TabControl x:Name="Tabs" Grid.Column="2" Padding="2" />
+    <Grid ColumnDefinitions="250,5,*">
+      <!-- Дерево модели -->
+      <DockPanel Grid.Column="0">
+        <Border DockPanel.Dock="Top" Classes="caption">
+          <TextBlock Text="Модель" />
+        </Border>
+        <TreeView x:Name="ModelTree" />
+      </DockPanel>
+      <GridSplitter Grid.Column="1" ResizeDirection="Columns" Background="#E0E0E0" />
+
+      <!-- Рабочая область: схема и таблица выбранного раздела -->
+      <Grid Grid.Column="2" RowDefinitions="*,5,280">
+        <Border Grid.Row="0" BorderBrush="#C8C8C8" BorderThickness="1,0,0,0">
+          <ed:SchemeView x:Name="Scheme" />
+        </Border>
+        <GridSplitter Grid.Row="1" ResizeDirection="Rows" Background="#E0E0E0" />
+        <DockPanel Grid.Row="2">
+          <Border DockPanel.Dock="Top" Classes="caption">
+            <TextBlock x:Name="PanelTitle" />
+          </Border>
+          <ContentControl x:Name="TablePanel" Margin="3" />
+        </DockPanel>
+      </Grid>
     </Grid>
   </DockPanel>
 </Window>

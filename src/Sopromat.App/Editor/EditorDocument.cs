@@ -43,6 +43,8 @@ public sealed class EditorDocument
     public event Action? Changed;
     /// <summary>Сменилось выделение.</summary>
     public event Action? SelectionChanged;
+    /// <summary>Модель заменена целиком (новый проект, открытие файла, пример).</summary>
+    public event Action? Replaced;
     /// <summary>Изменение отклонено (сообщение для пользователя).</summary>
     public event Action<string>? Failed;
 
@@ -162,6 +164,7 @@ public sealed class EditorDocument
         _undo.Clear(); _redo.Clear();
         ActiveKey = model.LoadCases.FirstOrDefault()?.Id ?? 0;
         AfterModelChange();
+        Replaced?.Invoke();
     }
 
     private void AfterModelChange()

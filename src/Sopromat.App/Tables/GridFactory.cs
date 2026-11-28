@@ -28,7 +28,13 @@ public static class GridFactory
         g.Columns.Add(new DataGridTextColumn
         {
             Header = header,
-            Binding = new Binding(path) { Mode = readOnly ? BindingMode.OneWay : BindingMode.TwoWay },
+            // Значение записывается в модель только по окончании ввода (Enter, Tab, уход из ячейки).
+            // При записи на каждое нажатие «2.» сразу превращалось в 2 и точка исчезала.
+            Binding = new Binding(path)
+            {
+                Mode = readOnly ? BindingMode.OneWay : BindingMode.TwoWay,
+                UpdateSourceTrigger = UpdateSourceTrigger.LostFocus,
+            },
             IsReadOnly = readOnly,
             Width = new DataGridLength(width),
         });

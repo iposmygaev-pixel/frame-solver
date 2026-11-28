@@ -90,6 +90,32 @@ public class UiTests
     }
 
     [AvaloniaFact]
+    public void ModelTree_SelectsLoadCaseAndPanels()
+    {
+        var w = Open();
+        w.Document.LoadModel(Examples.PortalFrame());
+        Dispatcher.UIThread.RunJobs();
+        var tree = w.ModelTree;
+        var loading = tree.Items.OfType<Avalonia.Controls.TreeViewItem>().Single(i => (string)i.Tag! == "loading");
+        var cases = loading.Items.OfType<Avalonia.Controls.TreeViewItem>().Single(i => (string)i.Tag! == "cases");
+        var wind = cases.Items.OfType<Avalonia.Controls.TreeViewItem>().Single(i => (string)i.Tag! == "case:2");
+        Assert.Contains("Ветер", (string)wind.Header!);
+
+        tree.SelectedItem = wind;
+        Dispatcher.UIThread.RunJobs();
+        Assert.Equal(2, w.Document.ActiveKey);
+        Assert.Equal("loads", w.CurrentPanel);
+
+        // Щелчок по узлу на схеме открывает таблицу узлов
+        w.Document.Select(new Selection.NodeSel(2));
+        Assert.Equal("nodes", w.CurrentPanel);
+        Shot(w, "tree-nodes");
+
+        w.ShowPanel("strength");
+        Shot(w, "tree-strength");
+    }
+
+    [AvaloniaFact]
     public void InvalidTableInput_IsRejectedAndDoesNotCrash()
     {
         var w = Open();
@@ -132,16 +158,16 @@ public class UiTests
         w.Document.SetActive(-1);
         w.SelectView(ResultView.M);
         Assert.True(w.Document.ActiveResult!.IsCombination);
-        w.Tabs.SelectedIndex = 6;
+        w.ShowPanel("forces");
         Shot(w, "frame-combination-M-results");
         w.Document.SetActive(1);
-        w.Tabs.SelectedIndex = 3;
+        w.ShowPanel("loads");
         Shot(w, "frame-loads-table");
-        w.Tabs.SelectedIndex = 7;
+        w.ShowPanel("strength");
         w.SelectView(ResultView.Stress);
         Assert.Equal(3, w.Document.Strength.Count);
         Shot(w, "frame-strength");
-        w.Tabs.SelectedIndex = 4;
+        w.ShowPanel("sections");
         Shot(w, "frame-sections");
     }
 }

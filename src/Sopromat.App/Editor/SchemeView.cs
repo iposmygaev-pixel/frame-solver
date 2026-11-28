@@ -42,6 +42,8 @@ public sealed class SchemeView : Control
     private double _scale = 50;           // пикселей на метр
     private Point _origin = new(80, 400); // экранная точка мирового (0,0)
     private bool _fitted;
+    /// <summary>Пока пользователь сам не менял масштаб или сдвиг, схема вписывается при изменении размеров окна.</summary>
+    private bool _autoFit = true;
 
     private Point _mouse;
     private (double x, double y)? _chainStart;
@@ -77,12 +79,19 @@ public sealed class SchemeView : Control
         get => _doc;
         set
         {
-            if (_doc is not null) { _doc.Changed -= InvalidateVisual; _doc.SelectionChanged -= InvalidateVisual; }
+            if (_doc is not null) { _doc.Changed -= InvalidateVisual; _doc.SelectionChanged -= InvalidateVisual; _doc.Replaced -= OnReplaced; }
             _doc = value;
-            if (_doc is not null) { _doc.Changed += InvalidateVisual; _doc.SelectionChanged += InvalidateVisual; }
+            if (_doc is not null) { _doc.Changed += InvalidateVisual; _doc.SelectionChanged += InvalidateVisual; _doc.Replaced += OnReplaced; }
             _fitted = false;
             InvalidateVisual();
         }
+    }
+
+    private void OnReplaced()
+    {
+        CancelOperation();
+        _fitted = false;
+        FitAll();
     }
 
     public void CancelOperation()
@@ -110,6 +119,7 @@ public sealed class SchemeView : Control
         double cx = (minX + maxX) / 2, cy = (minY + maxY) / 2;
         _origin = new Point(Bounds.Width / 2 - cx * _scale, Bounds.Height / 2 + cy * _scale);
         _fitted = true;
+        _autoFit = true;
         InvalidateVisual();
     }
 
@@ -251,7 +261,7 @@ public sealed class SchemeView : Control
         if (_panStart is { } ps)
         {
             var d = pt - ps;
-            if (Math.Abs(d.X) + Math.Abs(d.Y) > 2) _panMoved = true;
+            if (Math.Abs(d.X) + Math.Abs(d.Y) > 2) { _panMoved = true; _autoFit = false; }
             _origin += d;
             _panStart = pt;
         }
@@ -292,6 +302,7 @@ public sealed class SchemeView : Control
     {
         base.OnPointerWheelChanged(e);
         var pt = e.GetPosition(this);
+        _autoFit = false;
         double factor = Math.Pow(1.2, e.Delta.Y);
         double newScale = Math.Clamp(_scale * factor, 2, 5000);
         factor = newScale / _scale;
@@ -303,7 +314,7 @@ public sealed class SchemeView : Control
     protected override void OnSizeChanged(SizeChangedEventArgs e)
     {
         base.OnSizeChanged(e);
-        if (!_fitted) FitAll();
+        if (!_fitted || _autoFit) FitAll();
     }
 
     /// <summary>Действие текущего инструмента в точке (x, y). screen — точка щелчка, если был щелчок.</summary>
