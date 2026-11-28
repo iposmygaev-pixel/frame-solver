@@ -317,6 +317,7 @@ public partial class MainWindow
     private async void SelectProfileForSection()
     {
         if (_sectionsGrid.SelectedItem is not SectionRow row) { ShowMessage("Выберите сечение в таблице.", error: true); return; }
+        if (_doc.IsCalculating) { ShowMessage("Идёт расчёт — повторите подбор после его завершения.", error: true); return; }
         if (_doc.Result is null) { ShowMessage("Подбор невозможен: расчёт не выполнен. " + _doc.Error, error: true); return; }
         if (_doc.Model.Bars.All(b => b.SectionId != row.Id)) { ShowMessage("Это сечение не назначено ни одному стержню.", error: true); return; }
         var section = _doc.Model.Sections.First(s => s.Id == row.Id);
@@ -359,13 +360,13 @@ public partial class MainWindow
         GridFactory.Replace(_displacements, r.Displacements.Values.Select(d =>
             new DisplacementRow(d.NodeId, (d.Ux / mm).ToString("F3", Culture), (d.Uy / mm).ToString("F3", Culture), (d.Rz * 1e3).ToString("F3", Culture))));
         static string K2(double v) => Math.Abs(v) < 5e-6 ? "0.00" : (v / kN).ToString("F2", Culture);
-        // Экстремумы по длине (особенно прогиб) — самая затратная часть: считаем параллельно, порядок сохраняется.
-        GridFactory.Replace(_forces, r.Bars.Values.AsParallel().AsOrdered().Select(b =>
+        // Сводки (экстремумы M и прогиба) считаются один раз — для больших моделей заранее, в фоне.
+        GridFactory.Replace(_forces, _doc.SummaryFor(r).Select(b =>
         {
-            var s = b.Start; var e = b.End; var mx = b.Extremes(Quantity.M); var w = b.Extremes(Quantity.Deflection);
+            var s = b.Start; var e = b.End; var mx = b.M;
             return new ForceRow(b.BarId, b.Length.ToString("0.###", Culture), K2(s.N), K2(e.N), K2(s.Q), K2(e.Q), K2(s.M), K2(e.M),
                 K2(mx.Max), mx.XMax.ToString("F2", Culture), K2(mx.Min), mx.XMin.ToString("F2", Culture),
-                (Math.Abs(w.AbsMax) / mm).ToString("F2", Culture));
+                (b.MaxDeflection / mm).ToString("F2", Culture));
         }));
     }
 

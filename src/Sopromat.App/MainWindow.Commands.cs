@@ -150,6 +150,7 @@ public partial class MainWindow
 
     private async Task ExportCsv()
     {
+        if (_doc.IsCalculating) { ShowMessage("Идёт расчёт — повторите экспорт после его завершения.", error: true); return; }
         if (_doc.Result is null) { ShowMessage("Нет результатов: расчёт не выполнен.", error: true); return; }
         var file = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
         {

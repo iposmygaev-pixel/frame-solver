@@ -24,7 +24,14 @@ public sealed partial class SchemeView
 
         if (!ReferenceEquals(_diagramKey.result, result) || _diagramKey.quantity != quantity)
         {
-            _diagramData = result.Bars.Values.Select(b => (b, b.Sample(quantity, 25), b.Extremes(quantity))).ToList();
+            // Экстремумы M берём из готовых сводок; для N и Q (линейны или параболичны на участках) хватает точек эпюры.
+            var summaries = quantity == Quantity.M ? _doc!.SummaryFor(result).ToDictionary(x => x.BarId) : null;
+            _diagramData = result.Bars.Values.AsParallel().AsOrdered().Select(b =>
+            {
+                var pts = b.Sample(quantity, 25);
+                var ext = summaries is not null ? summaries[b.BarId].M : FromSamples(pts);
+                return (b, pts, ext);
+            }).ToList();
             _diagramKey = (result, quantity);
         }
         var data = _diagramData;
@@ -97,6 +104,12 @@ public sealed partial class SchemeView
     }
 
     private string? _legendExtra;
+
+    private static Extremum FromSamples(IReadOnlyList<DiagramPoint> pts)
+    {
+        var min = pts.MinBy(p => p.Value); var max = pts.MaxBy(p => p.Value);
+        return new Extremum(min.Value, min.X, max.Value, max.X);
+    }
 
     // Кэш эпюр и деформированной схемы: пересчёт только при смене результата или вида, а не на каждое движение мыши.
     private (LoadCaseResult? result, Quantity quantity) _diagramKey;

@@ -179,7 +179,13 @@ public partial class MainWindow : Window
             UpdateTree();
             UpdatePanelTitle();
 
-            if (_doc.Error is { } err)
+            if (_doc.IsCalculating)
+            {
+                CalcText.Text = $"Расчёт… (узлов {m.Nodes.Count}, стержней {m.Bars.Count})";
+                CalcText.Foreground = Palette.Info;
+                ToolTip.SetTip(CalcText, "Большая модель считается в фоне; можно продолжать работу.");
+            }
+            else if (_doc.Error is { } err)
             {
                 CalcText.Text = "⚠ " + err;
                 CalcText.Foreground = Palette.Error;

@@ -31,7 +31,7 @@ public static class ProjectFile
     public const int CurrentVersion = 1;
     public const string Extension = ".sopromat.json";
 
-    private static readonly JsonSerializerOptions Options = CreateOptions();
+    internal static readonly JsonSerializerOptions Options = CreateOptions();
 
     public static string Serialize(StructuralModel model) =>
         JsonSerializer.Serialize(new ProjectDocument { Model = model }, Options);

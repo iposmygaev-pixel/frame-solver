@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using Sopromat.Core.Analysis;
 using Sopromat.Core.Design;
 using Sopromat.Core.Model;
@@ -18,12 +19,15 @@ public abstract record Selection
 /// <summary>
 /// Открытый проект: модель, история изменений, результаты расчёта.
 /// Все изменения модели идут через <see cref="Edit"/> — это даёт undo/redo и автоматический пересчёт.
+/// Малые модели считаются сразу; большие — в фоне на копии модели, интерфейс не блокируется,
+/// устаревший результат (если модель успели изменить) отбрасывается.
 /// </summary>
 public sealed class EditorDocument
 {
-    private const int HistoryLimit = 300;
-    private readonly List<string> _undo = new();
-    private readonly List<string> _redo = new();
+    private readonly ModelHistory _history;
+    private readonly SynchronizationContext? _ui = SynchronizationContext.Current;
+    private int _calcVersion;
+    private ConcurrentDictionary<LoadCaseResult, IReadOnlyList<BarSummary>> _summaries = new();
 
     public StructuralModel Model { get; private set; } = DefaultModel();
     /// <summary>Индекс объектов текущей модели; обновляется после каждого изменения.</summary>
@@ -52,12 +56,22 @@ public sealed class EditorDocument
 
     public EditorDocument()
     {
+        _history = new ModelHistory(Model);
         Index = new ModelIndex(Model);
         Recalculate();
     }
 
-    public bool CanUndo => _undo.Count > 0;
-    public bool CanRedo => _redo.Count > 0;
+    public bool CanUndo => _history.CanUndo;
+    public bool CanRedo => _history.CanRedo;
+
+    /// <summary>Идёт фоновый расчёт; результаты появятся по его завершении (событие <see cref="Changed"/>).</summary>
+    public bool IsCalculating { get; private set; }
+
+    /// <summary>С какого числа степеней свободы считать в фоне (меньшие модели считаются за миллисекунды).</summary>
+    public int BackgroundThresholdDof { get; set; } = 1500;
+
+    /// <summary>Сводки по стержням для результата загружения (считаются один раз и кэшируются).</summary>
+    public IReadOnlyList<BarSummary> SummaryFor(LoadCaseResult result) => _summaries.GetOrAdd(result, BarSummary.Of);
 
     public string Title => (FilePath is null ? "Новый проект" : Path.GetFileName(FilePath)) + (IsDirty ? " *" : "");
 
@@ -70,23 +84,19 @@ public sealed class EditorDocument
     /// <summary>Изменение модели с записью в историю и пересчётом.</summary>
     public void Edit(Action<StructuralModel> change)
     {
-        var before = ProjectFile.Serialize(Model);
         try
         {
             change(Model);
         }
         catch (Exception ex) when (ex is InvalidOperationException or ArgumentException or KeyNotFoundException or IndexOutOfRangeException)
         {
-            // Изменение не удалось — возвращаем модель в исходное состояние целиком.
-            Model = ProjectFile.Deserialize(before);
+            // Изменение не удалось — возвращаем модель в последнее зафиксированное состояние целиком.
+            Model = _history.Current();
             Failed?.Invoke("Изменение не выполнено: " + ex.Message);
             AfterModelChange();
             return;
         }
-        if (ProjectFile.Serialize(Model) == before) return;
-        _undo.Add(before);
-        if (_undo.Count > HistoryLimit) _undo.RemoveAt(0);
-        _redo.Clear();
+        if (!_history.Commit(Model)) return;   // ничего не изменилось
         IsDirty = true;
         AfterModelChange();
     }
@@ -94,9 +104,7 @@ public sealed class EditorDocument
     public void Undo()
     {
         if (!CanUndo) return;
-        _redo.Add(ProjectFile.Serialize(Model));
-        Model = ProjectFile.Deserialize(_undo[^1]);
-        _undo.RemoveAt(_undo.Count - 1);
+        Model = _history.Undo();
         IsDirty = true;
         AfterModelChange();
     }
@@ -104,9 +112,7 @@ public sealed class EditorDocument
     public void Redo()
     {
         if (!CanRedo) return;
-        _undo.Add(ProjectFile.Serialize(Model));
-        Model = ProjectFile.Deserialize(_redo[^1]);
-        _redo.RemoveAt(_redo.Count - 1);
+        Model = _history.Redo();
         IsDirty = true;
         AfterModelChange();
     }
@@ -167,7 +173,7 @@ public sealed class EditorDocument
         Model = model;
         FilePath = path;
         IsDirty = false;
-        _undo.Clear(); _redo.Clear();
+        _history.Reset(model);
         ActiveKey = model.LoadCases.FirstOrDefault()?.Id ?? 0;
         AfterModelChange();
         Replaced?.Invoke();
@@ -192,28 +198,72 @@ public sealed class EditorDocument
         _ => true,
     };
 
+    private sealed record Outcome(
+        AnalysisResult? Result,
+        IReadOnlyList<BarStrength> Strength,
+        string? Error,
+        IReadOnlyDictionary<LoadCaseResult, IReadOnlyList<BarSummary>>? Summaries);
+
     private void Recalculate()
     {
-        Result = null;
-        Strength = Array.Empty<BarStrength>();
-        Error = null;
+        int version = ++_calcVersion;    // результат более раннего расчёта будет отброшен
+        Apply(new Outcome(null, Array.Empty<BarStrength>(), null, null));
+        IsCalculating = false;
         if (Model.Bars.Count == 0) { Error = "Схема пуста: начертите стержни (инструмент «Стержень», клавиша B)."; return; }
         if (Model.Supports.Count == 0) { Error = "Не заданы опоры (инструмент «Опора», клавиша S)."; return; }
+
+        if (3 * Model.Nodes.Count < BackgroundThresholdDof || _ui is null)
+        {
+            Apply(Compute(Model, precomputeSummaries: false));
+            return;
+        }
+
+        // Большая модель: считаем копию в фоне, интерфейс остаётся отзывчивым.
+        IsCalculating = true;
+        var snapshot = Model.Clone();
+        Task.Run(() => Compute(snapshot, precomputeSummaries: true)).ContinueWith(task =>
+        {
+            var outcome = task.IsFaulted
+                ? new Outcome(null, Array.Empty<BarStrength>(), "Внутренняя ошибка расчёта: " + task.Exception?.GetBaseException().Message, null)
+                : task.Result;
+            _ui.Post(_ =>
+            {
+                if (version != _calcVersion) return;   // модель уже изменилась — этот результат устарел
+                Apply(outcome);
+                IsCalculating = false;
+                Changed?.Invoke();
+            }, null);
+        }, TaskScheduler.Default);
+    }
+
+    private void Apply(Outcome o)
+    {
+        Result = o.Result;
+        Strength = o.Strength;
+        Error = o.Error;
+        _summaries = o.Summaries is null ? new() : new(o.Summaries);
+    }
+
+    /// <summary>Расчёт, проверка прочности и (для фонового режима) сводки. Не трогает состояние документа.</summary>
+    private static Outcome Compute(StructuralModel model, bool precomputeSummaries)
+    {
         try
         {
-            Result = StaticAnalysis.Run(Model);
-            Strength = StrengthCheck.Run(Model, Result);
-            if (Result.Warnings.Count > 0) Error = string.Join(" ", Result.Warnings);
+            var result = StaticAnalysis.Run(model);
+            var strength = StrengthCheck.Run(model, result);
+            var summaries = precomputeSummaries ? result.All.ToDictionary(c => c, BarSummary.Of) : null;
+            string? error = result.Warnings.Count > 0 ? string.Join(" ", result.Warnings) : null;
+            return new Outcome(result, strength, error, summaries);
         }
-        catch (ModelValidationException ex) { Error = string.Join(" ", ex.Errors); }
-        catch (MechanismException ex) { Error = ex.Message; }
+        catch (ModelValidationException ex) { return Failure(string.Join(" ", ex.Errors)); }
+        catch (MechanismException ex) { return Failure(ex.Message); }
         catch (Exception ex) when (ex is InvalidOperationException or ArgumentException or KeyNotFoundException
                                        or IndexOutOfRangeException or NullReferenceException)
         {
-            Result = null;
-            Strength = Array.Empty<BarStrength>();
-            Error = "Внутренняя ошибка расчёта (сообщите разработчику): " + ex.Message;
+            return Failure("Внутренняя ошибка расчёта (сообщите разработчику): " + ex.Message);
         }
+
+        static Outcome Failure(string message) => new(null, Array.Empty<BarStrength>(), message, null);
     }
 
     /// <summary>Пустой проект с материалом, сечением и одним загружением.</summary>

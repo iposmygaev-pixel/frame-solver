@@ -103,7 +103,7 @@ public partial class MainWindow
         H(PanelKey.Loading, "Нагрузки");
         H(PanelKey.Cases, $"Загружения ({m.LoadCases.Count})");
         H(PanelKey.Combos, $"Сочетания ({m.Combinations.Count})");
-        H(PanelKey.Results, _doc.Result is null ? "Результаты — нет расчёта" : "Результаты");
+        H(PanelKey.Results, _doc.IsCalculating ? "Результаты — расчёт…" : _doc.Result is null ? "Результаты — нет расчёта" : "Результаты");
         H(PanelKey.Reactions, "Реакции опор");
         H(PanelKey.Displacements, "Перемещения");
         H(PanelKey.Forces, "Усилия N, Q, M");
