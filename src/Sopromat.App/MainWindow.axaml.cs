@@ -26,8 +26,6 @@ public partial class MainWindow : Window
 {
     private readonly EditorDocument _doc = new();
     private readonly ToolSettings _settings = new();
-    private readonly Dictionary<Tool, ToggleButton> _toolButtons = new();
-    private readonly Dictionary<ResultView, ToggleButton> _viewButtons = new();
     private bool _updating;
     private string _paramLists = "";
     private bool _forceClose;
@@ -76,25 +74,21 @@ public partial class MainWindow : Window
         Scheme.CursorMoved += (x, y) => CoordText.Text = $"X {x:F3}  Y {y:F3} м";
         Scheme.Message += msg => ShowMessage(msg);
 
-        BuildToolButtons();
-        BuildViewButtons();
+        BuildRibbon();
         BuildPanels();
         BuildTree();
-        BuildExamplesMenu();
 
         CaseBox.SelectionChanged += (_, _) =>
         {
             if (_updating || CaseBox.SelectedItem is not CaseItem item) return;
             _doc.SetActive(item.Key);
         };
-        ReactionsCheck.IsCheckedChanged += (_, _) => { Scheme.ShowReactions = ReactionsCheck.IsChecked == true; Scheme.InvalidateVisual(); };
-        LoadsCheck.IsCheckedChanged += (_, _) => { Scheme.ShowLoads = LoadsCheck.IsChecked == true; Scheme.InvalidateVisual(); };
 
         _doc.Changed += RefreshAll;
         _doc.Failed += msg => ShowMessage(msg, error: true);
         _doc.SelectionChanged += SyncSelectionToTables;
 
-        AdaptShortcutsToPlatform();
+        SetView(ResultView.M);
         SetTool(Tool.Select);
         RefreshAll();
         ShowPanel(PanelKey.Nodes);
@@ -103,23 +97,6 @@ public partial class MainWindow : Window
     /// <summary>Модификатор команд: Ctrl на Windows/Linux, ⌘ (Cmd) на macOS.</summary>
     private static KeyModifiers CommandModifier =>
         Application.Current?.PlatformSettings?.HotkeyConfiguration.CommandModifiers ?? KeyModifiers.Control;
-
-    /// <summary>На macOS подписи пунктов меню показывают ⌘ вместо Ctrl.</summary>
-    private void AdaptShortcutsToPlatform()
-    {
-        var cmd = CommandModifier;
-        if (cmd == KeyModifiers.Control) return;
-        void Walk(IEnumerable<object?> items)
-        {
-            foreach (var item in items.OfType<MenuItem>())
-            {
-                if (item.InputGesture is { } g && g.KeyModifiers.HasFlag(KeyModifiers.Control))
-                    item.InputGesture = new KeyGesture(g.Key, (g.KeyModifiers & ~KeyModifiers.Control) | cmd);
-                Walk(item.Items);
-            }
-        }
-        Walk(MainMenu.Items);
-    }
 
     // Для UI-тестов
     internal EditorDocument Document => _doc;

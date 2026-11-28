@@ -162,20 +162,10 @@ public partial class MainWindow
         ShowMessage($"Результаты записаны: {path}");
     }
 
-    private void BuildExamplesMenu()
+    private async void LoadExample(string key)
     {
-        var names = new Dictionary<string, string> { ["beam"] = "Неразрезная балка", ["frame"] = "Рама", ["truss"] = "Ферма" };
-        foreach (var (key, create) in Examples.All)
-        {
-            var item = new MenuItem { Header = names.GetValueOrDefault(key, key) };
-            item.Click += async (_, _) =>
-            {
-                if (!await ConfirmDiscard()) return;
-                _doc.LoadModel(create());
-                Scheme.FitAll();
-            };
-            ExamplesMenu.Items.Add(item);
-        }
+        if (!await ConfirmDiscard()) return;
+        _doc.LoadModel(Examples.All[key]());
     }
 
     private void OnExit(object? sender, RoutedEventArgs e) => Close();
@@ -185,14 +175,6 @@ public partial class MainWindow
     private void OnFit(object? sender, RoutedEventArgs e) => Scheme.FitAll();
     private void OnDiagramBigger(object? sender, RoutedEventArgs e) { Scheme.DiagramScale *= 1.4; Scheme.InvalidateVisual(); }
     private void OnDiagramSmaller(object? sender, RoutedEventArgs e) { Scheme.DiagramScale /= 1.4; Scheme.InvalidateVisual(); }
-
-    private void OnViewOptions(object? sender, RoutedEventArgs e)
-    {
-        Scheme.ShowNodeIds = MenuNodeIds.IsChecked;
-        Scheme.ShowBarIds = MenuBarIds.IsChecked;
-        Scheme.ShowGrid = MenuGrid.IsChecked;
-        Scheme.InvalidateVisual();
-    }
 
     private async void OnHelpSigns(object? sender, RoutedEventArgs e) => await Dialogs.Info(this, "Правила знаков и единицы", """
         Глобальные оси: X вправо, Y вверх; момент и поворот положительны против часовой стрелки.

@@ -160,7 +160,7 @@ public partial class MainWindow
             case PanelKey.Displacements: SetView(ResultView.Deformed); break;
             case PanelKey.Forces when Scheme.View is not (ResultView.N or ResultView.Q or ResultView.M): SetView(ResultView.M); break;
             case PanelKey.Strength: SetView(ResultView.Stress); break;
-            case PanelKey.Reactions: ReactionsCheck.IsChecked = true; break;
+            case PanelKey.Reactions: Scheme.ShowReactions = true; SyncRibbon(); break;
         }
         ShowPanel(key);
     }

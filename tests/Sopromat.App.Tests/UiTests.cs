@@ -3,6 +3,7 @@ using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using Sopromat.App;
 using Sopromat.App.Editor;
 using Sopromat.Core.Results;
@@ -87,6 +88,29 @@ public class UiTests
         doc.Undo();
         Assert.Single(doc.Model.Bars);
         Shot(w, "01-beam-drawn");
+    }
+
+    [AvaloniaFact]
+    public void Ribbon_AllTabsHaveCommandsAndTogglesFollowState()
+    {
+        var w = Open();
+        w.Document.LoadModel(Examples.PortalFrame());
+        var tabs = w.Ribbon.Items.OfType<Avalonia.Controls.TabItem>().ToList();
+        Assert.Equal(new[] { "Файл", "Главная", "Нагрузки", "Сечения", "Результаты", "Прочность", "Вид", "Справка" },
+            tabs.Select(t => (string)t.Header!));
+        for (int i = 0; i < tabs.Count; i++)
+        {
+            w.Ribbon.SelectedIndex = i;
+            Dispatcher.UIThread.RunJobs();
+            Assert.NotEmpty(((Avalonia.Controls.StackPanel)tabs[i].Content!).Children);
+            Shot(w, $"ribbon-{i}-{tabs[i].Header}");
+        }
+
+        // Переключатели ленты отражают состояние, изменённое не из ленты (клавишей, деревом и т. п.)
+        w.SelectTool(Tool.DistributedLoad);
+        var loadsTab = (Avalonia.Controls.StackPanel)tabs[2].Content!;
+        var toggles = loadsTab.GetVisualDescendants().OfType<Avalonia.Controls.Primitives.ToggleButton>().ToList();
+        Assert.Single(toggles, t => t.IsChecked == true);
     }
 
     [AvaloniaFact]

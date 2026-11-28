@@ -6,59 +6,19 @@
         Width="1400" Height="860" MinWidth="900" MinHeight="560"
         WindowStartupLocation="CenterScreen">
   <DockPanel>
-    <Menu x:Name="MainMenu" DockPanel.Dock="Top">
-      <MenuItem Header="_Файл">
-        <MenuItem Header="Новый" InputGesture="Ctrl+N" Click="OnNew" />
-        <MenuItem Header="Открыть…" InputGesture="Ctrl+O" Click="OnOpen" />
-        <MenuItem Header="Сохранить" InputGesture="Ctrl+S" Click="OnSave" />
-        <MenuItem Header="Сохранить как…" InputGesture="Ctrl+Shift+S" Click="OnSaveAs" />
-        <Separator />
-        <MenuItem x:Name="ExamplesMenu" Header="Примеры" />
-        <Separator />
-        <MenuItem Header="Выход" Click="OnExit" />
-      </MenuItem>
-      <MenuItem Header="_Правка">
-        <MenuItem Header="Отменить" InputGesture="Ctrl+Z" Click="OnUndo" />
-        <MenuItem Header="Повторить" InputGesture="Ctrl+Y" Click="OnRedo" />
-        <Separator />
-        <MenuItem Header="Удалить выделенное" InputGesture="Delete" Click="OnDelete" />
-      </MenuItem>
-      <MenuItem Header="_Вид">
-        <MenuItem Header="Показать всё" InputGesture="Ctrl+F" Click="OnFit" />
-        <Separator />
-        <MenuItem x:Name="MenuNodeIds" Header="Номера узлов" ToggleType="CheckBox" IsChecked="True" Click="OnViewOptions" />
-        <MenuItem x:Name="MenuBarIds" Header="Номера стержней" ToggleType="CheckBox" IsChecked="True" Click="OnViewOptions" />
-        <MenuItem x:Name="MenuGrid" Header="Сетка" ToggleType="CheckBox" IsChecked="True" Click="OnViewOptions" />
-      </MenuItem>
-      <MenuItem Header="_Справка">
-        <MenuItem Header="Правила знаков и единицы" Click="OnHelpSigns" />
-        <MenuItem Header="Клавиши" Click="OnHelpKeys" />
-      </MenuItem>
-    </Menu>
-
-    <!-- Строка инструментов и вида -->
-    <Border DockPanel.Dock="Top" Background="{StaticResource ToolbarBackground}" BorderBrush="{StaticResource FrameBorder}" BorderThickness="0,1,0,1" Padding="4,3">
-      <WrapPanel>
-        <StackPanel x:Name="ToolPanel" Orientation="Horizontal" />
-        <Border Width="1" Background="{StaticResource SeparatorBrush}" Margin="6,2" />
-        <TextBlock Classes="label" Text="Загружение:" />
-        <ComboBox x:Name="CaseBox" Width="220" />
-        <Border Width="1" Background="{StaticResource SeparatorBrush}" Margin="6,2" />
-        <StackPanel Orientation="Horizontal">
-          <TextBlock Classes="label" Text="Показать:" />
-          <StackPanel x:Name="ViewPanel" Orientation="Horizontal" />
-          <CheckBox x:Name="ReactionsCheck" Content="Реакции" IsChecked="True" Margin="8,0,0,0" />
-          <CheckBox x:Name="LoadsCheck" Content="Нагрузки" IsChecked="True" Margin="8,0,0,0" />
-          <Button Content="Эпюры +" Margin="8,0,2,0" Padding="6,3" Click="OnDiagramBigger" />
-          <Button Content="Эпюры −" Padding="6,3" Click="OnDiagramSmaller" />
-          <Button Content="Показать всё" Margin="8,0,0,0" Padding="6,3" Click="OnFit" />
-        </StackPanel>
-      </WrapPanel>
+    <!-- Лента: вкладки с командами, сгруппированными по назначению -->
+    <Border DockPanel.Dock="Top" Background="{StaticResource ToolbarBackground}" BorderBrush="{StaticResource FrameBorder}" BorderThickness="0,0,0,1">
+      <TabControl x:Name="Ribbon" Classes="ribbon" />
     </Border>
 
-    <!-- Параметры текущего инструмента -->
+    <!-- Контекст: активное загружение и параметры текущего инструмента -->
     <Border DockPanel.Dock="Top" Background="{StaticResource ParamsBackground}" BorderBrush="{StaticResource FrameBorder}" BorderThickness="0,0,0,1" Padding="4,3" MinHeight="34">
-      <StackPanel x:Name="ParamsPanel" Orientation="Horizontal" />
+      <StackPanel Orientation="Horizontal">
+        <TextBlock Classes="label" Text="Загружение:" Margin="4,0,4,0" />
+        <ComboBox x:Name="CaseBox" Width="230" />
+        <Border Width="1" Background="{StaticResource SeparatorBrush}" Margin="10,2" />
+        <StackPanel x:Name="ParamsPanel" Orientation="Horizontal" />
+      </StackPanel>
     </Border>
 
     <!-- Строка состояния -->

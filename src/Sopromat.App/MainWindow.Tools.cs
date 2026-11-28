@@ -22,65 +22,22 @@ using static Sopromat.App.Editor.Units;
 
 namespace Sopromat.App;
 
-/// <summary>Главное окно: панель инструментов, выбор вида, параметры текущего инструмента.</summary>
+/// <summary>Главное окно: текущий инструмент и вид, параметры инструмента (строка под лентой).</summary>
 public partial class MainWindow
 {
-    // ================= Панели инструментов =================
-
-    private void BuildToolButtons()
-    {
-        (Tool tool, string text, string key)[] tools =
-        {
-            (Tool.Select, "Выбор", "V"),
-            (Tool.Bar, "Стержень", "B"),
-            (Tool.Node, "Узел", "N"),
-            (Tool.Support, "Опора", "S"),
-            (Tool.Hinge, "Шарнир", "H"),
-            (Tool.NodalLoad, "Сила в узле", "F"),
-            (Tool.PointLoad, "Сила на стержне", "P"),
-            (Tool.DistributedLoad, "Распр. нагрузка", "Q"),
-            (Tool.Delete, "Удалить", "D"),
-        };
-        foreach (var (tool, text, key) in tools)
-        {
-            var b = new ToggleButton { Content = text, Classes = { "tool" } };
-            ToolTip.SetTip(b, $"{text} [{key}]");
-            b.Click += (_, _) => SetTool(tool);
-            _toolButtons[tool] = b;
-            ToolPanel.Children.Add(b);
-        }
-    }
-
-    private void BuildViewButtons()
-    {
-        (ResultView v, string text)[] views =
-        {
-            (ResultView.None, "Схема"), (ResultView.N, "N"), (ResultView.Q, "Q"), (ResultView.M, "M"), (ResultView.Deformed, "Деформ."),
-            (ResultView.Stress, "σ/[σ]"),
-        };
-        int k = 0;
-        foreach (var (v, text) in views)
-        {
-            var b = new ToggleButton { Content = text, Classes = { "tool" }, MinWidth = 34, HorizontalContentAlignment = HorizontalAlignment.Center };
-            ToolTip.SetTip(b, $"{text} [{k++}]");
-            b.Click += (_, _) => SetView(v);
-            _viewButtons[v] = b;
-            ViewPanel.Children.Add(b);
-        }
-        SetView(ResultView.M);
-    }
+    // ================= Инструменты и параметры =================
 
     private void SetView(ResultView v)
     {
         Scheme.View = v;
-        foreach (var (key, b) in _viewButtons) b.IsChecked = key == v;
+        SyncRibbon();
         Scheme.InvalidateVisual();
     }
 
     private void SetTool(Tool tool)
     {
         _settings.Tool = tool;
-        foreach (var (key, b) in _toolButtons) b.IsChecked = key == tool;
+        SyncRibbon();
         Scheme.CancelOperation();
         HintText.Text = ToolSettings.Hint(tool);
         HintText.Foreground = Palette.TextDim;
@@ -112,7 +69,7 @@ public partial class MainWindow
                 AddLabel("Тип");
                 var kinds = new[] { "Шарнирно-неподвижная", "Шарнирно-подвижная", "Заделка", "Скользящая заделка", "Нет (снять опору)" };
                 var kindBox = new ComboBox { ItemsSource = kinds, SelectedIndex = (int)s.SupportKind, Width = 210 };
-                kindBox.SelectionChanged += (_, _) => s.SupportKind = (SupportKind)Math.Max(0, kindBox.SelectedIndex);
+                kindBox.SelectionChanged += (_, _) => { s.SupportKind = (SupportKind)Math.Max(0, kindBox.SelectedIndex); SyncRibbon(); };
                 p.Add(kindBox);
                 AddNumber("Угол, °", s.SupportAngle, v => s.SupportAngle = v);
                 AddNote("Угол поворачивает опору (наклонная поверхность; для заделки — сторона стены: 90/−90).");
