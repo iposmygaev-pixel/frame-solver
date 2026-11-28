@@ -46,11 +46,11 @@ public static class ModelEditing
     public static (Bar bar, double position, double distance)? FindBar(this StructuralModel m, double x, double y, double tolerance)
     {
         (Bar, double, double)? best = null;
-        var nodes = m.Nodes.Select(n => n.Id).ToHashSet();
+        var index = new ModelIndex(m);   // O(n) один раз, а не поиск узлов для каждого стержня
         foreach (var bar in m.Bars)
         {
-            if (!nodes.Contains(bar.StartNodeId) || !nodes.Contains(bar.EndNodeId)) continue;
-            var (x1, y1, x2, y2) = m.Geometry(bar);
+            if (!index.TryGeometry(bar, out var g)) continue;
+            var (x1, y1, x2, y2) = g;
             double dx = x2 - x1, dy = y2 - y1, len2 = dx * dx + dy * dy;
             if (len2 == 0) continue;
             double t = ((x - x1) * dx + (y - y1) * dy) / len2;

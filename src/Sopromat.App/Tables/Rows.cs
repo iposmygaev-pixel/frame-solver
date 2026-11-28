@@ -16,6 +16,8 @@ public abstract class RowBase : INotifyPropertyChanged
     protected RowBase(EditorDocument doc) => Doc = doc;
     protected EditorDocument Doc { get; }
     protected StructuralModel M => Doc.Model;
+    /// <summary>Индекс модели: чтение ячеек за O(1) вместо перебора списков.</summary>
+    protected ModelIndex Ix => Doc.Index;
 
     public abstract string Key { get; }
 
@@ -45,20 +47,20 @@ public sealed class NodeRow : RowBase
 {
     private readonly int _id;
     public NodeRow(EditorDocument doc, int id) : base(doc) => _id = id;
-    private Node N => M.Nodes.First(n => n.Id == _id);
+    private Node N => Ix.Nodes[_id];
     public override string Key => _id.ToString();
 
     public int Id => _id;
     public string X { get => F(N.X); set => SetNumber(value, 1, (m, v) => m.Nodes.First(n => n.Id == _id).X = v); }
     public string Y { get => F(N.Y); set => SetNumber(value, 1, (m, v) => m.Nodes.First(n => n.Id == _id).Y = v); }
-    public string Support => M.Supports.FirstOrDefault(s => s.NodeId == _id) is { } s ? SupportRow.KindName(s) : "";
+    public string Support => Ix.SupportsByNode.GetValueOrDefault(_id) is { } s ? SupportRow.KindName(s) : "";
 }
 
 public sealed class BarRow : RowBase
 {
     private readonly int _id;
     public BarRow(EditorDocument doc, int id) : base(doc) => _id = id;
-    private Bar B => M.Bars.First(b => b.Id == _id);
+    private Bar B => Ix.Bars[_id];
     private void Do(Action<Bar> a) => Doc.Edit(m => a(m.Bars.First(b => b.Id == _id)));
     public override string Key => _id.ToString();
 
@@ -77,15 +79,15 @@ public sealed class BarRow : RowBase
         }
         Do(b => { if (start) b.StartNodeId = id; else b.EndNodeId = id; });
     }
-    public string Length => M.Nodes.Any(n => n.Id == B.StartNodeId) && M.Nodes.Any(n => n.Id == B.EndNodeId) ? F(M.Length(B)) : "—";
+    public string Length => Ix.TryGeometry(B, out _) ? F(Ix.Length(B)) : "—";
     public string Section
     {
-        get => M.Sections.FirstOrDefault(s => s.Id == B.SectionId) is { } s ? $"{s.Id}: {s.Name}" : $"{B.SectionId}: ?";
+        get => Ix.Sections.GetValueOrDefault(B.SectionId) is { } s ? $"{s.Id}: {s.Name}" : $"{B.SectionId}: ?";
         set { if (IdOf(value) is { } id) Do(b => b.SectionId = id); }
     }
     public string Material
     {
-        get => M.Materials.FirstOrDefault(s => s.Id == B.MaterialId) is { } s ? $"{s.Id}: {s.Name}" : $"{B.MaterialId}: ?";
+        get => Ix.Materials.GetValueOrDefault(B.MaterialId) is { } s ? $"{s.Id}: {s.Name}" : $"{B.MaterialId}: ?";
         set { if (IdOf(value) is { } id) Do(b => b.MaterialId = id); }
     }
     public bool StartHinge { get => B.StartHinge; set => Do(b => b.StartHinge = value); }
@@ -96,7 +98,7 @@ public sealed class SupportRow : RowBase
 {
     private readonly int _node;
     public SupportRow(EditorDocument doc, int node) : base(doc) => _node = node;
-    private Support S => M.Supports.First(s => s.NodeId == _node);
+    private Support S => Ix.SupportsByNode[_node];
     private void Do(Action<Support> a) => Doc.Edit(m => a(m.Supports.First(s => s.NodeId == _node)));
     public override string Key => _node.ToString();
 
@@ -138,7 +140,7 @@ public abstract class LoadRow<T> : RowBase where T : Load
     public int CaseId { get; }
     public int Index { get; }
     public override string Key => $"{CaseId}/{Index}";
-    protected T L => (T)M.LoadCases.First(c => c.Id == CaseId).Loads[Index];
+    protected T L => (T)Ix.LoadCases[CaseId].Loads[Index];
     protected void Do(Action<T> a) => Doc.Edit(m => a((T)m.LoadCases.First(c => c.Id == CaseId).Loads[Index]));
     protected void Num(string? text, double scale, Action<T, double> a)
     {
@@ -199,21 +201,21 @@ public sealed class SectionRow : RowBase
 {
     private readonly int _id;
     public SectionRow(EditorDocument doc, int id) : base(doc) => _id = id;
-    private Section S => M.Sections.First(s => s.Id == _id);
+    private Section S => Ix.Sections[_id];
     public override string Key => _id.ToString();
     public int Id => _id;
     public string Name { get => S.Name; set => Doc.Edit(m => m.Sections.First(s => s.Id == _id).Name = value ?? ""); }
     public string A { get => F(S.A, cm2); set => SetNumber(value, cm2, (m, v) => m.Sections.First(s => s.Id == _id).A = v); }
     public string I { get => F(S.I, cm4); set => SetNumber(value, cm4, (m, v) => m.Sections.First(s => s.Id == _id).I = v); }
     public string W { get => F(S.W, cm3); set => SetNumber(value, cm3, (m, v) => m.Sections.First(s => s.Id == _id).W = v); }
-    public int Used => M.Bars.Count(b => b.SectionId == _id);
+    public int Used => M.Bars.Count(b => b.SectionId == _id);   // только для таблицы сечений (их мало)
 }
 
 public sealed class MaterialRow : RowBase
 {
     private readonly int _id;
     public MaterialRow(EditorDocument doc, int id) : base(doc) => _id = id;
-    private Material Mt => M.Materials.First(s => s.Id == _id);
+    private Material Mt => Ix.Materials[_id];
     public override string Key => _id.ToString();
     public int Id => _id;
     public string Name { get => Mt.Name; set => Doc.Edit(m => m.Materials.First(s => s.Id == _id).Name = value ?? ""); }
@@ -228,15 +230,15 @@ public sealed class LoadCaseRow : RowBase
     public LoadCaseRow(EditorDocument doc, int id) : base(doc) => _id = id;
     public override string Key => _id.ToString();
     public int Id => _id;
-    public string Name { get => M.LoadCases.First(c => c.Id == _id).Name; set => Doc.Edit(m => m.LoadCases.First(c => c.Id == _id).Name = value ?? ""); }
-    public int Count => M.LoadCases.First(c => c.Id == _id).Loads.Count;
+    public string Name { get => Ix.LoadCases[_id].Name; set => Doc.Edit(m => m.LoadCases.First(c => c.Id == _id).Name = value ?? ""); }
+    public int Count => Ix.LoadCases[_id].Loads.Count;
 }
 
 public sealed class CombinationRow : RowBase
 {
     private readonly int _id;
     public CombinationRow(EditorDocument doc, int id) : base(doc) => _id = id;
-    private LoadCombination C => M.Combinations.First(c => c.Id == _id);
+    private LoadCombination C => Ix.Combinations[_id];
     public override string Key => _id.ToString();
     public int Id => _id;
     public string Name { get => C.Name; set => Doc.Edit(m => m.Combinations.First(c => c.Id == _id).Name = value ?? ""); }

@@ -16,69 +16,115 @@ public static class StaticAnalysis
         ModelValidator.Validate(model);
 
         var nodes = model.Nodes;
+        int nn = nodes.Count, ndof = 3 * nn;
         var nodeIndex = new Dictionary<int, int>();
-        for (int i = 0; i < nodes.Count; i++) nodeIndex[nodes[i].Id] = i;
+        for (int i = 0; i < nn; i++) nodeIndex[nodes[i].Id] = i;
         var nodeById = nodes.ToDictionary(n => n.Id);
         var materials = model.Materials.ToDictionary(m => m.Id);
         var sections = model.Sections.ToDictionary(s => s.Id);
-        int ndof = 3 * nodes.Count;
 
         var elements = model.Bars.Select(b => new FrameElement(b, nodeById[b.StartNodeId], nodeById[b.EndNodeId],
             materials[b.MaterialId], sections[b.SectionId])).ToList();
-        var elementDofs = elements.Select(e =>
+        var elementNodes = elements.Select(e => (n1: nodeIndex[e.Bar.StartNodeId], n2: nodeIndex[e.Bar.EndNodeId])).ToList();
+
+        // ---- Нумерация степеней свободы: узлы упорядочены для узкой ленты ----
+        var position = NodeOrdering.ReverseCuthillMcKee(nn, elementNodes.Select(x => (x.n1, x.n2)));
+        int Dof(int node, int c) => 3 * position[node] + c;
+        var elementDofs = elementNodes.Select(x => new[]
         {
-            int i1 = 3 * nodeIndex[e.Bar.StartNodeId], i2 = 3 * nodeIndex[e.Bar.EndNodeId];
-            return new[] { i1, i1 + 1, i1 + 2, i2, i2 + 1, i2 + 2 };
+            Dof(x.n1, 0), Dof(x.n1, 1), Dof(x.n1, 2), Dof(x.n2, 0), Dof(x.n2, 1), Dof(x.n2, 2),
         }).ToList();
 
-        // ---- Сборка глобальной матрицы жёсткости ----
-        var k = new double[ndof, ndof];
-        for (int e = 0; e < elements.Count; e++)
-        {
-            var ke = elements[e].GlobalStiffness();
-            var d = elementDofs[e];
-            for (int i = 0; i < 6; i++)
-                for (int j = 0; j < 6; j++)
-                    k[d[i], d[j]] += ke[i, j];
-        }
-
-        // ---- Опоры: поворот осей узла для наклонных опор, пружины, связи ----
-        var supportByNode = model.Supports.ToDictionary(s => s.NodeId);
-        var nodeAxes = new (double c, double s)[nodes.Count];
-        for (int i = 0; i < nodes.Count; i++) nodeAxes[i] = (1, 0);
+        // ---- Опоры: оси узлов (наклонные опоры), связи, пружины ----
+        var nodeAxes = new (double c, double s)[nn];
+        for (int i = 0; i < nn; i++) nodeAxes[i] = (1, 0);
         var restrained = new bool[ndof];
+        var springs = new double[ndof];
         foreach (var s in model.Supports)
         {
-            int i = nodeIndex[s.NodeId], p = 3 * i;
+            int i = nodeIndex[s.NodeId];
             if (s.Angle != 0)
             {
                 double a = s.Angle * Math.PI / 180;
                 nodeAxes[i] = (Math.Cos(a), Math.Sin(a));
-                RotateNodeAxes(k, p, nodeAxes[i].c, nodeAxes[i].s);
             }
-            k[p, p] += s.SpringX; k[p + 1, p + 1] += s.SpringY; k[p + 2, p + 2] += s.SpringRz;
-            restrained[p] = s.FixX; restrained[p + 1] = s.FixY; restrained[p + 2] = s.FixRz;
+            restrained[Dof(i, 0)] = s.FixX; restrained[Dof(i, 1)] = s.FixY; restrained[Dof(i, 2)] = s.FixRz;
+            springs[Dof(i, 0)] = s.SpringX; springs[Dof(i, 1)] = s.SpringY; springs[Dof(i, 2)] = s.SpringRz;
+        }
+        bool Rotated(int node) => nodeAxes[node] != (1, 0);
+
+        // Матрицы элементов в осях узлов (для узлов с наклонной опорой — в осях опоры).
+        var stiffness = new double[elements.Count][,];
+        var diagonal = new double[ndof];
+        for (int e = 0; e < elements.Count; e++)
+        {
+            var ke = elements[e].GlobalStiffness();
+            var (n1, n2) = elementNodes[e];
+            if (Rotated(n1)) RotateNodeAxes(ke, 0, nodeAxes[n1].c, nodeAxes[n1].s);
+            if (Rotated(n2)) RotateNodeAxes(ke, 3, nodeAxes[n2].c, nodeAxes[n2].s);
+            stiffness[e] = ke;
+            for (int i = 0; i < 6; i++) diagonal[elementDofs[e][i]] += ke[i, i];
         }
 
         // Узлы, где все стержни примыкают шарнирно (фермы): поворот узла не имеет жёсткости
         // и ни на что не влияет — исключаем его из системы.
         var inactive = new bool[ndof];
-        for (int i = 0; i < nodes.Count; i++)
+        for (int i = 0; i < nn; i++)
         {
-            int d = 3 * i + 2;
-            if (!restrained[d] && k[d, d] == 0) inactive[d] = true;
+            int d = Dof(i, 2);
+            if (!restrained[d] && diagonal[d] == 0 && springs[d] == 0) inactive[d] = true;
         }
 
-        var free = Enumerable.Range(0, ndof).Where(d => !restrained[d] && !inactive[d]).ToArray();
-        var kff = new double[free.Length, free.Length];
-        for (int i = 0; i < free.Length; i++)
-            for (int j = 0; j < free.Length; j++)
-                kff[i, j] = k[free[i], free[j]];
-
-        var solver = new CholeskySolver(kff, row =>
+        // Свободные степени свободы сохраняют порядок — ширина ленты не растёт.
+        var freeIndex = new int[ndof];
+        var freeDofs = new List<int>();
+        for (int d = 0; d < ndof; d++)
         {
-            int dof = free[row];
-            throw new MechanismException(nodes[dof / 3].Id, DofNames[dof % 3]);
+            if (restrained[d] || inactive[d]) { freeIndex[d] = -1; continue; }
+            freeIndex[d] = freeDofs.Count;
+            freeDofs.Add(d);
+        }
+        int bandwidth = 0;
+        foreach (var dofs in elementDofs)
+        {
+            var f = dofs.Select(d => freeIndex[d]).Where(x => x >= 0).ToList();
+            if (f.Count > 1) bandwidth = Math.Max(bandwidth, f.Max() - f.Min());
+        }
+
+        // ---- Сборка: лента для свободных степеней свободы, разреженные строки — для закреплённых (реакции) ----
+        var kff = new BandedCholesky(freeDofs.Count, bandwidth);
+        var restrainedRows = new Dictionary<int, Dictionary<int, double>>();
+        for (int e = 0; e < elements.Count; e++)
+        {
+            var ke = stiffness[e];
+            var dofs = elementDofs[e];
+            for (int i = 0; i < 6; i++)
+            {
+                int di = dofs[i];
+                if (restrained[di])
+                {
+                    if (!restrainedRows.TryGetValue(di, out var row)) restrainedRows[di] = row = new Dictionary<int, double>();
+                    for (int j = 0; j < 6; j++) row[dofs[j]] = row.GetValueOrDefault(dofs[j]) + ke[i, j];
+                    continue;
+                }
+                int fi = freeIndex[di];
+                if (fi < 0) continue;
+                for (int j = 0; j <= 5; j++)
+                {
+                    int fj = freeIndex[dofs[j]];
+                    if (fj >= 0 && fj <= fi) kff.Add(fi, fj, ke[i, j]);
+                }
+            }
+        }
+        for (int d = 0; d < ndof; d++)
+            if (springs[d] > 0 && freeIndex[d] >= 0) kff.Add(freeIndex[d], freeIndex[d], springs[d]);
+
+        var nodeAt = new int[nn];
+        for (int i = 0; i < nn; i++) nodeAt[position[i]] = i;
+        kff.Factor(row =>
+        {
+            int dof = freeDofs[row];
+            throw new MechanismException(nodes[nodeAt[dof / 3]].Id, DofNames[dof % 3]);
         });
 
         // ---- Загружения и сочетания ----
@@ -93,21 +139,26 @@ public static class StaticAnalysis
         var warnings = new List<string>();
         var caseResults = new List<LoadCaseResult>();
         var comboResults = new List<LoadCaseResult>();
+        var noLoads = Array.Empty<Load>();
 
         foreach (var (id, name, combo, loads) in cases)
         {
             var f = new double[ndof];
             foreach (var n in loads.OfType<NodalLoad>())
             {
-                int p = 3 * nodeIndex[n.NodeId];
-                f[p] += n.Fx; f[p + 1] += n.Fy; f[p + 2] += n.Mz;
+                int i = nodeIndex[n.NodeId];
+                f[Dof(i, 0)] += n.Fx; f[Dof(i, 1)] += n.Fy; f[Dof(i, 2)] += n.Mz;
             }
 
+            // Нагрузки на стержни, сгруппированные по стержню (а не перебор всех нагрузок для каждого стержня).
+            var byBar = loads.Where(l => Editing.ModelEditing.BarOf(l) is not null)
+                .GroupBy(l => Editing.ModelEditing.BarOf(l)!.Value)
+                .ToDictionary(g => g.Key, g => (IEnumerable<Load>)g.ToList());
             var localLoads = new LocalLoadSet[elements.Count];
             var fullLocal = new double[elements.Count][];
             for (int e = 0; e < elements.Count; e++)
             {
-                localLoads[e] = elements[e].BuildLocalLoads(loads);
+                localLoads[e] = elements[e].BuildLocalLoads(byBar.GetValueOrDefault(elements[e].Bar.Id, noLoads));
                 fullLocal[e] = elements[e].EquivalentLoads(localLoads[e]);
                 var fg = elements[e].GlobalLoads(fullLocal[e]);
                 for (int i = 0; i < 6; i++) f[elementDofs[e][i]] += fg[i];
@@ -117,47 +168,46 @@ public static class StaticAnalysis
                 if (inactive[d] && f[d] != 0)
                     throw new ModelValidationException(new[]
                     {
-                        $"Загружение «{name}»: сосредоточенный момент приложен к узлу {nodes[d / 3].Id}, " +
+                        $"Загружение «{name}»: сосредоточенный момент приложен к узлу {nodes[nodeAt[d / 3]].Id}, " +
                         "в котором все стержни примыкают шарнирно. Приложите момент к стержню или уберите шарнир.",
                     });
 
-            for (int i = 0; i < nodes.Count; i++)
-                if (nodeAxes[i] != (1, 0)) RotateVector(f, 3 * i, nodeAxes[i].c, nodeAxes[i].s);
+            for (int i = 0; i < nn; i++)
+                if (Rotated(i)) RotateVector(f, Dof(i, 0), nodeAxes[i].c, nodeAxes[i].s);
 
-            var ff = free.Select(d => f[d]).ToArray();
-            var uf = solver.Solve(ff);
+            var uf = kff.Solve(freeDofs.Select(d => f[d]).ToArray());
             var u = new double[ndof];
-            for (int i = 0; i < free.Length; i++) u[free[i]] = uf[i];
+            for (int i = 0; i < freeDofs.Count; i++) u[freeDofs[i]] = uf[i];
 
             // Реакции в осях опор: R = K·U − F по закреплённым направлениям, −k·u по пружинам.
             var reactions = new List<SupportReaction>();
             foreach (var s in model.Supports)
             {
-                int i = nodeIndex[s.NodeId], p = 3 * i;
+                int i = nodeIndex[s.NodeId];
                 var r = new double[3];
-                double[] springs = { s.SpringX, s.SpringY, s.SpringRz };
                 for (int c = 0; c < 3; c++)
                 {
-                    int d = p + c;
+                    int d = Dof(i, c);
                     if (restrained[d])
                     {
                         double v = -f[d];
-                        for (int j = 0; j < ndof; j++) v += k[d, j] * u[j];
+                        if (restrainedRows.TryGetValue(d, out var row))
+                            foreach (var (j, kij) in row) v += kij * u[j];
                         r[c] = v;
                     }
-                    else if (springs[c] > 0) r[c] = -springs[c] * u[d];
+                    else if (springs[d] > 0) r[c] = -springs[d] * u[d];
                 }
                 var (cs, sn) = nodeAxes[i];
                 reactions.Add(new SupportReaction(s.NodeId, cs * r[0] - sn * r[1], sn * r[0] + cs * r[1], r[2], r[0], r[1]));
             }
 
             // Перемещения узлов обратно в глобальные оси.
-            for (int i = 0; i < nodes.Count; i++)
-                if (nodeAxes[i] != (1, 0)) RotateVector(u, 3 * i, nodeAxes[i].c, -nodeAxes[i].s);
+            for (int i = 0; i < nn; i++)
+                if (Rotated(i)) RotateVector(u, Dof(i, 0), nodeAxes[i].c, -nodeAxes[i].s);
 
             var displacements = new Dictionary<int, NodeDisplacement>();
-            for (int i = 0; i < nodes.Count; i++)
-                displacements[nodes[i].Id] = new NodeDisplacement(nodes[i].Id, u[3 * i], u[3 * i + 1], u[3 * i + 2]);
+            for (int i = 0; i < nn; i++)
+                displacements[nodes[i].Id] = new NodeDisplacement(nodes[i].Id, u[Dof(i, 0)], u[Dof(i, 1)], u[Dof(i, 2)]);
 
             var bars = new Dictionary<int, BarResult>();
             for (int e = 0; e < elements.Count; e++)

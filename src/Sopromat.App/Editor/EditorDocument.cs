@@ -26,6 +26,8 @@ public sealed class EditorDocument
     private readonly List<string> _redo = new();
 
     public StructuralModel Model { get; private set; } = DefaultModel();
+    /// <summary>Индекс объектов текущей модели; обновляется после каждого изменения.</summary>
+    public ModelIndex Index { get; private set; } = null!;
     public string? FilePath { get; private set; }
     public bool IsDirty { get; private set; }
 
@@ -48,7 +50,11 @@ public sealed class EditorDocument
     /// <summary>Изменение отклонено (сообщение для пользователя).</summary>
     public event Action<string>? Failed;
 
-    public EditorDocument() => Recalculate();
+    public EditorDocument()
+    {
+        Index = new ModelIndex(Model);
+        Recalculate();
+    }
 
     public bool CanUndo => _undo.Count > 0;
     public bool CanRedo => _redo.Count > 0;
@@ -169,6 +175,7 @@ public sealed class EditorDocument
 
     private void AfterModelChange()
     {
+        Index = new ModelIndex(Model);
         if (ActiveKey > 0 && Model.LoadCases.All(c => c.Id != ActiveKey) ||
             ActiveKey < 0 && Model.Combinations.All(c => c.Id != -ActiveKey))
             ActiveKey = Model.LoadCases.FirstOrDefault()?.Id ?? 0;

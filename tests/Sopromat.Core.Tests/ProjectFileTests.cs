@@ -38,6 +38,19 @@ public class ProjectFileTests
         Assert.Equal(Norm(ProjectFile.Serialize(Examples.All[example]())), Norm(File.ReadAllText(file)));
     }
 
+    [Theory]
+    [InlineData("beam")]
+    [InlineData("frame")]
+    [InlineData("truss")]
+    public void Clone_IsDeepAndComplete(string example)
+    {
+        var m = Examples.All[example]();
+        var c = m.Clone();
+        Assert.Equal(ProjectFile.Serialize(m), ProjectFile.Serialize(c));   // все поля скопированы
+        c.Nodes[0].X += 1; c.Sections[0].W = 0; c.LoadCases[0].Loads.Clear(); c.Design.SafetyFactor = 3;
+        Assert.Equal(ProjectFile.Serialize(Examples.All[example]()), ProjectFile.Serialize(m)); // оригинал не тронут
+    }
+
     [Fact]
     public void ForeignJson_IsRejected()
     {

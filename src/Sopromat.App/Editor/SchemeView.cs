@@ -138,16 +138,11 @@ public sealed class SchemeView : Control
     private Point ToScreen(double x, double y) => new(_origin.X + x * _scale, _origin.Y - y * _scale);
     private (double x, double y) ToWorld(Point p) => ((p.X - _origin.X) / _scale, (_origin.Y - p.Y) / _scale);
 
-    private Node NodeById(int id) => _doc!.Model.Nodes.First(n => n.Id == id);
+    private ModelIndex Ix => _doc!.Index;
+    private Node NodeById(int id) => Ix.Nodes[id];
 
     /// <summary>Стержень можно рисовать: оба узла существуют и не совпадают.</summary>
-    private bool Drawable(Bar bar)
-    {
-        var m = _doc!.Model;
-        var a = m.Nodes.FirstOrDefault(n => n.Id == bar.StartNodeId);
-        var b = m.Nodes.FirstOrDefault(n => n.Id == bar.EndNodeId);
-        return a is not null && b is not null && Math.Abs(a.X - b.X) + Math.Abs(a.Y - b.Y) > 1e-9;
-    }
+    private bool Drawable(Bar bar) => Ix.IsDrawable(bar);
 
     private (Point a, Point b) BarScreen(Bar bar)
     {
@@ -167,8 +162,9 @@ public sealed class SchemeView : Control
         var g = ToScreen(gx, gy);
         if (Dist(g, screen) > 8 && NearestBar(screen, 6) is { } hit)
         {
-            var (x1, y1, x2, y2) = _doc!.Model.Geometry(hit.bar);
-            double len = _doc.Model.Length(hit.bar);
+            Ix.TryGeometry(hit.bar, out var hg);
+            var (x1, y1, x2, y2) = hg;
+            double len = Ix.Length(hit.bar);
             double pos = Math.Round(hit.pos / 0.01) * 0.01;
             if (pos > 0 && pos < len)
                 return (x1 + (x2 - x1) * pos / len, y1 + (y2 - y1) * pos / len);
@@ -285,7 +281,7 @@ public sealed class SchemeView : Control
         }
         if (_dragNode is { } id && _dragTarget is { } t && _doc is not null)
         {
-            var node = _doc.Model.Nodes.FirstOrDefault(n => n.Id == id);
+            var node = Ix.Nodes.GetValueOrDefault(id);
             if (node is not null && (Math.Abs(node.X - t.x) > 1e-9 || Math.Abs(node.Y - t.y) > 1e-9))
             {
                 if (_doc.Model.FindNode(t.x, t.y, 1e-6) is { } other && other.Id != id)
@@ -384,7 +380,7 @@ public sealed class SchemeView : Control
             case Tool.PointLoad:
                 if (!NeedCase()) break;
                 if (NearestBar(p, 8) is not { } pb) { Message?.Invoke("Щёлкните по стержню."); break; }
-                double len = doc.Model.Length(pb.bar);
+                double len = Ix.Length(pb.bar);
                 double step = s.GridStep > 0 ? Math.Min(s.GridStep, 0.1) : 0.1;
                 double pos = Math.Clamp(Math.Round(pb.pos / step) * step, 0, len);
                 doc.Edit(m => m.LoadCases.First(c => c.Id == activeCase!.Id).Loads
@@ -445,7 +441,7 @@ public sealed class SchemeView : Control
 
         foreach (var bar in bars) DrawHinges(ctx, bar);
         foreach (var s in m.Supports)
-            if (m.Nodes.Any(n => n.Id == s.NodeId)) DrawSupport(ctx, s);
+            if (Ix.Nodes.ContainsKey(s.NodeId)) DrawSupport(ctx, s);
 
         foreach (var n in m.Nodes)
         {
@@ -595,7 +591,7 @@ public sealed class SchemeView : Control
             var brush = sel ? SelPen.Brush! : LoadBrush;
             switch (lc.Loads[i])
             {
-                case NodalLoad nl when m.Nodes.Any(n => n.Id == nl.NodeId):
+                case NodalLoad nl when Ix.Nodes.ContainsKey(nl.NodeId):
                 {
                     var node = NodeById(nl.NodeId);
                     var p = ToScreen(node.X, node.Y);
@@ -604,10 +600,11 @@ public sealed class SchemeView : Control
                     if (anchor is { } an) _loadAnchors.Add((an, lc.Id, i));
                     break;
                 }
-                case BarPointLoad bp when m.Bars.FirstOrDefault(b => b.Id == bp.BarId) is { } bar && Drawable(bar):
+                case BarPointLoad bp when Ix.Bars.GetValueOrDefault(bp.BarId) is { } bar && Drawable(bar):
                 {
-                    var (x1, y1, x2, y2) = m.Geometry(bar);
-                    double len = m.Length(bar), c = (x2 - x1) / len, s = (y2 - y1) / len;
+                    Ix.TryGeometry(bar, out var g);
+                    var (x1, y1, x2, y2) = g;
+                    double len = Ix.Length(bar), c = (x2 - x1) / len, s = (y2 - y1) / len;
                     var p = ToScreen(x1 + c * bp.Position, y1 + s * bp.Position);
                     var (fx, fy) = bp.Axes == LoadAxes.Local ? (bp.Fx * c - bp.Fy * s, bp.Fx * s + bp.Fy * c) : (bp.Fx, bp.Fy);
                     var anchor = ForceArrow(ctx, p, fx, fy, pen, brush);
@@ -615,7 +612,7 @@ public sealed class SchemeView : Control
                     if (anchor is { } an) _loadAnchors.Add((an, lc.Id, i));
                     break;
                 }
-                case BarDistributedLoad dl when m.Bars.FirstOrDefault(b => b.Id == dl.BarId) is { } bar && Drawable(bar):
+                case BarDistributedLoad dl when Ix.Bars.GetValueOrDefault(dl.BarId) is { } bar && Drawable(bar):
                 {
                     var anchor = DistributedArrows(ctx, bar, dl, qMax, pen, brush);
                     if (anchor is { } an) _loadAnchors.Add((an, lc.Id, i));
@@ -658,8 +655,9 @@ public sealed class SchemeView : Control
     private Point? DistributedArrows(DrawingContext ctx, Bar bar, BarDistributedLoad d, double qMax, IPen pen, IBrush brush)
     {
         var m = _doc!.Model;
-        var (x1, y1, x2, y2) = m.Geometry(bar);
-        double len = m.Length(bar), c = (x2 - x1) / len, s = (y2 - y1) / len;
+        Ix.TryGeometry(bar, out var g);
+        var (x1, y1, x2, y2) = g;
+        double len = Ix.Length(bar), c = (x2 - x1) / len, s = (y2 - y1) / len;
         double a = d.Start, b = d.End ?? len;
         (double dx, double dy) dir = d.Direction switch
         {
@@ -719,7 +717,7 @@ public sealed class SchemeView : Control
 
         foreach (var (br, pts, ext) in data)
         {
-            var bar = _doc!.Model.Bars.FirstOrDefault(b => b.Id == br.BarId);
+            var bar = Ix.Bars.GetValueOrDefault(br.BarId);
             if (bar is null) continue;
             var (a, b2) = BarScreen(bar);
             if (quantity == Quantity.N && bar.IsTruss)
@@ -793,7 +791,7 @@ public sealed class SchemeView : Control
         if (list.Count == 0) return;
         foreach (var b in list)
         {
-            var bar = _doc.Model.Bars.FirstOrDefault(x => x.Id == b.BarId);
+            var bar = Ix.Bars.GetValueOrDefault(b.BarId);
             if (bar is null) continue;
             var (a, e) = BarScreen(bar);
             double k = b.Utilization;
@@ -836,7 +834,7 @@ public sealed class SchemeView : Control
         double k = target / umax;
         foreach (var (br, pts) in shapes)
         {
-            var bar = _doc!.Model.Bars.FirstOrDefault(b => b.Id == br.BarId);
+            var bar = Ix.Bars.GetValueOrDefault(br.BarId);
             if (bar is null) continue;
             var n1 = NodeById(bar.StartNodeId);
             var screen = pts.Select(p => ToScreen(n1.X + br.Cos * p.x + p.d.Dx * k, n1.Y + br.Sin * p.x + p.d.Dy * k)).ToArray();
@@ -851,7 +849,7 @@ public sealed class SchemeView : Control
     {
         foreach (var r in result.Reactions)
         {
-            if (_doc!.Model.Nodes.FirstOrDefault(n => n.Id == r.NodeId) is not { } node) continue;
+            if (Ix.Nodes.GetValueOrDefault(r.NodeId) is not { } node) continue;
             var p = ToScreen(node.X, node.Y);
             void Force(double v, Point dir, Point labelShift)
             {

@@ -48,21 +48,25 @@ public static class StrengthCheck
         var sections = model.Sections.ToDictionary(s => s.Id);
         var materials = model.Materials.ToDictionary(m => m.Id);
         double n = model.Design.SafetyFactor;
-        var list = new List<BarStrength>();
+        var cases = result.All.ToList();
+        var bars = model.Bars;
+        var list = new BarStrength[bars.Count];
 
-        foreach (var bar in model.Bars)
+        // Стержни независимы, результаты только читаются — проверяем параллельно.
+        Parallel.For(0, bars.Count, k =>
         {
+            var bar = bars[k];
             var sec = sections[bar.SectionId];
             var mat = materials[bar.MaterialId];
             double allowable = mat.YieldStrength / n;
 
             double best = -1, bestX = 0, bestN = 0, bestM = 0;
             string bestCase = "";
-            foreach (var c in result.All)
+            foreach (var c in cases)
             {
                 var br = c.Bars[bar.Id];
                 foreach (double x in CandidatePoints(br))
-                    foreach (var side in new[] { Side.Left, Side.Right })
+                    foreach (var side in Sides)
                     {
                         double nn = br.Evaluate(Quantity.N, x, side), mm = br.Evaluate(Quantity.M, x, side);
                         double sigma = Math.Abs(nn) / sec.A + (sec.W > 0 ? Math.Abs(mm) / sec.W : 0);
@@ -72,18 +76,23 @@ public static class StrengthCheck
 
             var status = sec.W <= 0 || mat.YieldStrength <= 0 ? StrengthStatus.NoData
                 : best <= allowable * (1 + 1e-9) ? StrengthStatus.Ok : StrengthStatus.Exceeded;
-            list.Add(new BarStrength(bar.Id, sec.Id, mat.Id, status, best, allowable, bestX, bestCase, bestN, bestM));
-        }
+            list[k] = new BarStrength(bar.Id, sec.Id, mat.Id, status, best, allowable, bestX, bestCase, bestN, bestM);
+        });
         return list;
     }
 
-    /// <summary>Точки, где может быть максимум σ: границы участков, экстремумы M и N, плюс равномерная сетка.</summary>
+    private static readonly Side[] Sides = { Side.Left, Side.Right };
+
+    /// <summary>
+    /// Точки, где может быть максимум σ = |N|/A + |M|/W: границы участков (скачки, изломы),
+    /// экстремумы M (там Q = 0) и равномерная сетка. N между границами участков меняется
+    /// линейно или по параболе, поэтому его экстремумы покрываются границами и сеткой.
+    /// </summary>
     private static IEnumerable<double> CandidatePoints(BarResult br)
     {
         var pts = new List<double>(br.Breakpoints);
         var m = br.Extremes(Quantity.M); pts.Add(m.XMax); pts.Add(m.XMin);
-        var nn = br.Extremes(Quantity.N); pts.Add(nn.XMax); pts.Add(nn.XMin);
-        for (int i = 0; i <= 20; i++) pts.Add(br.Length * i / 20);
+        for (int i = 1; i < 16; i++) pts.Add(br.Length * i / 16);
         return pts;
     }
 
@@ -95,22 +104,16 @@ public static class StrengthCheck
     /// </summary>
     public static Section? SelectProfile(StructuralModel model, int sectionId, IReadOnlyList<Section> family)
     {
-        var section = model.Sections.First(s => s.Id == sectionId);
-        var saved = section.Clone(section.Id);
-        try
+        // Работаем на копии: модель пользователя не меняется даже временно.
+        var work = model.Clone();
+        var section = work.Sections.First(s => s.Id == sectionId);
+        foreach (var candidate in family.OrderBy(p => p.A))
         {
-            foreach (var candidate in family.OrderBy(p => p.A))
-            {
-                Assign(section, candidate);
-                var check = Run(model, StaticAnalysis.Run(model)).Where(b => b.SectionId == sectionId).ToList();
-                if (check.Count > 0 && check.All(b => b.Status == StrengthStatus.Ok)) return candidate;
-            }
-            return null;
+            Assign(section, candidate);
+            var check = Run(work, StaticAnalysis.Run(work)).Where(b => b.SectionId == sectionId).ToList();
+            if (check.Count > 0 && check.All(b => b.Status == StrengthStatus.Ok)) return candidate;
         }
-        finally
-        {
-            Assign(section, saved);
-        }
+        return null;
     }
 
     private static void Assign(Section target, Section source)
