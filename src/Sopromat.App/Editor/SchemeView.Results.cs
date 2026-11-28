@@ -117,6 +117,32 @@ public sealed partial class SchemeView
     private LoadCaseResult? _deformedKey;
     private List<(BarResult bar, (double x, (double Dx, double Dy) d)[] pts)> _deformedData = new();
 
+    private static readonly IPen BucklingPen = new Pen(new SolidColorBrush(Palette.BucklingMode), 2, new DashStyle(new double[] { 6, 3 }, 0));
+
+    /// <summary>Форма потери устойчивости активного загружения и λкр в легенде.</summary>
+    private void DrawBuckling(DrawingContext ctx)
+    {
+        var doc = _doc!;
+        if (doc.IsStabilityCalculating) { _legendExtra = "Устойчивость: идёт расчёт…"; return; }
+        var st = doc.ActiveStability;
+        if (st is null) { _legendExtra = doc.StabilityError ?? "Устойчивость: нет результата (расчёт не выполнен)"; return; }
+        if (st.CriticalFactor is not { } lambda)
+        {
+            _legendExtra = "Сжатых элементов нет — при этом загружении потеря устойчивости невозможна";
+            return;
+        }
+        double k = 45 * DiagramScale / _scale;   // наибольшее смещение формы — около 45 пикселей
+        foreach (var pts in st.Mode.Values)
+        {
+            if (pts.Count < 2) continue;
+            var screen = pts.Select(p => ToScreen(p.X + p.Dx * k, p.Y + p.Dy * k)).ToArray();
+            ctx.DrawGeometry(null, BucklingPen, Poly(false, screen));
+        }
+        double required = doc.Model.Design.StabilitySafetyFactor;
+        _legendExtra = $"Форма потери устойчивости: λкр = {lambda:F2} (нагрузка × {lambda:F2})" +
+                       (lambda < required ? $" — меньше [nу] = {required:0.##}!" : $", [nу] = {required:0.##}");
+    }
+
     private void DrawStrength(DrawingContext ctx)
     {
         var list = _doc!.Strength;

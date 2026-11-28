@@ -27,6 +27,11 @@ public sealed class Material
     public double UltimateStrength { get; set; }
     /// <summary>Плотность ρ, кг/м³ (для собственного веса).</summary>
     public double Density { get; set; }
+    /// <summary>Предел пропорциональности σпц, Па (0 — принимается 0.8·σт). Граница применимости формулы Эйлера.</summary>
+    public double ProportionalLimit { get; set; }
+
+    /// <summary>σпц для расчёта: заданный или 0.8·σт.</summary>
+    public double EffectiveProportionalLimit => ProportionalLimit > 0 ? ProportionalLimit : 0.8 * YieldStrength;
 
     public Material() { }
     public Material(int id, string name, double e, double yieldStrength = 0, double ultimateStrength = 0, double density = 0)
@@ -35,7 +40,7 @@ public sealed class Material
     }
 
     /// <summary>Копия (номер присваивается при добавлении в модель).</summary>
-    public Material Clone() => new(0, Name, E, YieldStrength, UltimateStrength, Density);
+    public Material Clone() => new(0, Name, E, YieldStrength, UltimateStrength, Density) { ProportionalLimit = ProportionalLimit };
 
     /// <summary>Сталь 20: E = 2·10⁵ МПа, σт = 245 МПа, σв = 410 МПа.</summary>
     public static Material Steel(int id = 1) => new(id, "Сталь 20", 2.0e11, 245e6, 410e6, 7850);
@@ -55,18 +60,24 @@ public sealed class Section
     public double I { get; set; }
     /// <summary>Момент сопротивления W, м³ (0 — не задан).</summary>
     public double W { get; set; }
+    /// <summary>Наименьший момент инерции Imin, м⁴ (0 — принимается I). Для проверки устойчивости из плоскости.</summary>
+    public double IMin { get; set; }
+
+    /// <summary>Imin для расчёта: заданный или I.</summary>
+    public double EffectiveIMin => IMin > 0 ? Math.Min(IMin, I) : I;
 
     public Section() { }
-    public Section(int id, string name, double a, double i, double w = 0) { Id = id; Name = name; A = a; I = i; W = w; }
+    public Section(int id, string name, double a, double i, double w = 0, double iMin = 0)
+    { Id = id; Name = name; A = a; I = i; W = w; IMin = iMin; }
 
     /// <summary>Копия с другим номером.</summary>
-    public Section Clone(int id) => new(id, Name, A, I, W);
+    public Section Clone(int id) => new(id, Name, A, I, W, IMin);
 
     private static string Mm(double v) => (v * 1e3).ToString("0.#", System.Globalization.CultureInfo.InvariantCulture);
 
     /// <summary>Прямоугольник b×h (h — по направлению изгиба), м.</summary>
     public static Section Rectangle(int id, double b, double h) =>
-        new(id, $"Прямоугольник {Mm(b)}×{Mm(h)}", b * h, b * h * h * h / 12.0, b * h * h / 6.0);
+        new(id, $"Прямоугольник {Mm(b)}×{Mm(h)}", b * h, b * h * h * h / 12.0, b * h * h / 6.0, Math.Min(b * h * h * h, h * b * b * b) / 12.0);
 
     /// <summary>Сплошной круг диаметром d, м.</summary>
     public static Section Circle(int id, double d) =>
@@ -85,7 +96,8 @@ public sealed class Section
     {
         double bi = b - 2 * t, hi = h - 2 * t;
         double i = (b * h * h * h - bi * hi * hi * hi) / 12.0;
-        return new(id, $"Труба прямоуг. {Mm(b)}×{Mm(h)}×{Mm(t)}", b * h - bi * hi, i, 2 * i / h);
+        double iy = (h * b * b * b - hi * bi * bi * bi) / 12.0;
+        return new(id, $"Труба прямоуг. {Mm(b)}×{Mm(h)}×{Mm(t)}", b * h - bi * hi, i, 2 * i / h, Math.Min(i, iy));
     }
 }
 
@@ -103,6 +115,8 @@ public sealed class Bar
     public int SectionId { get; set; }
     public bool StartHinge { get; set; }
     public bool EndHinge { get; set; }
+    /// <summary>Коэффициент приведения длины μ для проверки устойчивости (1 — шарниры по концам).</summary>
+    public double BucklingFactor { get; set; } = 1.0;
 
     public bool IsTruss => StartHinge && EndHinge;
 

@@ -80,7 +80,8 @@ public partial class MainWindow
         {
             Key.D0 or Key.NumPad0 => ResultView.None, Key.D1 or Key.NumPad1 => ResultView.N, Key.D2 or Key.NumPad2 => ResultView.Q,
             Key.D3 or Key.NumPad3 => ResultView.M, Key.D4 or Key.NumPad4 => ResultView.Deformed,
-            Key.D5 or Key.NumPad5 => ResultView.Stress, _ => null,
+            Key.D5 or Key.NumPad5 => ResultView.Stress,
+            Key.D6 or Key.NumPad6 => ResultView.Buckling, _ => null,
         };
         if (tool is { } t) { SetTool(t); e.Handled = true; }
         else if (view is { } v) { SetView(v); e.Handled = true; }
@@ -192,7 +193,7 @@ public partial class MainWindow
     private async void OnHelpKeys(object? sender, RoutedEventArgs e) => await Dialogs.Info(this, "Клавиши", """
         V — выбор        B — стержень       N — узел         S — опора        H — шарнир
         F — сила в узле  P — сила на стержне  Q — распределённая нагрузка    D — удаление
-        0 — схема   1 — N   2 — Q   3 — M   4 — деформированная схема   5 — σ/[σ]
+        0 — схема   1 — N   2 — Q   3 — M   4 — деформированная схема   5 — σ/[σ]   6 — потеря устойчивости
         Esc — отмена / выбор      Del — удалить выделенное (или строки таблицы)
         Ctrl+Z / Ctrl+Y — отменить / повторить     Ctrl+F — показать всё
         Ctrl+N / Ctrl+O / Ctrl+S / Ctrl+Shift+S — новый / открыть / сохранить / сохранить как

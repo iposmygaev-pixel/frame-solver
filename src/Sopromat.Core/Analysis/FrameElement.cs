@@ -107,6 +107,70 @@ internal sealed class FrameElement
         return result;
     }
 
+    /// <summary>
+    /// Геометрическая матрица жёсткости в глобальных осях при продольной силе N (растяжение +).
+    /// Согласованная матрица балочного элемента; освобождённые повороты (шарниры) исключаются тем же
+    /// преобразованием, что и в матрице жёсткости: Kg' = Gᵀ·Kg·G, где G восстанавливает поворот у шарнира
+    /// из условия M = 0.
+    /// </summary>
+    public double[,] GlobalGeometricStiffness(double n)
+    {
+        var kg = new double[6, 6];
+        double c = n / (30 * L);
+        double[,] b =
+        {
+            { 36, 3 * L, -36, 3 * L },
+            { 3 * L, 4 * L * L, -3 * L, -L * L },
+            { -36, -3 * L, 36, -3 * L },
+            { 3 * L, -L * L, -3 * L, 4 * L * L },
+        };
+        int[] map = { 1, 2, 4, 5 };
+        for (int i = 0; i < 4; i++)
+            for (int j = 0; j < 4; j++)
+                kg[map[i], map[j]] = c * b[i, j];
+
+        if (_released.Length > 0)
+        {
+            // G: для оставленных степеней свободы — единичная, для освобождённых: u_r = −Krr⁻¹·Krk·u_k.
+            var g = new double[6, 6];
+            foreach (int k in _kept) g[k, k] = 1;
+            for (int r1 = 0; r1 < _released.Length; r1++)
+                foreach (int k in _kept)
+                {
+                    double v = 0;
+                    for (int r2 = 0; r2 < _released.Length; r2++) v -= _krrInv[r1, r2] * _k[_released[r2], k];
+                    g[_released[r1], k] = v;
+                }
+            kg = Multiply(Transpose(g), Multiply(kg, g));
+        }
+
+        var t = Transformation();
+        return Multiply(Transpose(t), Multiply(kg, t));
+    }
+
+    private static double[,] Multiply(double[,] a, double[,] b)
+    {
+        int n = a.GetLength(0), m = b.GetLength(1), k = a.GetLength(1);
+        var r = new double[n, m];
+        for (int i = 0; i < n; i++)
+            for (int p = 0; p < k; p++)
+            {
+                double v = a[i, p];
+                if (v == 0) continue;
+                for (int j = 0; j < m; j++) r[i, j] += v * b[p, j];
+            }
+        return r;
+    }
+
+    private static double[,] Transpose(double[,] a)
+    {
+        int n = a.GetLength(0), m = a.GetLength(1);
+        var r = new double[m, n];
+        for (int i = 0; i < n; i++)
+            for (int j = 0; j < m; j++) r[j, i] = a[i, j];
+        return r;
+    }
+
     /// <summary>Приводит нагрузки модели, относящиеся к этому стержню, к местным осям.</summary>
     public LocalLoadSet BuildLocalLoads(IEnumerable<Load> loads)
     {

@@ -43,6 +43,12 @@ public static class ModelValidator
                 errors.Add($"Материал {x.Id} «{x.Name}»: для собственного веса задайте плотность.");
         foreach (var x in m.Materials.Where(x => x.Density < 0))
             errors.Add($"Материал {x.Id}: плотность не может быть отрицательной.");
+        foreach (var b in m.Bars.Where(b => !(b.BucklingFactor > 0)))
+            errors.Add($"Стержень {b.Id}: коэффициент приведения длины μ должен быть положительным.");
+        foreach (var x in m.Sections.Where(x => x.IMin < 0))
+            errors.Add($"Сечение {x.Id}: Imin не может быть отрицательным.");
+        if (!(m.Design.StabilitySafetyFactor > 0))
+            errors.Add("Коэффициент запаса устойчивости должен быть положительным.");
         if (!(m.Design.SafetyFactor > 0))
             errors.Add("Коэффициент запаса должен быть положительным.");
 

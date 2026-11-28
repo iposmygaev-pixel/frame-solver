@@ -25,6 +25,7 @@ public sealed partial class SchemeView
         var result = _doc.ActiveResult;
         if (result is not null && View is ResultView.N or ResultView.Q or ResultView.M) DrawDiagrams(ctx, result);
         if (View == ResultView.Stress) DrawStrength(ctx);
+        if (View == ResultView.Buckling) DrawBuckling(ctx);
 
         // Подсветка под курсором для активного инструмента
         var hover = Settings.Tool switch

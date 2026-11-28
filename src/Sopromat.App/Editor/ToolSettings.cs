@@ -33,6 +33,8 @@ public enum ResultView
     Deformed,
     /// <summary>Коэффициент использования σmax/[σ] по огибающей.</summary>
     Stress,
+    /// <summary>Форма потери устойчивости рамы.</summary>
+    Buckling,
 }
 
 /// <summary>Параметры инструментов, задаваемые на панели (в единицах интерфейса).</summary>

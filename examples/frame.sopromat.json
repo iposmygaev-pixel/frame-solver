@@ -32,7 +32,8 @@
         "e": 200000000000,
         "yieldStrength": 245000000,
         "ultimateStrength": 370000000,
-        "density": 7850
+        "density": 7850,
+        "proportionalLimit": 0
       }
     ],
     "sections": [
@@ -41,14 +42,16 @@
         "name": "Двутавр 30",
         "a": 0.0046500000000000005,
         "i": 7.08E-05,
-        "w": 0.000472
+        "w": 0.000472,
+        "iMin": 3.37E-06
       },
       {
         "id": 2,
         "name": "Двутавр 36",
         "a": 0.00619,
         "i": 0.0001338,
-        "w": 0.000743
+        "w": 0.000743,
+        "iMin": 5.16E-06
       }
     ],
     "bars": [
@@ -59,7 +62,8 @@
         "materialId": 1,
         "sectionId": 1,
         "startHinge": false,
-        "endHinge": false
+        "endHinge": false,
+        "bucklingFactor": 1
       },
       {
         "id": 2,
@@ -68,7 +72,8 @@
         "materialId": 1,
         "sectionId": 2,
         "startHinge": false,
-        "endHinge": false
+        "endHinge": false,
+        "bucklingFactor": 1
       },
       {
         "id": 3,
@@ -77,7 +82,8 @@
         "materialId": 1,
         "sectionId": 1,
         "startHinge": false,
-        "endHinge": false
+        "endHinge": false,
+        "bucklingFactor": 1
       }
     ],
     "supports": [
@@ -153,7 +159,8 @@
       }
     ],
     "design": {
-      "safetyFactor": 1.5
+      "safetyFactor": 1.5,
+      "stabilitySafetyFactor": 2
     }
   }
 }

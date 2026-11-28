@@ -50,4 +50,5 @@ public static class Palette
     public static readonly Color StressHigh = Color.FromRgb(217, 164, 65);
     public static readonly Color StressBad = Color.FromRgb(212, 90, 90);
     public static readonly Color StressNoData = Color.FromRgb(128, 136, 146);
+    public static readonly Color BucklingMode = Color.FromRgb(232, 163, 61);
 }

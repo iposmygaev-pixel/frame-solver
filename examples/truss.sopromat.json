@@ -62,7 +62,8 @@
         "e": 200000000000,
         "yieldStrength": 245000000,
         "ultimateStrength": 370000000,
-        "density": 7850
+        "density": 7850,
+        "proportionalLimit": 0
       }
     ],
     "sections": [
@@ -71,14 +72,16 @@
         "name": "Труба ⌀159×6",
         "a": 0.002883982055995434,
         "i": 8.451869912851613E-06,
-        "w": 0.00010631282909247312
+        "w": 0.00010631282909247312,
+        "iMin": 0
       },
       {
         "id": 2,
         "name": "Труба ⌀102×4",
         "a": 0.0012315043202071976,
         "i": 1.4808839450491558E-06,
-        "w": 2.9036940099003057E-05
+        "w": 2.9036940099003057E-05,
+        "iMin": 0
       }
     ],
     "bars": [
@@ -89,7 +92,8 @@
         "materialId": 1,
         "sectionId": 1,
         "startHinge": true,
-        "endHinge": true
+        "endHinge": true,
+        "bucklingFactor": 1
       },
       {
         "id": 2,
@@ -98,7 +102,8 @@
         "materialId": 1,
         "sectionId": 1,
         "startHinge": true,
-        "endHinge": true
+        "endHinge": true,
+        "bucklingFactor": 1
       },
       {
         "id": 3,
@@ -107,7 +112,8 @@
         "materialId": 1,
         "sectionId": 2,
         "startHinge": true,
-        "endHinge": true
+        "endHinge": true,
+        "bucklingFactor": 1
       },
       {
         "id": 4,
@@ -116,7 +122,8 @@
         "materialId": 1,
         "sectionId": 1,
         "startHinge": true,
-        "endHinge": true
+        "endHinge": true,
+        "bucklingFactor": 1
       },
       {
         "id": 5,
@@ -125,7 +132,8 @@
         "materialId": 1,
         "sectionId": 1,
         "startHinge": true,
-        "endHinge": true
+        "endHinge": true,
+        "bucklingFactor": 1
       },
       {
         "id": 6,
@@ -134,7 +142,8 @@
         "materialId": 1,
         "sectionId": 2,
         "startHinge": true,
-        "endHinge": true
+        "endHinge": true,
+        "bucklingFactor": 1
       },
       {
         "id": 7,
@@ -143,7 +152,8 @@
         "materialId": 1,
         "sectionId": 1,
         "startHinge": true,
-        "endHinge": true
+        "endHinge": true,
+        "bucklingFactor": 1
       },
       {
         "id": 8,
@@ -152,7 +162,8 @@
         "materialId": 1,
         "sectionId": 1,
         "startHinge": true,
-        "endHinge": true
+        "endHinge": true,
+        "bucklingFactor": 1
       },
       {
         "id": 9,
@@ -161,7 +172,8 @@
         "materialId": 1,
         "sectionId": 2,
         "startHinge": true,
-        "endHinge": true
+        "endHinge": true,
+        "bucklingFactor": 1
       },
       {
         "id": 10,
@@ -170,7 +182,8 @@
         "materialId": 1,
         "sectionId": 1,
         "startHinge": true,
-        "endHinge": true
+        "endHinge": true,
+        "bucklingFactor": 1
       },
       {
         "id": 11,
@@ -179,7 +192,8 @@
         "materialId": 1,
         "sectionId": 1,
         "startHinge": true,
-        "endHinge": true
+        "endHinge": true,
+        "bucklingFactor": 1
       },
       {
         "id": 12,
@@ -188,7 +202,8 @@
         "materialId": 1,
         "sectionId": 2,
         "startHinge": true,
-        "endHinge": true
+        "endHinge": true,
+        "bucklingFactor": 1
       },
       {
         "id": 13,
@@ -197,7 +212,8 @@
         "materialId": 1,
         "sectionId": 2,
         "startHinge": true,
-        "endHinge": true
+        "endHinge": true,
+        "bucklingFactor": 1
       },
       {
         "id": 14,
@@ -206,7 +222,8 @@
         "materialId": 1,
         "sectionId": 2,
         "startHinge": true,
-        "endHinge": true
+        "endHinge": true,
+        "bucklingFactor": 1
       },
       {
         "id": 15,
@@ -215,7 +232,8 @@
         "materialId": 1,
         "sectionId": 2,
         "startHinge": true,
-        "endHinge": true
+        "endHinge": true,
+        "bucklingFactor": 1
       },
       {
         "id": 16,
@@ -224,7 +242,8 @@
         "materialId": 1,
         "sectionId": 2,
         "startHinge": true,
-        "endHinge": true
+        "endHinge": true,
+        "bucklingFactor": 1
       },
       {
         "id": 17,
@@ -233,7 +252,8 @@
         "materialId": 1,
         "sectionId": 2,
         "startHinge": true,
-        "endHinge": true
+        "endHinge": true,
+        "bucklingFactor": 1
       }
     ],
     "supports": [
@@ -304,7 +324,8 @@
     ],
     "combinations": [],
     "design": {
-      "safetyFactor": 1.5
+      "safetyFactor": 1.5,
+      "stabilitySafetyFactor": 2
     }
   }
 }

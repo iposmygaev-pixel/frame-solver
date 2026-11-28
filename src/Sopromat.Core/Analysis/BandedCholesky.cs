@@ -73,7 +73,10 @@ internal sealed class BandedCholesky
         _factored = true;
     }
 
-    public double[] Solve(double[] b)
+    public double[] Solve(double[] b) => SolveUpper(SolveLower(b));
+
+    /// <summary>Решение L·y = b (после разложения A = L·Lᵀ).</summary>
+    public double[] SolveLower(double[] b)
     {
         if (!_factored) throw new InvalidOperationException("Матрица не разложена.");
         var y = new double[_n];
@@ -84,6 +87,32 @@ internal sealed class BandedCholesky
             for (int k = k0, ik = Index(i, k0); k < i; k++, ik++) s -= _a[ik] * y[k];
             y[i] = s / _a[Index(i, i)];
         }
+        return y;
+    }
+
+    /// <summary>Произведение симметричной ленточной матрицы (до разложения) на вектор.</summary>
+    public double[] Multiply(double[] x)
+    {
+        if (_factored) throw new InvalidOperationException("Матрица уже разложена.");
+        var y = new double[_n];
+        for (int i = 0; i < _n; i++)
+        {
+            int j0 = Math.Max(0, i - _bw);
+            for (int j = j0, ij = Index(i, j0); j <= i; j++, ij++)
+            {
+                double a = _a[ij];
+                if (a == 0) continue;
+                y[i] += a * x[j];
+                if (j != i) y[j] += a * x[i];
+            }
+        }
+        return y;
+    }
+
+    /// <summary>Решение Lᵀ·x = y.</summary>
+    public double[] SolveUpper(double[] y)
+    {
+        if (!_factored) throw new InvalidOperationException("Матрица не разложена.");
         var x = new double[_n];
         for (int i = _n - 1; i >= 0; i--)
         {

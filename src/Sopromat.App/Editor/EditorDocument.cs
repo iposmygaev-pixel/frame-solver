@@ -202,11 +202,44 @@ public sealed class EditorDocument
         AnalysisResult? Result,
         IReadOnlyList<BarStrength> Strength,
         string? Error,
-        IReadOnlyDictionary<LoadCaseResult, IReadOnlyList<BarSummary>>? Summaries);
+        IReadOnlyDictionary<LoadCaseResult, IReadOnlyList<BarSummary>>? Summaries,
+        IReadOnlyList<BarBuckling>? Buckling = null);
+
+    private CancellationTokenSource? _stabilityCancel;
+
+    /// <summary>Устойчивость рамы по загружениям и сочетаниям (считается в фоне после статики).</summary>
+    public IReadOnlyList<StabilityResult> Stability { get; private set; } = Array.Empty<StabilityResult>();
+    /// <summary>Проверка устойчивости сжатых стержней по гибкости.</summary>
+    public IReadOnlyList<BarBuckling> Buckling { get; private set; } = Array.Empty<BarBuckling>();
+    private Dictionary<int, BarBuckling>? _bucklingByBar;
+    private IReadOnlyList<BarBuckling>? _bucklingSource;
+
+    /// <summary>Проверка устойчивости стержня по номеру или null.</summary>
+    public BarBuckling? BucklingOf(int barId)
+    {
+        if (!ReferenceEquals(_bucklingSource, Buckling))
+        {
+            _bucklingSource = Buckling;
+            _bucklingByBar = Buckling.ToDictionary(b => b.BarId);
+        }
+        return _bucklingByBar!.GetValueOrDefault(barId);
+    }
+
+    /// <summary>Идёт расчёт устойчивости рамы.</summary>
+    public bool IsStabilityCalculating { get; private set; }
+    /// <summary>Сообщение, если расчёт устойчивости не удался.</summary>
+    public string? StabilityError { get; private set; }
+
+    public StabilityResult? ActiveStability => Stability.FirstOrDefault(s =>
+        ActiveKey > 0 ? !s.IsCombination && s.Id == ActiveKey : s.IsCombination && s.Id == -ActiveKey);
 
     private void Recalculate()
     {
         int version = ++_calcVersion;    // результат более раннего расчёта будет отброшен
+        _stabilityCancel?.Cancel();
+        Stability = Array.Empty<StabilityResult>();
+        IsStabilityCalculating = false;
+        StabilityError = null;
         Apply(new Outcome(null, Array.Empty<BarStrength>(), null, null));
         IsCalculating = false;
         if (Model.Bars.Count == 0) { Error = "Схема пуста: начертите стержни (инструмент «Стержень», клавиша B)."; return; }
@@ -215,6 +248,7 @@ public sealed class EditorDocument
         if (3 * Model.Nodes.Count < BackgroundThresholdDof || _ui is null)
         {
             Apply(Compute(Model, precomputeSummaries: false));
+            StartStability(version, Model.Clone());
             return;
         }
 
@@ -231,8 +265,62 @@ public sealed class EditorDocument
                 if (version != _calcVersion) return;   // модель уже изменилась — этот результат устарел
                 Apply(outcome);
                 IsCalculating = false;
+                StartStability(version, snapshot);
                 Changed?.Invoke();
             }, null);
+        }, TaskScheduler.Default);
+    }
+
+    /// <summary>
+    /// Устойчивость рамы — всегда в фоне (тяжелее статики): задача на собственные значения для каждого
+    /// загружения. Устаревший расчёт отменяется при следующей правке.
+    /// </summary>
+    private void StartStability(int version, StructuralModel snapshot)
+    {
+        var result = Result;
+        if (result is null) return;
+        var cts = _stabilityCancel = new CancellationTokenSource();
+        var token = cts.Token;
+        IsStabilityCalculating = true;
+
+        (IReadOnlyList<StabilityResult>, IReadOnlyList<BarBuckling>, string?) Work()
+        {
+            try
+            {
+                var st = StabilityAnalysis.Run(snapshot, result, token);
+                return (st, BucklingCheck.Run(snapshot, result, st), null);
+            }
+            catch (OperationCanceledException) { throw; }
+            catch (Exception ex) when (ex is MechanismException or InvalidOperationException or ArgumentException
+                                           or KeyNotFoundException or IndexOutOfRangeException)
+            {
+                return (Array.Empty<StabilityResult>(), BucklingCheck.Run(snapshot, result), "Расчёт устойчивости не выполнен: " + ex.Message);
+            }
+        }
+
+        void Deliver((IReadOnlyList<StabilityResult> st, IReadOnlyList<BarBuckling> bk, string? error) o)
+        {
+            if (version != _calcVersion || token.IsCancellationRequested) return;
+            Stability = o.st;
+            Buckling = o.bk;
+            StabilityError = o.error;
+            IsStabilityCalculating = false;
+            Changed?.Invoke();
+        }
+
+        if (_ui is null)
+        {
+            Deliver(Work());
+            return;
+        }
+        Task.Run(Work, token).ContinueWith(t =>
+        {
+            if (t.IsCanceled) return;
+            var o = t.IsFaulted
+                ? ((IReadOnlyList<StabilityResult>)Array.Empty<StabilityResult>(), (IReadOnlyList<BarBuckling>)Array.Empty<BarBuckling>(),
+                   "Расчёт устойчивости не выполнен: " + t.Exception?.GetBaseException().Message)
+                : t.Result;
+            _ui.Post(_ => Deliver(o), null);
         }, TaskScheduler.Default);
     }
 
@@ -240,6 +328,7 @@ public sealed class EditorDocument
     {
         Result = o.Result;
         Strength = o.Strength;
+        Buckling = o.Buckling ?? Array.Empty<BarBuckling>();
         Error = o.Error;
         _summaries = o.Summaries is null ? new() : new(o.Summaries);
     }
@@ -251,9 +340,10 @@ public sealed class EditorDocument
         {
             var result = StaticAnalysis.Run(model);
             var strength = StrengthCheck.Run(model, result);
+            var buckling = BucklingCheck.Run(model, result);
             var summaries = precomputeSummaries ? result.All.ToDictionary(c => c, BarSummary.Of) : null;
             string? error = result.Warnings.Count > 0 ? string.Join(" ", result.Warnings) : null;
-            return new Outcome(result, strength, error, summaries);
+            return new Outcome(result, strength, error, summaries, buckling);
         }
         catch (ModelValidationException ex) { return Failure(string.Join(" ", ex.Errors)); }
         catch (MechanismException ex) { return Failure(ex.Message); }

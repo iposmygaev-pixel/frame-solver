@@ -20,9 +20,9 @@ public sealed class StructuralModel
     public StructuralModel Clone() => new()
     {
         Nodes = Nodes.Select(n => new Node(n.Id, n.X, n.Y)).ToList(),
-        Materials = Materials.Select(m => new Material(m.Id, m.Name, m.E, m.YieldStrength, m.UltimateStrength, m.Density)).ToList(),
+        Materials = Materials.Select(m => new Material(m.Id, m.Name, m.E, m.YieldStrength, m.UltimateStrength, m.Density) { ProportionalLimit = m.ProportionalLimit }).ToList(),
         Sections = Sections.Select(x => x.Clone(x.Id)).ToList(),
-        Bars = Bars.Select(b => new Bar(b.Id, b.StartNodeId, b.EndNodeId, b.MaterialId, b.SectionId, b.StartHinge, b.EndHinge)).ToList(),
+        Bars = Bars.Select(b => new Bar(b.Id, b.StartNodeId, b.EndNodeId, b.MaterialId, b.SectionId, b.StartHinge, b.EndHinge) { BucklingFactor = b.BucklingFactor }).ToList(),
         Supports = Supports.Select(x => new Support
         {
             NodeId = x.NodeId, FixX = x.FixX, FixY = x.FixY, FixRz = x.FixRz, Angle = x.Angle,
@@ -33,7 +33,7 @@ public sealed class StructuralModel
         {
             Id = c.Id, Name = c.Name, Terms = c.Terms.Select(t => new CombinationTerm(t.LoadCaseId, t.Factor)).ToList(),
         }).ToList(),
-        Design = new DesignOptions { SafetyFactor = Design.SafetyFactor },
+        Design = new DesignOptions { SafetyFactor = Design.SafetyFactor, StabilitySafetyFactor = Design.StabilitySafetyFactor },
     };
 
     // ---- Удобные методы построения (для кода и тестов) ----
@@ -103,4 +103,6 @@ public sealed class DesignOptions
 {
     /// <summary>Коэффициент запаса по пределу текучести n.</summary>
     public double SafetyFactor { get; set; } = 1.5;
+    /// <summary>Требуемый коэффициент запаса устойчивости [nу] (для сталей обычно 1.8–3).</summary>
+    public double StabilitySafetyFactor { get; set; } = 2.0;
 }

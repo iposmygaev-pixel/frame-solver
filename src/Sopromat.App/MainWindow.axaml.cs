@@ -46,6 +46,9 @@ public partial class MainWindow : Window
     private readonly ObservableCollection<DisplacementRow> _displacements = new();
     private readonly ObservableCollection<ForceRow> _forces = new();
     private readonly ObservableCollection<StrengthRow> _strength = new();
+    private readonly ObservableCollection<BucklingRow> _buckling = new();
+    private TextBlock _stabilitySummary = null!;
+    private TextBox _stabilityFactorBox = null!;
     private DataGrid _sectionsGrid = null!;
     private TextBlock _strengthSummary = null!;
     private TextBox _safetyBox = null!;
@@ -153,6 +156,7 @@ public partial class MainWindow : Window
 
             RefreshResults();
             RefreshStrength();
+            RefreshStability();
             SyncRibbon();
             UpdateTree();
             UpdatePanelTitle();

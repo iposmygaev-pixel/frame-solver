@@ -117,6 +117,13 @@ public partial class MainWindow
                 Group("Материалы",
                     Large("Справочник", Icons.Material, AddCatalogMaterial, tip: "Материал из справочника (σт, σв)"))),
 
+            Tab("Устойчивость",
+                Group("Рама",
+                    ViewButton("Форма", Icons.Buckling, ResultView.Buckling, "6", "Форма потери устойчивости рамы и λкр"),
+                    Large("Таблица", Icons.Table, () => ShowPanel(PanelKey.Stability), tip: "Устойчивость рамы и сжатых стержней")),
+                Group("Параметры",
+                    Large("Запас [nу]", Icons.Signs, () => ShowPanel(PanelKey.Stability), tip: "Требуемый коэффициент запаса устойчивости и μ стержней — в таблице"))),
+
             Tab("Вид",
                 Group("Схема",
                     Large("Показать всё", Icons.Fit, Scheme.FitAll, "Ctrl+F")),

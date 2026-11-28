@@ -52,6 +52,25 @@ public static class GridFactory
         return g;
     }
 
+    /// <summary>Колонка только для чтения с цветом текста из свойства строки.</summary>
+    public static DataGrid ColoredText(this DataGrid g, string header, string path, string brushPath, double width = 100)
+    {
+        g.Columns.Add(new DataGridTemplateColumn
+        {
+            Header = header,
+            Width = new DataGridLength(width),
+            CellTemplate = new FuncDataTemplate<object>((_, _) => new TextBlock
+            {
+                [!TextBlock.TextProperty] = new Binding(path),
+                [!TextBlock.ForegroundProperty] = new Binding(brushPath),
+                VerticalAlignment = VerticalAlignment.Center,
+                FontWeight = Avalonia.Media.FontWeight.SemiBold,
+                Margin = new Avalonia.Thickness(5, 0),
+            }),
+        });
+        return g;
+    }
+
     /// <summary>Колонка с выпадающим списком. items вычисляются при каждом начале редактирования.</summary>
     public static DataGrid Combo(this DataGrid g, string header, string path, Func<IEnumerable<string>> items, double width = 150)
     {

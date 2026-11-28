@@ -41,7 +41,8 @@ public partial class MainWindow
             .Text("L, м", nameof(BarRow.Length), true, 60)
             .Combo("Сечение", nameof(BarRow.Section), Sections, 170)
             .Combo("Материал", nameof(BarRow.Material), Materials, 120)
-            .Check("Шарн. н.", nameof(BarRow.StartHinge)).Check("Шарн. к.", nameof(BarRow.EndHinge));
+            .Check("Шарн. н.", nameof(BarRow.StartHinge)).Check("Шарн. к.", nameof(BarRow.EndHinge))
+            .Text("μ", nameof(BarRow.Mu), width: 50);
         Register(_barsGrid, rows => _doc.Edit(m => { foreach (BarRow r in rows) m.DeleteBar(r.Id); }));
 
         var supportsGrid = GridFactory.Grid(_supports).Text("Узел", nameof(SupportRow.Node), true, 54)
@@ -70,13 +71,15 @@ public partial class MainWindow
             .Text("Название", nameof(SectionRow.Name), width: 200)
             .Text("A, см²", nameof(SectionRow.A)).Text("I, см⁴", nameof(SectionRow.I), width: 80)
             .Text("W, см³", nameof(SectionRow.W), width: 76)
+            .Text("Imin, см⁴", nameof(SectionRow.IMin), width: 80)
             .Text("Стержней", nameof(SectionRow.Used), true, 70);
         Register(sectionsGrid, rows => DeleteUsed(rows.Cast<SectionRow>().Select(r => r.Id), isSection: true));
 
         var materialsGrid = GridFactory.Grid(_materials).Text("№", nameof(MaterialRow.Id), true, 48)
             .Text("Название", nameof(MaterialRow.Name), width: 220).Text("E, МПа", nameof(MaterialRow.E), width: 90)
             .Text("σт, МПа", nameof(MaterialRow.Yield), width: 76).Text("σв, МПа", nameof(MaterialRow.Ultimate), width: 76)
-            .Text("ρ, кг/м³", nameof(MaterialRow.Density), width: 80);
+            .Text("ρ, кг/м³", nameof(MaterialRow.Density), width: 80)
+            .Text("σпц, МПа", nameof(MaterialRow.ProportionalLimit), width: 80);
         Register(materialsGrid, rows => DeleteUsed(rows.Cast<MaterialRow>().Select(r => r.Id), isSection: false));
 
         var casesGrid = GridFactory.Grid(_cases).Text("№", nameof(LoadCaseRow.Id), true, 48)
@@ -157,6 +160,7 @@ public partial class MainWindow
         _panels[PanelKey.Displacements] = ("Перемещения узлов", Panel(dispGrid, ("Экспорт всех результатов в CSV…", export)));
         _panels[PanelKey.Forces] = ("Усилия в стержнях: начало / конец, экстремумы M (кН, кН·м, м)", Panel(forcesGrid, ("Экспорт всех результатов в CSV…", export)));
         _panels[PanelKey.Strength] = ("Проверка прочности по огибающей", new DockPanel { Children = { strengthHeader, strengthGrid } });
+        _panels[PanelKey.Stability] = ("Устойчивость: рама в целом и сжатые стержни", StabilityPanel());
 
         foreach (var (grid, sel) in new (DataGrid, Func<object, Selection?>)[]
                  {
@@ -370,6 +374,76 @@ public partial class MainWindow
                 K2(mx.Max), mx.XMax.ToString("F2", Culture), K2(mx.Min), mx.XMin.ToString("F2", Culture),
                 (b.MaxDeflection / mm).ToString("F2", Culture));
         }));
+    }
+
+    private Control StabilityPanel()
+    {
+        var grid = GridFactory.Grid(_buckling).Text("Ст.", nameof(BucklingRow.Bar), true, 48)
+            .ColoredText("Статус", nameof(BucklingRow.Status), nameof(BucklingRow.StatusBrush), 120)
+            .Text("μ", nameof(BucklingRow.Mu), width: 50)
+            .Text("μ по раме", nameof(BucklingRow.MuFrame), true, 76)
+            .Text("L, м", nameof(BucklingRow.Length), true, 56)
+            .Text("N сжатия, кН", nameof(BucklingRow.N), true, 96)
+            .Text("λ", nameof(BucklingRow.Lambda), true, 60)
+            .Text("Область", nameof(BucklingRow.Range), true, 90)
+            .Text("σкр, МПа", nameof(BucklingRow.SigmaCr), true, 80)
+            .Text("Nкр, кН", nameof(BucklingRow.Ncr), true, 80)
+            .Text("nу", nameof(BucklingRow.Safety), true, 60)
+            .Text("Загружение", nameof(BucklingRow.Case), true, 150);
+        _stabilitySummary = new TextBlock { Margin = new Thickness(2, 4), TextWrapping = TextWrapping.Wrap };
+        _stabilityFactorBox = new TextBox { Width = 60 };
+        _stabilityFactorBox.LostFocus += (_, _) => ApplyStabilityFactor();
+        _stabilityFactorBox.KeyDown += (_, e) => { if (e.Key == Key.Enter) { ApplyStabilityFactor(); e.Handled = true; } };
+        var header = new StackPanel
+        {
+            Children =
+            {
+                new StackPanel
+                {
+                    Orientation = Orientation.Horizontal,
+                    Children =
+                    {
+                        new TextBlock { Text = "Требуемый запас [nу] =", Classes = { "label" }, Margin = new Thickness(2, 0, 4, 0) },
+                        _stabilityFactorBox,
+                        new TextBlock
+                        {
+                            Text = "λ = μL/i по Imin; σкр: Эйлер при λ ≥ λпред = π√(E/σпц), линейно до σт при меньших λ; nу = σкр·A/|N|. μ можно править в таблице.",
+                            Classes = { "label" }, Foreground = Palette.TextDim,
+                        },
+                    },
+                },
+                _stabilitySummary,
+            },
+        };
+        DockPanel.SetDock(header, Dock.Top);
+        return new DockPanel { Children = { header, grid } };
+    }
+
+    private void ApplyStabilityFactor()
+    {
+        if (TryParse(_stabilityFactorBox.Text, out double n) && n > 0) _doc.Edit(m => m.Design.StabilitySafetyFactor = n);
+        else _stabilityFactorBox.Text = _doc.Model.Design.StabilitySafetyFactor.ToString("0.###", Culture);
+    }
+
+    private void RefreshStability()
+    {
+        var m = _doc.Model;
+        if (!_stabilityFactorBox.IsFocused) _stabilityFactorBox.Text = m.Design.StabilitySafetyFactor.ToString("0.###", Culture);
+        GridFactory.Sync(_buckling, m.Bars.Select(b => new BucklingRow(_doc, b.Id)).ToList());
+
+        double required = m.Design.StabilitySafetyFactor;
+        string frame;
+        if (_doc.IsCalculating || _doc.IsStabilityCalculating) frame = "Рама: идёт расчёт устойчивости…";
+        else if (_doc.StabilityError is { } err) frame = err;
+        else if (_doc.Stability.Count == 0) frame = "Рама: нет результата (расчёт не выполнен).";
+        else frame = "Рама, λкр: " + string.Join("; ", _doc.Stability.Select(s =>
+            $"{s.Name} — {(s.CriticalFactor is { } l ? l.ToString("F2", Culture) + (l < required ? " (< [nу])" : "") : "нет сжатия")}"));
+        int bad = _doc.Buckling.Count(b => b.Status == BucklingStatus.Insufficient);
+        int compressed = _doc.Buckling.Count(b => b.Status != BucklingStatus.NotCompressed);
+        bool frameBad = _doc.Stability.Any(s => s.CriticalFactor < required);
+        _stabilitySummary.Text = frame + ".  Стержни: " +
+            (compressed == 0 ? "сжатых нет." : bad == 0 ? $"сжатых {compressed}, устойчивость обеспечена." : $"не проходят {bad} из {compressed}.");
+        _stabilitySummary.Foreground = bad > 0 || frameBad ? Palette.Error : Palette.Ok;
     }
 
     private void RefreshStrength()

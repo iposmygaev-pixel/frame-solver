@@ -9,123 +9,29 @@ namespace Sopromat.Core.Analysis;
 /// </summary>
 public static class StaticAnalysis
 {
-    private static readonly string[] DofNames = { "перемещение по X", "перемещение по Y", "поворот" };
 
     public static AnalysisResult Run(StructuralModel model)
     {
         ModelValidator.Validate(model);
 
-        var nodes = model.Nodes;
+        var sys = new SystemAssembly(model);
+        sys.Factor();
+        var nodes = sys.Nodes;
         int nn = nodes.Count, ndof = 3 * nn;
-        var nodeIndex = new Dictionary<int, int>();
-        for (int i = 0; i < nn; i++) nodeIndex[nodes[i].Id] = i;
-        var nodeById = nodes.ToDictionary(n => n.Id);
-        var materials = model.Materials.ToDictionary(m => m.Id);
-        var sections = model.Sections.ToDictionary(s => s.Id);
-
-        var elements = model.Bars.Select(b => new FrameElement(b, nodeById[b.StartNodeId], nodeById[b.EndNodeId],
-            materials[b.MaterialId], sections[b.SectionId])).ToList();
-        var elementNodes = elements.Select(e => (n1: nodeIndex[e.Bar.StartNodeId], n2: nodeIndex[e.Bar.EndNodeId])).ToList();
-
-        // ---- Нумерация степеней свободы: узлы упорядочены для узкой ленты ----
-        var position = NodeOrdering.ReverseCuthillMcKee(nn, elementNodes.Select(x => (x.n1, x.n2)));
-        int Dof(int node, int c) => 3 * position[node] + c;
-        var elementDofs = elementNodes.Select(x => new[]
-        {
-            Dof(x.n1, 0), Dof(x.n1, 1), Dof(x.n1, 2), Dof(x.n2, 0), Dof(x.n2, 1), Dof(x.n2, 2),
-        }).ToList();
-
-        // ---- Опоры: оси узлов (наклонные опоры), связи, пружины ----
-        var nodeAxes = new (double c, double s)[nn];
-        for (int i = 0; i < nn; i++) nodeAxes[i] = (1, 0);
-        var restrained = new bool[ndof];
-        var springs = new double[ndof];
-        foreach (var s in model.Supports)
-        {
-            int i = nodeIndex[s.NodeId];
-            if (s.Angle != 0)
-            {
-                double a = s.Angle * Math.PI / 180;
-                nodeAxes[i] = (Math.Cos(a), Math.Sin(a));
-            }
-            restrained[Dof(i, 0)] = s.FixX; restrained[Dof(i, 1)] = s.FixY; restrained[Dof(i, 2)] = s.FixRz;
-            springs[Dof(i, 0)] = s.SpringX; springs[Dof(i, 1)] = s.SpringY; springs[Dof(i, 2)] = s.SpringRz;
-        }
-        bool Rotated(int node) => nodeAxes[node] != (1, 0);
-
-        // Матрицы элементов в осях узлов (для узлов с наклонной опорой — в осях опоры).
-        var stiffness = new double[elements.Count][,];
-        var diagonal = new double[ndof];
-        for (int e = 0; e < elements.Count; e++)
-        {
-            var ke = elements[e].GlobalStiffness();
-            var (n1, n2) = elementNodes[e];
-            if (Rotated(n1)) RotateNodeAxes(ke, 0, nodeAxes[n1].c, nodeAxes[n1].s);
-            if (Rotated(n2)) RotateNodeAxes(ke, 3, nodeAxes[n2].c, nodeAxes[n2].s);
-            stiffness[e] = ke;
-            for (int i = 0; i < 6; i++) diagonal[elementDofs[e][i]] += ke[i, i];
-        }
-
-        // Узлы, где все стержни примыкают шарнирно (фермы): поворот узла не имеет жёсткости
-        // и ни на что не влияет — исключаем его из системы.
-        var inactive = new bool[ndof];
-        for (int i = 0; i < nn; i++)
-        {
-            int d = Dof(i, 2);
-            if (!restrained[d] && diagonal[d] == 0 && springs[d] == 0) inactive[d] = true;
-        }
-
-        // Свободные степени свободы сохраняют порядок — ширина ленты не растёт.
-        var freeIndex = new int[ndof];
-        var freeDofs = new List<int>();
-        for (int d = 0; d < ndof; d++)
-        {
-            if (restrained[d] || inactive[d]) { freeIndex[d] = -1; continue; }
-            freeIndex[d] = freeDofs.Count;
-            freeDofs.Add(d);
-        }
-        int bandwidth = 0;
-        foreach (var dofs in elementDofs)
-        {
-            var f = dofs.Select(d => freeIndex[d]).Where(x => x >= 0).ToList();
-            if (f.Count > 1) bandwidth = Math.Max(bandwidth, f.Max() - f.Min());
-        }
-
-        // ---- Сборка: лента для свободных степеней свободы, разреженные строки — для закреплённых (реакции) ----
-        var kff = new BandedCholesky(freeDofs.Count, bandwidth);
-        var restrainedRows = new Dictionary<int, Dictionary<int, double>>();
-        for (int e = 0; e < elements.Count; e++)
-        {
-            var ke = stiffness[e];
-            var dofs = elementDofs[e];
-            for (int i = 0; i < 6; i++)
-            {
-                int di = dofs[i];
-                if (restrained[di])
-                {
-                    if (!restrainedRows.TryGetValue(di, out var row)) restrainedRows[di] = row = new Dictionary<int, double>();
-                    for (int j = 0; j < 6; j++) row[dofs[j]] = row.GetValueOrDefault(dofs[j]) + ke[i, j];
-                    continue;
-                }
-                int fi = freeIndex[di];
-                if (fi < 0) continue;
-                for (int j = 0; j <= 5; j++)
-                {
-                    int fj = freeIndex[dofs[j]];
-                    if (fj >= 0 && fj <= fi) kff.Add(fi, fj, ke[i, j]);
-                }
-            }
-        }
-        for (int d = 0; d < ndof; d++)
-            if (springs[d] > 0 && freeIndex[d] >= 0) kff.Add(freeIndex[d], freeIndex[d], springs[d]);
-
-        var nodeAt = new int[nn];
-        for (int i = 0; i < nn; i++) nodeAt[position[i]] = i;
-        kff.Factor(row =>
-        {
-            int dof = freeDofs[row];
-            throw new MechanismException(nodes[nodeAt[dof / 3]].Id, DofNames[dof % 3]);
-        });
+        var nodeIndex = sys.NodeIndex;
+        var nodeById = sys.NodeById;
+        var elements = sys.Elements;
+        var elementDofs = sys.ElementDofs;
+        var nodeAxes = sys.NodeAxes;
+        var restrained = sys.Restrained;
+        var springs = sys.Springs;
+        var inactive = sys.Inactive;
+        var freeDofs = sys.FreeDofs;
+        var kff = sys.Kff;
+        var restrainedRows = sys.RestrainedRows;
+        var nodeAt = sys.NodeAt;
+        int Dof(int node, int c) => sys.Dof(node, c);
+        bool Rotated(int node) => sys.Rotated(node);
 
         // ---- Загружения и сочетания ----
         var cases = model.LoadCases.Select(c => (c.Id, c.Name, combo: false, loads: LoadsOf(model, c))).ToList();
@@ -255,7 +161,7 @@ public static class StaticAnalysis
     }
 
     /// <summary>K ← Rᵀ·K·R для поступательных степеней свободы узла (оси опоры повёрнуты на угол α).</summary>
-    private static void RotateNodeAxes(double[,] k, int p, double c, double s)
+    internal static void RotateNodeAxes(double[,] k, int p, double c, double s)
     {
         int n = k.GetLength(0), q = p + 1;
         for (int r = 0; r < n; r++)
@@ -271,7 +177,7 @@ public static class StaticAnalysis
     }
 
     /// <summary>Поворот пары компонент вектора: (a, b) → (c·a + s·b, −s·a + c·b).</summary>
-    private static void RotateVector(double[] v, int p, double c, double s)
+    internal static void RotateVector(double[] v, int p, double c, double s)
     {
         double a = v[p], b = v[p + 1];
         v[p] = a * c + b * s; v[p + 1] = -a * s + b * c;

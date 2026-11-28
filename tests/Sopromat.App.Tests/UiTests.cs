@@ -96,7 +96,7 @@ public class UiTests
         var w = Open();
         w.Document.LoadModel(Examples.PortalFrame());
         var tabs = w.Ribbon.Items.OfType<Avalonia.Controls.TabItem>().ToList();
-        Assert.Equal(new[] { "Файл", "Главная", "Нагрузки", "Сечения", "Результаты", "Прочность", "Вид", "Справка" },
+        Assert.Equal(new[] { "Файл", "Главная", "Нагрузки", "Сечения", "Результаты", "Прочность", "Устойчивость", "Вид", "Справка" },
             tabs.Select(t => (string)t.Header!));
         for (int i = 0; i < tabs.Count; i++)
         {
@@ -111,6 +111,31 @@ public class UiTests
         var loadsTab = (Avalonia.Controls.StackPanel)tabs[2].Content!;
         var toggles = loadsTab.GetVisualDescendants().OfType<Avalonia.Controls.Primitives.ToggleButton>().ToList();
         Assert.Single(toggles, t => t.IsChecked == true);
+    }
+
+    [AvaloniaFact]
+    public void Stability_ComputedInBackground_AndShown()
+    {
+        var w = Open();
+        var doc = w.Document;
+        doc.LoadModel(Examples.PortalFrame());
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        while (doc.IsStabilityCalculating && sw.ElapsedMilliseconds < 20000) { Dispatcher.UIThread.RunJobs(); Thread.Sleep(5); }
+        Assert.False(doc.IsStabilityCalculating);
+        Assert.Null(doc.StabilityError);
+        Assert.Equal(3, doc.Stability.Count);                       // 2 загружения + сочетание
+        Assert.NotNull(doc.ActiveStability!.CriticalFactor);         // «Снег» сжимает стойки
+        Assert.Equal(3, doc.Buckling.Count);
+        Assert.All(doc.Buckling.Where(b => b.Status != Sopromat.Core.Design.BucklingStatus.NotCompressed),
+            b => Assert.NotNull(b.MuFromFrame));
+        w.SelectView(ResultView.Buckling);
+        w.ShowPanel(MainWindow.PanelKey.Stability);
+        Shot(w, "stability");
+
+        // μ правится в таблице устойчивости и меняет гибкость
+        double before = doc.BucklingOf(1)!.Slenderness;
+        new Sopromat.App.Tables.BucklingRow(doc, 1).Mu = "2";
+        Assert.Equal(2 * before, doc.BucklingOf(1)!.Slenderness, 6);
     }
 
     [AvaloniaFact]

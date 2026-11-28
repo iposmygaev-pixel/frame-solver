@@ -43,6 +43,7 @@ public partial class MainWindow
         public const string Displacements = "displacements";
         public const string Forces = "forces";
         public const string Strength = "strength";
+        public const string Stability = "stability";
         /// <summary>Пункт дерева для конкретного загружения: «case:3».</summary>
         public const string CasePrefix = "case:";
         /// <summary>Пункт дерева для конкретного сочетания: «combo:1».</summary>
@@ -78,6 +79,7 @@ public partial class MainWindow
         results.Items.Add(Item(PanelKey.Displacements));
         results.Items.Add(Item(PanelKey.Forces));
         results.Items.Add(Item(PanelKey.Strength));
+        results.Items.Add(Item(PanelKey.Stability));
 
         ModelTree.Items.Add(scheme);
         ModelTree.Items.Add(loading);
@@ -109,6 +111,15 @@ public partial class MainWindow
         H(PanelKey.Forces, "Усилия N, Q, M");
         int bad = _doc.Strength.Count(b => b.Status == StrengthStatus.Exceeded);
         H(PanelKey.Strength, _doc.Strength.Count == 0 ? "Прочность" : bad > 0 ? $"Прочность — превышение ({bad})" : "Прочность — OK");
+        double required = _doc.Model.Design.StabilitySafetyFactor;
+        int badBuckling = _doc.Buckling.Count(b => b.Status == BucklingStatus.Insufficient);
+        double? minLambda = _doc.Stability.Where(s => s.CriticalFactor.HasValue).Select(s => s.CriticalFactor!.Value).DefaultIfEmpty(double.NaN).Min() is var l && !double.IsNaN(l) ? l : null;
+        bool stabilityBad = badBuckling > 0 || minLambda < required;
+        H(PanelKey.Stability, _doc.IsStabilityCalculating ? "Устойчивость — расчёт…"
+            : _doc.Buckling.Count == 0 ? "Устойчивость"
+            : stabilityBad ? $"Устойчивость — недостаточно{(minLambda is { } ml ? $" (λкр {ml:F2})" : "")}"
+            : $"Устойчивость — OK{(minLambda is { } ok ? $" (λкр {ok:F2})" : "")}");
+        _treeItems[PanelKey.Stability].Foreground = stabilityBad ? Palette.Error : Palette.Text;
         _treeItems[PanelKey.Strength].Foreground = bad > 0 ? Palette.Error : Palette.Text;
 
         SyncChildren(_casesNode, m.LoadCases.Select(c => ($"{PanelKey.CasePrefix}{c.Id}", $"{c.Id}. {c.Name} ({c.Loads.Count})")).ToList());
@@ -160,6 +171,7 @@ public partial class MainWindow
             case PanelKey.Displacements: SetView(ResultView.Deformed); break;
             case PanelKey.Forces when Scheme.View is not (ResultView.N or ResultView.Q or ResultView.M): SetView(ResultView.M); break;
             case PanelKey.Strength: SetView(ResultView.Stress); break;
+            case PanelKey.Stability: SetView(ResultView.Buckling); break;
             case PanelKey.Reactions: Scheme.ShowReactions = true; SyncRibbon(); break;
         }
         ShowPanel(key);
