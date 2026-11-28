@@ -129,6 +129,15 @@ public sealed class SchemeView : Control
 
     private Node NodeById(int id) => _doc!.Model.Nodes.First(n => n.Id == id);
 
+    /// <summary>Стержень можно рисовать: оба узла существуют и не совпадают.</summary>
+    private bool Drawable(Bar bar)
+    {
+        var m = _doc!.Model;
+        var a = m.Nodes.FirstOrDefault(n => n.Id == bar.StartNodeId);
+        var b = m.Nodes.FirstOrDefault(n => n.Id == bar.EndNodeId);
+        return a is not null && b is not null && Math.Abs(a.X - b.X) + Math.Abs(a.Y - b.Y) > 1e-9;
+    }
+
     private (Point a, Point b) BarScreen(Bar bar)
     {
         var n1 = NodeById(bar.StartNodeId); var n2 = NodeById(bar.EndNodeId);
@@ -411,7 +420,8 @@ public sealed class SchemeView : Control
             _ => null,
         };
 
-        foreach (var bar in m.Bars)
+        var bars = m.Bars.Where(Drawable).ToList();
+        foreach (var bar in bars)
         {
             var (a, b) = BarScreen(bar);
             if (_doc.Selected is Selection.BarSel sb && sb.Id == bar.Id) ctx.DrawLine(SelPen, a, b);
@@ -421,7 +431,7 @@ public sealed class SchemeView : Control
 
         if (result is not null && View == ResultView.Deformed) DrawDeformed(ctx, result);
 
-        foreach (var bar in m.Bars) DrawHinges(ctx, bar);
+        foreach (var bar in bars) DrawHinges(ctx, bar);
         foreach (var s in m.Supports)
             if (m.Nodes.Any(n => n.Id == s.NodeId)) DrawSupport(ctx, s);
 
@@ -436,7 +446,7 @@ public sealed class SchemeView : Control
         }
 
         if (ShowBarIds)
-            foreach (var bar in m.Bars)
+            foreach (var bar in bars)
             {
                 var (a, b) = BarScreen(bar);
                 var mid = (a + b) / 2;
@@ -582,7 +592,7 @@ public sealed class SchemeView : Control
                     if (anchor is { } an) _loadAnchors.Add((an, lc.Id, i));
                     break;
                 }
-                case BarPointLoad bp when m.Bars.FirstOrDefault(b => b.Id == bp.BarId) is { } bar:
+                case BarPointLoad bp when m.Bars.FirstOrDefault(b => b.Id == bp.BarId) is { } bar && Drawable(bar):
                 {
                     var (x1, y1, x2, y2) = m.Geometry(bar);
                     double len = m.Length(bar), c = (x2 - x1) / len, s = (y2 - y1) / len;
@@ -593,7 +603,7 @@ public sealed class SchemeView : Control
                     if (anchor is { } an) _loadAnchors.Add((an, lc.Id, i));
                     break;
                 }
-                case BarDistributedLoad dl when m.Bars.FirstOrDefault(b => b.Id == dl.BarId) is { } bar:
+                case BarDistributedLoad dl when m.Bars.FirstOrDefault(b => b.Id == dl.BarId) is { } bar && Drawable(bar):
                 {
                     var anchor = DistributedArrows(ctx, bar, dl, qMax, pen, brush);
                     if (anchor is { } an) _loadAnchors.Add((an, lc.Id, i));
@@ -647,7 +657,7 @@ public sealed class SchemeView : Control
             _ => (-s, c),
         };
         var sdir = new Point(dir.dx, -dir.dy);
-        int count = Math.Max(2, (int)((b - a) * _scale / 18) + 1);
+        int count = Math.Clamp((int)((b - a) * _scale / 18) + 1, 2, 300);
         Point? first = null;
         var tails = new List<Point>();
         for (int k = 0; k < count; k++)
@@ -683,7 +693,12 @@ public sealed class SchemeView : Control
         var hatch = new Pen(new SolidColorBrush(Color.FromArgb(110, color.R, color.G, color.B)), 0.8);
         var textBrush = new SolidColorBrush(color);
 
-        var data = result.Bars.Values.Select(b => (bar: b, pts: b.Sample(quantity, 25), ext: b.Extremes(quantity))).ToList();
+        if (!ReferenceEquals(_diagramKey.result, result) || _diagramKey.quantity != quantity)
+        {
+            _diagramData = result.Bars.Values.Select(b => (b, b.Sample(quantity, 25), b.Extremes(quantity))).ToList();
+            _diagramKey = (result, quantity);
+        }
+        var data = _diagramData;
         double max = data.Select(d => Math.Max(Math.Abs(d.ext.Max), Math.Abs(d.ext.Min))).DefaultIfEmpty(0).Max();
         if (max < 1e-9) return;
         double k = 55 * DiagramScale / max;
@@ -752,6 +767,12 @@ public sealed class SchemeView : Control
 
     private string? _legendExtra;
 
+    // Кэш эпюр и деформированной схемы: пересчёт только при смене результата или вида, а не на каждое движение мыши.
+    private (LoadCaseResult? result, Quantity quantity) _diagramKey;
+    private List<(BarResult bar, IReadOnlyList<DiagramPoint> pts, Extremum ext)> _diagramData = new();
+    private LoadCaseResult? _deformedKey;
+    private List<(BarResult bar, (double x, (double Dx, double Dy) d)[] pts)> _deformedData = new();
+
     private void DrawStrength(DrawingContext ctx)
     {
         var list = _doc!.Strength;
@@ -785,11 +806,16 @@ public sealed class SchemeView : Control
 
     private void DrawDeformed(DrawingContext ctx, LoadCaseResult result)
     {
-        var shapes = result.Bars.Values.Select(b =>
+        if (!ReferenceEquals(_deformedKey, result))
         {
-            var xs = Enumerable.Range(0, 41).Select(i => b.Length * i / 40.0).ToArray();
-            return (bar: b, pts: xs.Select(x => (x, d: b.GlobalDisplacement(x))).ToArray());
-        }).ToList();
+            _deformedData = result.Bars.Values.Select(b =>
+            {
+                var xs = Enumerable.Range(0, 41).Select(i => b.Length * i / 40.0).ToArray();
+                return (b, xs.Select(x => (x, b.GlobalDisplacement(x))).ToArray());
+            }).ToList();
+            _deformedKey = result;
+        }
+        var shapes = _deformedData;
         double umax = shapes.SelectMany(s => s.pts).Select(p => Math.Sqrt(p.d.Dx * p.d.Dx + p.d.Dy * p.d.Dy)).DefaultIfEmpty(0).Max();
         if (umax < 1e-15) { _legendExtra = "Перемещения равны нулю"; return; }
         double target = 40 * DiagramScale / _scale; // ~40 пикселей при наибольшем перемещении

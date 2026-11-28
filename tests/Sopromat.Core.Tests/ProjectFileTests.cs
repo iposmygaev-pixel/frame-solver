@@ -30,5 +30,16 @@ public class ProjectFileTests
     {
         Assert.Throws<ProjectFormatException>(() => ProjectFile.Deserialize("{\"format\":\"other\"}"));
         Assert.Throws<ProjectFormatException>(() => ProjectFile.Deserialize("not json"));
+        Assert.Throws<ProjectFormatException>(() => ProjectFile.Deserialize("{\"format\":\"sopromat\",\"version\":1,\"model\":null}"));
+    }
+
+    [Fact]
+    public void NullListsAreTolerated()
+    {
+        var m = ProjectFile.Deserialize("{\"format\":\"sopromat\",\"version\":1,\"model\":{\"nodes\":null,\"loadCases\":[{\"id\":1,\"name\":\"a\",\"loads\":null}, null]}}");
+        Assert.Empty(m.Nodes);
+        Assert.Single(m.LoadCases);
+        Assert.Empty(m.LoadCases[0].Loads);
+        Assert.Equal(1.5, m.Design.SafetyFactor);
     }
 }

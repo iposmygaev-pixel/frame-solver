@@ -29,6 +29,7 @@ public partial class MainWindow : Window
     private readonly Dictionary<Tool, ToggleButton> _toolButtons = new();
     private readonly Dictionary<ResultView, ToggleButton> _viewButtons = new();
     private bool _updating;
+    private string _paramLists = "";
     private bool _forceClose;
 
     // Таблицы ввода
@@ -84,6 +85,7 @@ public partial class MainWindow : Window
         LoadsCheck.IsCheckedChanged += (_, _) => { Scheme.ShowLoads = LoadsCheck.IsChecked == true; Scheme.InvalidateVisual(); };
 
         _doc.Changed += RefreshAll;
+        _doc.Failed += msg => ShowMessage(msg, error: true);
         _doc.SelectionChanged += SyncSelectionToTables;
 
         SetTool(Tool.Select);
@@ -691,7 +693,12 @@ public partial class MainWindow : Window
                 ToolTip.SetTip(CalcText, null);
             }
 
-            if (_settings.Tool == Tool.Bar) BuildParams(); // списки сечений/материалов
+            // Списки сечений/материалов на панели инструмента «Стержень» — только если они изменились,
+            // иначе поле ввода координат теряло бы фокус после каждой точки.
+            string lists = string.Join("|", m.Sections.Select(x => $"{x.Id}:{x.Name}")) + "#" +
+                           string.Join("|", m.Materials.Select(x => $"{x.Id}:{x.Name}"));
+            if (_settings.Tool == Tool.Bar && lists != _paramLists) BuildParams();
+            _paramLists = lists;
         }
         finally { _updating = false; }
     }

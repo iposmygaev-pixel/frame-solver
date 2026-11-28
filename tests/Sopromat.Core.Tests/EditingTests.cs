@@ -67,6 +67,29 @@ public class EditingTests
     }
 
     [Fact]
+    public void DeleteLoadCase_RemovesEmptyCombinations()
+    {
+        var t = new TestKit();
+        var other = t.Model.AddLoadCase("Второе");
+        t.Model.AddCombination("Только первое", (t.Case, 1.2));
+        t.Model.AddCombination("Оба", (t.Case, 1.0), (other, 1.0));
+        t.Model.DeleteLoadCase(t.Case.Id);
+        Assert.Single(t.Model.Combinations);
+        Assert.Equal("Оба", t.Model.Combinations[0].Name);
+        Assert.Single(t.Model.Combinations[0].Terms);
+    }
+
+    [Fact]
+    public void FindBar_IgnoresBarsWithMissingNodes()
+    {
+        var t = new TestKit();
+        var a = t.N(0); var b = t.N(5);
+        t.B(a, b);
+        t.Model.Bars.Add(new Bar(9, a.Id, 99, t.Mat.Id, t.Sec.Id));
+        Assert.Equal(1, t.Model.FindBar(2, 0, 0.1)!.Value.bar.Id);
+    }
+
+    [Fact]
     public void AddBar_ReusesNodesAndRejectsDuplicates()
     {
         var t = new TestKit();

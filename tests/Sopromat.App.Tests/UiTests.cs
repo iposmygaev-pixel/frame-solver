@@ -90,6 +90,29 @@ public class UiTests
     }
 
     [AvaloniaFact]
+    public void InvalidTableInput_IsRejectedAndDoesNotCrash()
+    {
+        var w = Open();
+        var doc = w.Document;
+        doc.LoadModel(Examples.ContinuousBeam());
+        var row = new Sopromat.App.Tables.BarRow(doc, 1);
+        row.Start = "999";                       // несуществующий узел
+        row.Start = doc.Model.Bars[0].EndNodeId.ToString(); // тот же узел, что и конец
+        Assert.Equal(1, doc.Model.Bars[0].StartNodeId);
+        Assert.False(doc.CanUndo);
+
+        // Узлы стержня совмещены через таблицу: расчёт сообщает об ошибке, отрисовка не падает.
+        new Sopromat.App.Tables.NodeRow(doc, 2).X = "0";
+        Assert.NotNull(doc.Error);
+        Shot(w, "zero-length-bar");
+
+        // Ошибка внутри изменения откатывает модель целиком.
+        string before = ProjectFile.Serialize(doc.Model);
+        doc.Edit(m => { m.Nodes.Clear(); throw new InvalidOperationException("тест"); });
+        Assert.Equal(before, ProjectFile.Serialize(doc.Model));
+    }
+
+    [AvaloniaFact]
     public void Examples_RenderAllViews()
     {
         var w = Open();

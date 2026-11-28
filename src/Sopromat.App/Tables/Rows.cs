@@ -63,8 +63,20 @@ public sealed class BarRow : RowBase
     public override string Key => _id.ToString();
 
     public int Id => _id;
-    public string Start { get => B.StartNodeId.ToString(); set => SetInt(value, (m, v) => m.Bars.First(b => b.Id == _id).StartNodeId = v); }
-    public string End { get => B.EndNodeId.ToString(); set => SetInt(value, (m, v) => m.Bars.First(b => b.Id == _id).EndNodeId = v); }
+    public string Start { get => B.StartNodeId.ToString(); set => SetNode(value, start: true); }
+    public string End { get => B.EndNodeId.ToString(); set => SetNode(value, start: false); }
+
+    /// <summary>Принимает только существующий узел, отличный от другого конца стержня.</summary>
+    private void SetNode(string? text, bool start)
+    {
+        if (!int.TryParse(text?.Trim(), out int id) || M.Nodes.All(n => n.Id != id) ||
+            id == (start ? B.EndNodeId : B.StartNodeId))
+        {
+            Refresh();
+            return;
+        }
+        Do(b => { if (start) b.StartNodeId = id; else b.EndNodeId = id; });
+    }
     public string Length => M.Nodes.Any(n => n.Id == B.StartNodeId) && M.Nodes.Any(n => n.Id == B.EndNodeId) ? F(M.Length(B)) : "—";
     public string Section
     {

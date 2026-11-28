@@ -43,6 +43,8 @@ public sealed class EditorDocument
     public event Action? Changed;
     /// <summary>Сменилось выделение.</summary>
     public event Action? SelectionChanged;
+    /// <summary>Изменение отклонено (сообщение для пользователя).</summary>
+    public event Action<string>? Failed;
 
     public EditorDocument() => Recalculate();
 
@@ -61,7 +63,18 @@ public sealed class EditorDocument
     public void Edit(Action<StructuralModel> change)
     {
         var before = ProjectFile.Serialize(Model);
-        change(Model);
+        try
+        {
+            change(Model);
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or ArgumentException or KeyNotFoundException or IndexOutOfRangeException)
+        {
+            // Изменение не удалось — возвращаем модель в исходное состояние целиком.
+            Model = ProjectFile.Deserialize(before);
+            Failed?.Invoke("Изменение не выполнено: " + ex.Message);
+            AfterModelChange();
+            return;
+        }
         if (ProjectFile.Serialize(Model) == before) return;
         _undo.Add(before);
         if (_undo.Count > HistoryLimit) _undo.RemoveAt(0);
@@ -108,8 +121,8 @@ public sealed class EditorDocument
     {
         if (key == ActiveKey) return;
         ActiveKey = key;
-        if (Selected is Selection.LoadSel) Selected = null;
         Changed?.Invoke();
+        if (Selected is Selection.LoadSel) Select(null);
     }
 
     public void Select(Selection? selection)
@@ -180,6 +193,13 @@ public sealed class EditorDocument
         }
         catch (ModelValidationException ex) { Error = string.Join(" ", ex.Errors); }
         catch (MechanismException ex) { Error = ex.Message; }
+        catch (Exception ex) when (ex is InvalidOperationException or ArgumentException or KeyNotFoundException
+                                       or IndexOutOfRangeException or NullReferenceException)
+        {
+            Result = null;
+            Strength = Array.Empty<BarStrength>();
+            Error = "Внутренняя ошибка расчёта (сообщите разработчику): " + ex.Message;
+        }
     }
 
     /// <summary>Пустой проект с материалом, сечением и одним загружением.</summary>

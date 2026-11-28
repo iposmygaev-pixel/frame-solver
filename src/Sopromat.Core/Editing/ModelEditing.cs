@@ -46,8 +46,10 @@ public static class ModelEditing
     public static (Bar bar, double position, double distance)? FindBar(this StructuralModel m, double x, double y, double tolerance)
     {
         (Bar, double, double)? best = null;
+        var nodes = m.Nodes.Select(n => n.Id).ToHashSet();
         foreach (var bar in m.Bars)
         {
+            if (!nodes.Contains(bar.StartNodeId) || !nodes.Contains(bar.EndNodeId)) continue;
             var (x1, y1, x2, y2) = m.Geometry(bar);
             double dx = x2 - x1, dy = y2 - y1, len2 = dx * dx + dy * dy;
             if (len2 == 0) continue;
@@ -106,11 +108,12 @@ public static class ModelEditing
                 m.DeleteNode(nodeId);
     }
 
-    /// <summary>Удаляет загружение и упоминания о нём в сочетаниях.</summary>
+    /// <summary>Удаляет загружение и упоминания о нём в сочетаниях; опустевшие сочетания удаляются.</summary>
     public static void DeleteLoadCase(this StructuralModel m, int loadCaseId)
     {
         m.LoadCases.RemoveAll(c => c.Id == loadCaseId);
         foreach (var c in m.Combinations) c.Terms.RemoveAll(t => t.LoadCaseId == loadCaseId);
+        m.Combinations.RemoveAll(c => c.Terms.Count == 0);
     }
 
     /// <summary>

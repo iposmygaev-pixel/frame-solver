@@ -52,6 +52,17 @@ public static class ProjectFile
         if (doc.Version > CurrentVersion)
             throw new ProjectFormatException(
                 $"Файл создан более новой версией программы (формат {doc.Version}, поддерживается до {CurrentVersion}).");
+        if (doc.Model is null)
+            throw new ProjectFormatException("В файле нет расчётной схемы.");
+        // Пустые списки в файле ("nodes": null) заменяем пустыми коллекциями.
+        var m = doc.Model;
+        m.Nodes ??= new(); m.Materials ??= new(); m.Sections ??= new(); m.Bars ??= new(); m.Supports ??= new();
+        m.LoadCases ??= new(); m.Combinations ??= new(); m.Design ??= new();
+        m.Nodes.RemoveAll(x => x is null); m.Materials.RemoveAll(x => x is null); m.Sections.RemoveAll(x => x is null);
+        m.Bars.RemoveAll(x => x is null); m.Supports.RemoveAll(x => x is null);
+        m.LoadCases.RemoveAll(x => x is null); m.Combinations.RemoveAll(x => x is null);
+        foreach (var lc in m.LoadCases) { lc.Loads ??= new(); lc.Loads.RemoveAll(x => x is null); }
+        foreach (var c in m.Combinations) { c.Terms ??= new(); c.Terms.RemoveAll(x => x is null); }
         return doc.Model;
     }
 
