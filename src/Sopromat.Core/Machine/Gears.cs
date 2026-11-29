@@ -196,6 +196,85 @@ public static class Gears
         _ => m <= 3.55 ? 56 : 61,
     };
 
+    /// <summary>
+    /// Проектировочный расчёт: стандартные aw (ГОСТ 2185) по возрастанию от требуемого по контакту, для каждого —
+    /// модули из ряда ГОСТ 9563 в пределах (0.01…0.025)·aw (сначала рекомендуемый), числа зубьев с ближайшим к
+    /// заданному u и без подрезания, у прямозубой — смещение под стандартное aw (ГОСТ 16532), у косозубой — уточнённый
+    /// β. Каждый вариант — полный проверочный расчёт; ответ — первый прошедший (наименьшая передача).
+    /// </summary>
+    private static GearResult Design(GearInput i, double allowH, bool hard, List<string> notes)
+    {
+        bool helical = i.Beta > 0;
+        // aw ≥ Ka·(u + 1)·∛(T2·KH/(ψba·u²·[σH]²)), T2 — Н·м; Ka = 440 / 400 МПа^(1/3) для прямых / косых (ZE·ZH·Zε),
+        // KH = KA·KHβ·1.1 (динамика — с запасом).
+        double psiBd = 0.5 * i.PsiBa * (i.U + 1);
+        double khb = KHBeta(psiBd, i.Placement, hard);
+        double ka = helical ? 400 : 440;
+        double awReq = ka * (i.U + 1) * Math.Cbrt(i.T1 * i.U * khb * 1.1 * i.KA / (i.PsiBa * i.U * i.U * allowH * allowH));
+        if (awReq > CentreDistances[^1])
+            throw new ArgumentException($"Момент слишком велик для одной ступени: требуется aw ≈ {awReq:0} мм > {CentreDistances[^1]} мм. Разбейте передаточное число на ступени или повысьте твёрдость.");
+        double mPreferred = (hard ? 0.016 : 0.0125);
+        GearResult? best = null;
+        foreach (double aw in CentreDistances.Where(a => a >= awReq * 0.95))
+        {
+            var modules = Modules.Where(x => x >= 1.5 - 1e-9 && x >= 0.01 * aw - 1e-9 && x <= 0.025 * aw + 1e-9)
+                // Сначала — не меньше рекомендуемого по возрастанию (запас по изгибу), затем меньшие (больше зубьев).
+                .OrderBy(x => x >= Math.Max(1.5, mPreferred * aw) - 1e-9 ? 0 : 1).ThenBy(x => x >= Math.Max(1.5, mPreferred * aw) - 1e-9 ? x : -x).ToList();
+            foreach (double m in modules)
+            {
+                if (Candidate(i, aw, m) is not { } input) continue;
+                var r = Run(input);
+                if (r.Ok)
+                    return r with
+                    {
+                        Designed = true,
+                        Notes = notes.Append($"Требуемое aw = {awReq:0.#} мм → стандартное {r.Aw:0} мм (ГОСТ 2185); m = {m} мм (ГОСТ 9563)" +
+                                (r.X1 != 0 || r.X2 != 0 ? $", x1 = {r.X1:0.###}, x2 = {r.X2:0.###}" : "") + ".")
+                            .Concat(r.Notes.Where(n => !n.StartsWith("Недогрузка"))).ToList(),
+                    };
+                if (best is null || Overload(r) < Overload(best)) best = r;
+            }
+        }
+        if (best is null) throw new ArgumentException($"Не удалось подобрать передачу: u = {i.U}, требуемое aw ≈ {awReq:0} мм.");
+        return best with
+        {
+            Designed = true,
+            Notes = notes.Append($"Передача не проходит даже при aw = {best.Aw:0} мм: повысьте твёрдость, ширину (ψba) или разбейте u на ступени.").Concat(best.Notes).ToList(),
+        };
+    }
+
+    private static double Overload(GearResult r) => Math.Max(r.SigmaH / r.AllowH, Math.Max(r.SigmaF1 / r.AllowF1, r.SigmaF2 / r.AllowF2));
+
+    /// <summary>Геометрия варианта (aw, m): числа зубьев, β, смещения; null — вариант невозможен.</summary>
+    private static GearInput? Candidate(GearInput i, double aw, double m)
+    {
+        bool helical = i.Beta > 0;
+        int zSum = (int)Math.Floor(2 * aw * Math.Cos(Rad(i.Beta)) / m + 1e-9);
+        double beta = helical ? Math.Acos(Math.Min(1, zSum * m / (2 * aw))) * 180 / Math.PI : 0;
+        if (helical && (beta < i.Beta - 1e-9 || beta > i.Beta + 6)) return null;
+        double cb = Math.Cos(Rad(beta));
+        int zMin = (int)Math.Ceiling(17 * Math.Pow(cb, 3) - 1e-9);
+        int zr = (int)Math.Round(zSum / (i.U + 1));
+        int z1 = new[] { zr - 1, zr, zr + 1 }.Where(z => z >= zMin && zSum - z > z || (z >= zMin && i.U <= 1.0001 && zSum - z >= z))
+            .OrderBy(z => Math.Abs((double)(zSum - z) / z - i.U)).FirstOrDefault();
+        if (z1 == 0) return null;
+        int z2 = zSum - z1;
+        if (Math.Abs((double)z2 / z1 - i.U) / i.U > 0.04) return null;   // ГОСТ 2185: отклонение u не более 4 %
+        double x1 = 0, x2 = 0;
+        if (!helical)
+        {
+            double a0 = m * zSum / 2;
+            if (aw - a0 > 1e-9)
+            {
+                double alphaW = Math.Acos(a0 * Math.Cos(Rad(20)) / aw);
+                double xSum = (Inv(alphaW) - Inv(Rad(20))) * zSum / (2 * Math.Tan(Rad(20)));
+                if (xSum > 1.2) return null;
+                x1 = Math.Max(MinShift(z1), xSum / 2); x2 = xSum - x1;
+            }
+        }
+        return i with { Module = m, Z1 = z1, Z2 = z2, Beta = beta, Width = Math.Round(i.PsiBa * aw), X1 = x1, X2 = x2 };
+    }
+
     public static GearResult Run(GearInput i)
     {
         if (!(i.T1 > 0) || !double.IsFinite(i.T1)) throw new ArgumentException("Задайте момент на шестерне T1 > 0.");
@@ -220,61 +299,13 @@ public static class Gears
         if (!i.Pinion.Hard && !i.Wheel.Hard && i.Pinion.Hardness - i.Wheel.Hardness < 20)
             notes.Add("Твёрдость шестерни должна быть на 20…50 HB выше колеса — для равной долговечности и приработки.");
 
-        double m, beta = i.Beta, aw, x1, x2; int z1, z2; double b2;
         bool designed = !(i.Module > 0 && i.Z1 > 0 && i.Z2 > 0 && i.Width > 0);
-        if (designed)
-        {
-            // aw ≥ Ka·(u + 1)·∛(T2·KH/(ψba·u²·[σH]²)), T2 — Н·м. Ka = ∛(500·(ZE·ZH·Zε)²) — из той же формулы σH, что и проверка
-            // (ZE = 190, ZH = 2.49 / 2.42, Zε ≈ 0.87 / 0.78 для прямых / косых): 440 и 400 МПа^(1/3); KH = KA·KHβ·1.1 (динамика — с запасом).
-            double psiBd = 0.5 * i.PsiBa * (i.U + 1);
-            double khb = KHBeta(psiBd, i.Placement, hard);
-            double t2 = i.T1 * i.U;
-            double ka = helical ? 400 : 440;
-            double awReq = ka * (i.U + 1) * Math.Cbrt(t2 * khb * 1.1 * i.KA / (i.PsiBa * i.U * i.U * allowH * allowH));
-            aw = CentreDistances.FirstOrDefault(a => a >= awReq);
-            if (aw == 0) aw = Math.Ceiling(awReq / 10) * 10;
-            // Модуль ≈ 0.01…0.02·aw (меньше — для улучшенных колёс), не меньше 1.5 мм для силовых передач.
-            double mTarget = Math.Max(1.5, (hard ? 0.016 : 0.0125) * aw);
-            m = Modules.FirstOrDefault(x => x >= mTarget - 1e-9);
-            if (m == 0) throw new ArgumentException($"Момент слишком велик для одной ступени: требуется aw ≈ {awReq:0} мм, модуль больше {Modules[^1]} мм. Разбейте передаточное число на ступени или повысьте твёрдость.");
-            double cosB = Math.Cos(Rad(beta));
-            int zSum = (int)Math.Floor(2 * aw * cosB / m);
-            if (helical) beta = Math.Acos(zSum * m / (2 * aw)) * 180 / Math.PI;
-            z1 = (int)Math.Round(zSum / (i.U + 1));
-            int zMin = (int)Math.Ceiling(17 * Math.Pow(Math.Cos(Rad(beta)), 3));
-            if (z1 < zMin) { z1 = zMin; notes.Add($"z1 увеличено до {zMin} — без подрезания ножки зуба."); }
-            z2 = zSum - z1;
-            x1 = x2 = 0;
-            if (!helical)
-            {
-                // Прямозубая: стандартное aw получаем смещением xΣ (ГОСТ 16532): inv αw = inv α + 2·xΣ·tg α/(z1 + z2).
-                double a0 = m * (z1 + z2) / 2;
-                if (aw - a0 > 1e-9)
-                {
-                    double alphaW = Math.Acos(a0 * Math.Cos(Rad(20)) / aw);
-                    double xSum = (Inv(alphaW) - Inv(Rad(20))) * (z1 + z2) / (2 * Math.Tan(Rad(20)));
-                    if (xSum <= 1.2)
-                    {
-                        x1 = Math.Max(MinShift(z1), xSum / 2); x2 = xSum - x1;
-                        notes.Add($"Смещение для стандартного aw = {aw:0} мм: x1 = {x1:0.###}, x2 = {x2:0.###} (xΣ = {xSum:0.###}).");
-                    }
-                    else
-                    {
-                        notes.Add($"Прямозубая: 2·aw/m не целое — aw = {a0:0.##} мм вместо {aw:0}; смещение xΣ = {xSum:0.##} слишком велико.");
-                        aw = a0;
-                    }
-                }
-            }
-            b2 = Math.Round(i.PsiBa * aw);
-            notes.Add($"Требуемое aw = {awReq:0.#} мм → стандартное {aw:0} мм (ГОСТ 2185); m = {m} мм (ГОСТ 9563).");
-        }
-        else
-        {
-            m = i.Module; z1 = i.Z1; z2 = i.Z2; b2 = i.Width; x1 = i.X1; x2 = i.X2;
-            aw = 0;   // ниже — по смещению
-            if (x1 < MinShift(z1 / Math.Pow(Math.Cos(Rad(beta)), 3)) - 1e-9)
-                notes.Add($"x1 = {x1:0.##} меньше наименьшего {MinShift(z1 / Math.Pow(Math.Cos(Rad(beta)), 3)):0.##} — подрезание ножки зуба шестерни.");
-        }
+        if (designed) return Design(i, allowH, hard, notes);
+
+        double m = i.Module, beta = i.Beta, aw = 0, x1 = i.X1, x2 = i.X2, b2 = i.Width;   // aw — ниже, по смещению
+        int z1 = i.Z1, z2 = i.Z2;
+        if (x1 < MinShift(z1 / Math.Pow(Math.Cos(Rad(beta)), 3)) - 1e-9)
+            notes.Add($"x1 = {x1:0.##} меньше наименьшего {MinShift(z1 / Math.Pow(Math.Cos(Rad(beta)), 3)):0.##} — подрезание ножки зуба шестерни.");
 
         double cb = Math.Cos(Rad(beta));
         double d1 = m * z1 / cb, d2 = m * z2 / cb, b1 = b2 + 5;
@@ -284,8 +315,10 @@ public static class Gears
         double aRef = (d1 + d2) / 2;
         double alphaTw = InvInverse(Inv(alphaT) + 2 * (x1 + x2) * Math.Tan(Rad(20)) / (z1 + z2));
         double awCalc = aRef * Math.Cos(alphaT) / Math.Cos(alphaTw);
-        if (designed && Math.Abs(awCalc - aw) < 0.5) awCalc = aw;    // проект: aw — точно стандартное (без погрешности округления)
         aw = awCalc;
+        // Подбор задаёт смещение под стандартное aw: убираем погрешность округления, чтобы aw было точно из ряда.
+        var std = CentreDistances.FirstOrDefault(a => Math.Abs(a - aw) < 1e-6 * a);
+        if (std > 0) aw = std;
         double dy = (x1 + x2) - (aw - aRef) / m;                   // уравнительное смещение
         double da1 = d1 + 2 * m * (1 + x1 - dy), da2 = d2 + 2 * m * (1 + x2 - dy);
         double df1 = d1 - 2 * m * (1.25 - x1), df2 = d2 - 2 * m * (1.25 - x2);
@@ -293,7 +326,10 @@ public static class Gears
         double v = Math.PI * d1 * i.N1 / 60000;
         int acc = Accuracy(v, helical);
         double ft = 2000 * i.T1 / d1;
-        double fr = ft * Math.Tan(alphaT), fa = ft * Math.Tan(Rad(beta));
+        // Радиальная сила — по рабочему углу зацепления и начальной окружности dw1 = 2aw/(u + 1) (ГОСТ 21354):
+        // Fr = 2T/dw1·tg αtw. Без смещения αtw = αt, dw1 = d1 — прежняя формула Ft·tg αt.
+        double dw1 = 2 * aw / (u + 1);
+        double fr = 2000 * i.T1 / dw1 * Math.Tan(alphaTw), fa = ft * Math.Tan(Rad(beta));
         // Торцовое перекрытие по окружностям вершин и основным окружностям.
         double db1 = d1 * Math.Cos(alphaT), db2 = d2 * Math.Cos(alphaT);
         double epsA = (Math.Sqrt(da1 * da1 - db1 * db1) + Math.Sqrt(da2 * da2 - db2 * db2) - 2 * aw * Math.Sin(alphaTw))
@@ -328,28 +364,6 @@ public static class Gears
         double sigmaF2 = yfs2 * yBeta * yEps * ft * kf / (b2 * m);
         double sigmaF1 = sigmaF2 * yfs1 / yfs2;
         double af1 = AllowableBending(i.Pinion, cyc1), af2 = AllowableBending(i.Wheel, cyc2);
-
-        // Проектировочный расчёт: если по изгибу модуля мало — следующий стандартный при том же aw.
-        if (designed && (sigmaF1 > af1 || sigmaF2 > af2) && Modules.FirstOrDefault(x => x > m + 1e-9) is var next && next > 0)
-        {
-            double cosB0 = Math.Cos(Rad(i.Beta));
-            int zs = (int)Math.Floor(2 * aw * cosB0 / next);
-            double bn = i.Beta > 0 ? Math.Acos(Math.Min(1, zs * next / (2 * aw))) * 180 / Math.PI : 0;
-            int zn1 = (int)Math.Round(zs / (i.U + 1));
-            if (zn1 >= 17 * Math.Pow(Math.Cos(Rad(bn)), 3) && zs - zn1 > zn1)
-            {
-                double xs = 0;
-                if (i.Beta <= 0 && aw - next * zs / 2 > 1e-9)
-                    xs = (Inv(Math.Acos(next * zs / 2 * Math.Cos(Rad(20)) / aw)) - Inv(Rad(20))) * zs / (2 * Math.Tan(Rad(20)));
-                double xn1 = Math.Max(MinShift(zn1), xs / 2);
-                var r = Run(i with { Module = next, Z1 = zn1, Z2 = zs - zn1, Width = b2, Beta = bn, X1 = xn1, X2 = xs - xn1 });
-                return r with
-                {
-                    Designed = true,
-                    Notes = notes.Where(n => n.StartsWith("Требуемое")).Append($"Модуль увеличен до {next} мм по изгибной прочности.").Concat(r.Notes).ToList(),
-                };
-            }
-        }
 
         if (sigmaH < 0.8 * allowH && !designed) notes.Add($"Недогрузка по контакту {100 * (1 - sigmaH / allowH):0} % — передачу можно уменьшить.");
         if (sigmaH > allowH * 1.05) notes.Add("Контактная прочность не обеспечена: увеличьте aw (модуль, числа зубьев), ширину или твёрдость.");

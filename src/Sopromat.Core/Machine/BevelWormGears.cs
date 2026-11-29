@@ -276,8 +276,8 @@ public static class WormGears
             return Check(i, i.Module, i.Z1, i.Z2, i.X, designed: false);
         }
 
-        int z1 = Starts(i.U), z2 = (int)Math.Round(z1 * i.U);
-        if (z2 < 28) { z2 = 28; }
+        int z1 = Starts(i.U), z2Nominal = Math.Max(28, (int)Math.Round(z1 * i.U));
+        int z2 = z2Nominal;
         // Предварительно: η ≈ 0.95·(1 − 0.4/… ), [σH] при vs ≈ 4 м/с; aw = (z2/q + 1)·∛((170/((z2/q)·[σH]))²·T2·K).
         double eta0 = z1 switch { 1 => 0.75, 2 => 0.82, _ => 0.87 };
         double t2 = i.T1 * i.U * eta0 * 1000;
@@ -285,20 +285,27 @@ public static class WormGears
         double allow0 = AllowableContact(i.Material, 4, cycles);
         double ratio = z2 / i.Q;
         double awReq = (ratio + 1) * Math.Cbrt(Math.Pow(170 / (ratio * allow0), 2) * t2 * 1.1);
+        // Стандартные aw (ГОСТ 2144) по возрастанию; для каждого — модуль из ряда и смещение |x| ≤ 1. Если при
+        // заданном z2 в ряд не попасть (aw = m·(q + z2)/2 «перескакивает» стандартные значения), z2 меняется на ±1…2
+        // зуба — фактическое u остаётся в пределах 4 %.
+        var z2s = new[] { 0, 1, -1, 2, -2 }.Select(d => z2Nominal + d)
+            .Where(z => z >= 28 && Math.Abs((double)z / z1 - i.U) / i.U <= 0.04).ToList();
         WormResult? last = null;
         foreach (double aw in CentreDistances.Where(a => a >= awReq * 0.9))
-        {
-            double mCalc = 2 * aw / (i.Q + z2);
-            foreach (double m in Modules.Where(x => x <= mCalc * 1.1 && x >= mCalc * 0.85).OrderBy(x => Math.Abs(x - mCalc)))
+            foreach (int zz in z2s)
             {
-                double x = aw / m - 0.5 * (i.Q + z2);
-                if (Math.Abs(x) > 1) continue;
-                var r = Check(i, m, z1, z2, x, designed: true, awStd: aw);
-                last = r;
-                if (r.Ok) return r with { Notes = r.Notes.Prepend($"Требуемое aw ≈ {awReq:0} мм → стандартное {aw:0} мм (ГОСТ 2144), m = {m} мм, x = {x:0.###}.").ToList() };
+                double mCalc = 2 * aw / (i.Q + zz);
+                foreach (double m in Modules.Where(x => x <= mCalc * 1.1 && x >= mCalc * 0.85).OrderBy(x => Math.Abs(x - mCalc)))
+                {
+                    double x = aw / m - 0.5 * (i.Q + zz);
+                    if (Math.Abs(x) > 1) continue;
+                    var r = Check(i, m, z1, zz, x, designed: true, awStd: aw);
+                    last = r;
+                    if (r.Ok) return r with { Notes = r.Notes.Prepend($"Требуемое aw ≈ {awReq:0} мм → стандартное {aw:0} мм (ГОСТ 2144), m = {m} мм, z2 = {zz}, x = {x:0.###}.").ToList() };
+                }
             }
-        }
-        if (last is not null) return last;
+        if (last is not null)
+            return last with { Notes = last.Notes.Prepend($"Передача не проходит даже при aw = {last.Aw:0} мм: возьмите более прочный венец, меньшее u или две ступени.").ToList() };
         double mMin = Modules.FirstOrDefault(m => m >= 2 * awReq / (i.Q + z2));
         if (mMin == 0) throw new ArgumentException($"Момент слишком велик для червячной передачи: требуется aw ≈ {awReq:0} мм > {CentreDistances[^1]} мм.");
         return Check(i, mMin, z1, z2, 0, designed: true);

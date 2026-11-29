@@ -34,7 +34,7 @@ public class MachineUiTests
         Dispatcher.UIThread.RunJobs();
         Assert.NotNull(w.GearResult);
         Assert.True(w.GearResult!.Designed && w.GearResult.Ok);
-        Assert.Equal(200, w.GearResult.Aw, 9);                 // T1 = 120 Н·м, u = 4, HB 280/250, прямозубая
+        Assert.Equal(180, w.GearResult.Aw, 9);                 // T1 = 120 Н·м, u = 4, HB 280/250, прямозубая: наименьшее прошедшее проверку
         TestShots.Shot(w, "machine-gears");
 
         w.Tabs.SelectedIndex = 4;

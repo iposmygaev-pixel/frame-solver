@@ -232,6 +232,61 @@ public class SolverPropertyTests
             }
     }
 
+    public static IEnumerable<object[]> StabilitySeeds => Seeds(3001, 60);
+
+    /// <summary>
+    /// Устойчивость: удвоение всех нагрузок вдвое уменьшает критический множитель, зеркальная схема даёт тот же
+    /// множитель; множитель — конечное положительное число или null (нет сжатых стержней).
+    /// </summary>
+    [Theory, MemberData(nameof(StabilitySeeds))]
+    public void Stability_ScalesWithLoad_AndIsMirrorInvariant(int seed)
+    {
+        var m = RandomFrame(seed);
+        if (TrySolve(m) is not { } lin) return;
+        var st = StabilityAnalysis.Run(m, lin);
+        var m2 = RandomFrame(seed);
+        foreach (var c in m2.LoadCases) c.Loads = c.Loads.Select(l => l.Scaled(2)).ToList();
+        var st2 = StabilityAnalysis.Run(m2, StaticAnalysis.Run(m2));
+        var w = RandomFrame(seed);
+        foreach (var n in w.Nodes) n.X = -n.X;
+        foreach (var s in w.Supports) s.Angle = -s.Angle;
+        foreach (var c in w.LoadCases)
+            foreach (var l in c.Loads)
+                switch (l)
+                {
+                    case NodalLoad p: p.Fx = -p.Fx; p.Mz = -p.Mz; break;
+                    case BarPointLoad p when p.Axes == LoadAxes.Global: p.Fx = -p.Fx; p.Mz = -p.Mz; break;
+                    case BarPointLoad p: p.Fy = -p.Fy; p.Mz = -p.Mz; break;
+                    case BarDistributedLoad d when d.Direction is LoadDirection.GlobalX or LoadDirection.LocalY: d.Q1 = -d.Q1; d.Q2 = -d.Q2; break;
+                }
+        var stw = StabilityAnalysis.Run(w, StaticAnalysis.Run(w));
+        for (int i = 0; i < st.Count; i++)
+        {
+            Assert.Equal(st[i].CriticalFactor is null, st2[i].CriticalFactor is null);
+            Assert.Equal(st[i].CriticalFactor is null, stw[i].CriticalFactor is null);
+            if (st[i].CriticalFactor is not { } f) continue;
+            Assert.True(double.IsFinite(f) && f > 0, $"seed {seed}: λ = {f}");
+            Assert.True(Math.Abs(st2[i].CriticalFactor!.Value - f / 2) < 1e-6 * f, $"seed {seed}: λ(2P) = {st2[i].CriticalFactor} ≠ {f / 2}");
+            Assert.True(Math.Abs(stw[i].CriticalFactor!.Value - f) < 1e-6 * f, $"seed {seed}: зеркальная λ = {stw[i].CriticalFactor} ≠ {f}");
+        }
+    }
+
+    /// <summary>Генератор действительно даёт рабочие схемы: проверки свойств выше не проходят «вхолостую».</summary>
+    [Fact]
+    public void RandomFrames_AreMostlySolvable_AndOftenHaveCompression()
+    {
+        int solved = 0, buckling = 0;
+        foreach (int seed in Enumerable.Range(1, 150))
+        {
+            var m = RandomFrame(seed);
+            if (TrySolve(m) is not { } lin) continue;
+            solved++;
+            if (StabilityAnalysis.Run(m, lin).Any(r => r.CriticalFactor is not null)) buckling++;
+        }
+        Assert.True(solved >= 50, $"решено {solved} из 150");
+        Assert.True(buckling >= 25, $"с потерей устойчивости {buckling}");
+    }
+
     // ---------- Изменяемые системы, которые раньше проходили разложение ----------
 
     /// <summary>
