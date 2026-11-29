@@ -49,5 +49,5 @@ public static class Units
 
     /// <summary>Разбор числа: принимает и точку, и запятую.</summary>
     public static bool TryParse(string? text, out double value) =>
-        double.TryParse((text ?? "").Trim().Replace(',', '.'), NumberStyles.Float, Culture, out value);
+        double.TryParse((text ?? "").Trim().Replace(',', '.'), NumberStyles.Float, Culture, out value) && double.IsFinite(value);
 }

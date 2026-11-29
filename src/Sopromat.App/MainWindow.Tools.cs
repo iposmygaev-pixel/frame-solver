@@ -128,7 +128,9 @@ public partial class MainWindow
         if (p.Count > 0) p.Add(new Border { Width = 1, Background = Palette.Separator, Margin = new Thickness(10, 2) });
         AddLabel($"Шаг сетки, {L.Label}");
         var steps = Current.GridSteps.Select(x => x.ToString(Culture)).ToList();
-        var stepBox = new ComboBox { ItemsSource = steps, Width = 80, SelectedItem = L.From(s.GridStep).ToString(Culture) };
+        double shown = L.From(s.GridStep);   // сравнение с допуском: перевод единиц даёт 50.000000000000007 и т. п.
+        int nearest = Array.FindIndex(Current.GridSteps, x => Math.Abs(x - shown) <= 1e-9 * Math.Max(1, x));
+        var stepBox = new ComboBox { ItemsSource = steps, Width = 80, SelectedIndex = nearest };
         stepBox.SelectionChanged += (_, _) =>
         {
             if (TryParse(stepBox.SelectedItem as string, out double v)) { s.GridStep = L.To(v); Scheme.InvalidateVisual(); }

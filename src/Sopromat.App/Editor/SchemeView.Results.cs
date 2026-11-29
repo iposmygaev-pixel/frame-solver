@@ -16,7 +16,7 @@ public sealed partial class SchemeView
     private void DrawDiagrams(DrawingContext ctx, LoadCaseResult result)
     {
         var quantity = View switch { ResultView.N => Quantity.N, ResultView.Q => Quantity.Q, _ => Quantity.M };
-        var (color, unit) = DiagramStyle[View];
+        var (color, unit) = DiagramStyle(View);
         var fill = new SolidColorBrush(Color.FromArgb(55, color.R, color.G, color.B));
         var outline = new Pen(new SolidColorBrush(color), 1.4);
         var hatch = new Pen(new SolidColorBrush(Color.FromArgb(110, color.R, color.G, color.B)), 0.8);
@@ -129,7 +129,7 @@ public sealed partial class SchemeView
             _envelope = Envelope.Of(all, quantity);
             _envelopeKey = (all, quantity);
         }
-        var (color, unit) = DiagramStyle[View];
+        var (color, unit) = DiagramStyle(View);
         var fill = new SolidColorBrush(Color.FromArgb(45, color.R, color.G, color.B));
         var maxPen = new Pen(new SolidColorBrush(color), 1.5);
         var minPen = new Pen(new SolidColorBrush(color), 1.5, new DashStyle(new double[] { 5, 3 }, 0));

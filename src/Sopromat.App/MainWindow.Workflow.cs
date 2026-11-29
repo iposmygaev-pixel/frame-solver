@@ -226,7 +226,7 @@ public partial class MainWindow
     {
         var m = _doc.Model;
         var st = new Dictionary<WorkStep, StepStatus>();
-        bool mechanism = _doc.Error?.Contains("изменяема") == true;
+        bool mechanism = _doc.IsMechanism;
 
         st[WorkStep.Geometry] = m.Bars.Count == 0
             ? new(Mark.Todo, "Начертите стержни")

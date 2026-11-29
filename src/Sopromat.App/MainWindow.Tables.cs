@@ -100,7 +100,7 @@ public partial class MainWindow
             .Text("M max", "MMax", true, 76).Text("x", "XMax", true, 50).Text("M min", "MMin", true, 76).Text("x", "XMin", true, 50)
             .Text("|w| мм", "WMax", true, 60);
 
-        var strengthGrid = GridFactory.Grid(_strength, readOnly: true).Text("Ст.", "Bar", true, 48)
+        var strengthGrid = _strengthGrid = GridFactory.Grid(_strength, readOnly: true).Text("Ст.", "Bar", true, 48)
             .Text("Статус", "Status", true, 150)
             .Text("K = σ/[σ]", "K", true, 90).Text("n факт", "Safety", true, 80)
             .Text("σmax, МПа", "Sigma", true, 110).Text("[σ], МПа", "Allowable", true, 90)
@@ -319,29 +319,44 @@ public partial class MainWindow
         _doc.Edit(m => m.AddMaterial(Catalog.Materials[k].Clone()));
     }
 
-    /// <summary>Подбор наименьшего по массе профиля для выбранного в таблице сечения.</summary>
+    /// <summary>
+    /// Сечение для подбора: строка таблицы прочности или сечений, выделенный стержень;
+    /// если ничего не выбрано — сечение самого нагруженного стержня.
+    /// </summary>
+    private int? ProfileTarget()
+    {
+        var m = _doc.Model;
+        int? SectionOfBar(int barId) => _doc.Index.Bars.GetValueOrDefault(barId)?.SectionId;
+        if (CurrentPanel == PanelKey.Strength && _strengthGrid.SelectedItem is StrengthRow sr) return SectionOfBar(sr.Bar);
+        if (CurrentPanel == PanelKey.Sections && _sectionsGrid.SelectedItem is SectionRow row) return row.Id;
+        if (_doc.Selected is Selection.BarSel bs) return SectionOfBar(bs.Id);
+        var worst = _doc.Strength.Where(s => s.Status != StrengthStatus.NoData).MaxBy(s => s.Utilization);
+        return worst?.SectionId ?? m.Bars.FirstOrDefault()?.SectionId;
+    }
+
+    /// <summary>Подбор наименьшего по массе профиля для сечения (все стержни с этим сечением).</summary>
     private async void SelectProfileForSection()
     {
-        if (_sectionsGrid.SelectedItem is not SectionRow row) { ShowMessage("Выберите сечение в таблице.", error: true); return; }
         if (_doc.IsCalculating) { ShowMessage("Идёт расчёт — повторите подбор после его завершения.", error: true); return; }
         if (_doc.Result is null) { ShowMessage("Подбор невозможен: расчёт не выполнен. " + _doc.Error, error: true); return; }
-        if (_doc.Model.Bars.All(b => b.SectionId != row.Id)) { ShowMessage("Это сечение не назначено ни одному стержню.", error: true); return; }
-        var section = _doc.Model.Sections.First(s => s.Id == row.Id);
+        var used = _doc.Model.Sections.Where(s => _doc.Model.Bars.Any(b => b.SectionId == s.Id)).ToList();
+        int target = ProfileTarget() ?? used[0].Id;
+        int pick = await Dialogs.Choose(this, "Подбор профиля", "Какое сечение подобрать (меняется у всех стержней с этим сечением):",
+            used.Select(s => $"{s.Id}: {s.Name}  — стержней: {_doc.Model.Bars.Count(b => b.SectionId == s.Id)}").ToList(),
+            Math.Max(0, used.FindIndex(s => s.Id == target)));
+        if (pick < 0) return;
+        var section = used[pick];
         var families = Catalog.Families.ToList();
         int k = await Dialogs.Choose(this, "Подбор профиля", $"Подобрать «{section.Name}» из семейства:", families.Select(f => f.Name).ToList(),
             Math.Max(0, families.IndexOf(Catalog.FamilyOf(section) ?? families[0])));
         if (k < 0) return;
-        var chosen = StrengthCheck.SelectProfile(_doc.Model, row.Id, families[k].Profiles);
+        var chosen = StrengthCheck.SelectProfile(_doc.Model, section.Id, families[k].Profiles);
         if (chosen is null)
         {
             ShowMessage($"В семействе «{families[k].Name}» нет профиля, удовлетворяющего условию прочности.", error: true);
             return;
         }
-        _doc.Edit(m =>
-        {
-            var s = m.Sections.First(x => x.Id == row.Id);
-            s.Name = chosen.Name; s.A = chosen.A; s.I = chosen.I; s.W = chosen.W;
-        });
+        _doc.Edit(m => m.Sections.First(x => x.Id == section.Id).CopyPropertiesFrom(chosen));
         ShowMessage($"Подобрано: {chosen.Name} (для всех стержней с этим сечением).");
     }
 

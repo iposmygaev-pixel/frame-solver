@@ -323,6 +323,64 @@ public class UiTests
     }
 
     [AvaloniaFact]
+    public void TableInput_RejectsNonFiniteNumbersAndMissingReferences()
+    {
+        var w = Open();
+        var doc = w.Document;
+        doc.LoadModel(Examples.PortalFrame());
+        double x = doc.Model.Nodes[1].X;
+        foreach (var bad in new[] { "NaN", "Infinity", "1e400", "∞" })
+            new Sopromat.App.Tables.NodeRow(doc, doc.Model.Nodes[1].Id).X = bad;
+        Assert.Equal(x, doc.Model.Nodes[1].X);
+
+        // Нагрузка на несуществующий узел/стержень и сочетание с несуществующим загружением не принимаются.
+        doc.Edit(m => m.LoadCases[0].Loads.Insert(0, new Sopromat.Core.Model.NodalLoad(2, 1000, 0, 0)));
+        new Sopromat.App.Tables.NodalLoadRow(doc, doc.Model.LoadCases[0].Id, 0).Node = "99";
+        Assert.Equal(2, ((Sopromat.Core.Model.NodalLoad)doc.Model.LoadCases[0].Loads[0]).NodeId);
+        var combo = doc.Model.Combinations[0];
+        string formula = new Sopromat.App.Tables.CombinationRow(doc, combo.Id).Formula;
+        new Sopromat.App.Tables.CombinationRow(doc, combo.Id).Formula = "1.2*1 + 1*77";
+        Assert.Equal(formula, new Sopromat.App.Tables.CombinationRow(doc, combo.Id).Formula);
+        Assert.Null(doc.Error);
+    }
+
+    [AvaloniaFact]
+    public void ClickOnNode_DoesNotSnapItToGrid_DragDoes()
+    {
+        var w = Open();
+        var doc = w.Document;
+        doc.LoadModel(Examples.PortalFrame());          // узлы (0,0) (0,5) (12,5) (12,0)
+        Dispatcher.UIThread.RunJobs();
+        w.SelectTool(Tool.Select);
+        doc.Edit(m => m.Nodes.First(n => n.Id == 3).X = 12.037);   // не на сетке
+
+        var p = w.SchemeControl.TranslatePoint(w.SchemeControl.WorldToView(12.037, 5), w)!.Value;
+        w.MouseMove(p);
+        w.MouseDown(p, MouseButton.Left);
+        w.MouseMove(p + new Point(2, 1));               // дрожание руки при щелчке
+        w.MouseUp(p + new Point(2, 1), MouseButton.Left);
+        Dispatcher.UIThread.RunJobs();
+        Assert.Equal(12.037, doc.Model.Nodes.First(n => n.Id == 3).X, 9);
+
+        Drag(w, (12.037, 5), (13, 5));                   // настоящее перетаскивание — на сетку
+        Assert.Equal(13, doc.Model.Nodes.First(n => n.Id == 3).X, 9);
+    }
+
+    [AvaloniaFact]
+    public void Mechanism_IsReportedWithNode()
+    {
+        var w = Open();
+        var doc = w.Document;
+        doc.LoadModel(Examples.ContinuousBeam());
+        doc.Edit(m => { foreach (var s in m.Supports) { s.FixX = false; s.FixRz = false; } });   // только катки
+        Assert.True(doc.IsMechanism);
+        Assert.Contains(doc.MechanismNode!.Value, doc.Model.Nodes.Select(n => n.Id));
+        Shot(w, "mechanism");
+        doc.Undo();
+        Assert.False(doc.IsMechanism);
+    }
+
+    [AvaloniaFact]
     public void Examples_RenderAllViews()
     {
         var w = Open();

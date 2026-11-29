@@ -33,11 +33,12 @@ public sealed partial class SchemeView : Control
     private IPen DeformPen => C.DeformPen;
     private static readonly Typeface Font = new(FontFamily.Default);
 
-    private Dictionary<ResultView, (Color color, Sopromat.Project.Unit unit)> DiagramStyle => new()
+    /// <summary>Цвет и единица эпюры N, Q или M.</summary>
+    private (Color color, Sopromat.Project.Unit unit) DiagramStyle(ResultView view) => view switch
     {
-        [ResultView.N] = (C.DiagramN, Units.F),
-        [ResultView.Q] = (C.DiagramQ, Units.F),
-        [ResultView.M] = (C.DiagramM, Units.Mo),
+        ResultView.N => (C.DiagramN, Units.F),
+        ResultView.Q => (C.DiagramQ, Units.F),
+        _ => (C.DiagramM, Units.Mo),
     };
 
     private EditorDocument? _doc;
@@ -54,13 +55,16 @@ public sealed partial class SchemeView : Control
     private Point? _panStart;
     private bool _panMoved;
     private int? _dragNode;
+    private Point _dragPress;
+    /// <summary>Узел начинает двигаться, только когда мышь ушла дальше этого расстояния (щелчок не сдвигает узел на сетку).</summary>
+    private const double DragThreshold = 4;
     private Point? _boxStart;
     private bool _boxAdd;
     private (double x, double y)? _dragTarget;
     private readonly List<(Point anchor, int caseId, int index)> _loadAnchors = new();
 
     public ToolSettings Settings { get; set; } = new();
-    public ResultView View { get; set; } = ResultView.M;
+    public ResultView View { get; set; } = ResultView.None;
     public bool ShowReactions { get; set; } = true;
     public bool ShowLoads { get; set; } = true;
     public bool ShowNodeIds { get; set; } = true;
@@ -307,7 +311,7 @@ public sealed partial class SchemeView : Control
             }
             if (shift && hit is Selection.NodeSel or Selection.BarSel) { _doc.Toggle(hit); return; }
             _doc.Select(hit);
-            if (hit is Selection.NodeSel ns) { _dragNode = ns.Id; _dragTarget = null; e.Pointer.Capture(this); }
+            if (hit is Selection.NodeSel ns) { _dragNode = ns.Id; _dragTarget = null; _dragPress = pt; e.Pointer.Capture(this); }
             return;
         }
 
@@ -327,7 +331,7 @@ public sealed partial class SchemeView : Control
             _panStart = pt;
         }
         _mouse = pt;
-        if (_dragNode is { } id) _dragTarget = Snap(pt, id);
+        if (_dragNode is { } id && (_dragTarget is not null || Dist(pt, _dragPress) > DragThreshold)) _dragTarget = Snap(pt, id);
         var (wx, wy) = ToWorld(pt);
         CursorMoved?.Invoke(wx, wy);
         InvalidateVisual();

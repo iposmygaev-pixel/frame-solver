@@ -168,8 +168,9 @@ public partial class MainWindow
                 Report.PdfReport.Write(stream, _doc, _doc.FilePath is null ? "Новый проект" : Path.GetFileName(_doc.FilePath));
             ShowMessage($"Отчёт сохранён: {path}");
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        catch (Exception ex)
         {
+            // Любая ошибка записи или построения отчёта — сообщение, а не тихий сбой фоновой задачи.
             ShowMessage($"Не удалось сохранить отчёт: {ex.Message}", error: true);
         }
     }
@@ -184,8 +185,15 @@ public partial class MainWindow
             FileTypeChoices = new[] { new FilePickerFileType("CSV (Excel)") { Patterns = new[] { "*.csv" } } },
         });
         if (file?.TryGetLocalPath() is not { } path) return;
-        File.WriteAllText(path, ResultsCsv.Build(_doc.Model, _doc.Result), new UTF8Encoding(true));
-        ShowMessage($"Результаты записаны: {path}");
+        try
+        {
+            File.WriteAllText(path, ResultsCsv.Build(_doc.Model, _doc.Result), new UTF8Encoding(true));
+            ShowMessage($"Результаты записаны: {path}");
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            ShowMessage($"Не удалось записать CSV: {ex.Message}", error: true);
+        }
     }
 
     private async void LoadExample(string key)
@@ -194,13 +202,6 @@ public partial class MainWindow
         _doc.LoadModel(Examples.All[key]());
     }
 
-    private void OnExit(object? sender, RoutedEventArgs e) => Close();
-    private void OnUndo(object? sender, RoutedEventArgs e) => _doc.Undo();
-    private void OnRedo(object? sender, RoutedEventArgs e) => _doc.Redo();
-    private void OnDelete(object? sender, RoutedEventArgs e) => _doc.DeleteSelected();
-    private void OnFit(object? sender, RoutedEventArgs e) => Scheme.FitAll();
-    private void OnDiagramBigger(object? sender, RoutedEventArgs e) { Scheme.DiagramScale *= 1.4; Scheme.InvalidateVisual(); }
-    private void OnDiagramSmaller(object? sender, RoutedEventArgs e) { Scheme.DiagramScale /= 1.4; Scheme.InvalidateVisual(); }
 
     private async void OnHelpWorkflow(object? sender, RoutedEventArgs e) => await Dialogs.Info(this, "Порядок работы", """
         Работа идёт по шагам — слева в панели «Ход работы» и вкладками ленты сверху.

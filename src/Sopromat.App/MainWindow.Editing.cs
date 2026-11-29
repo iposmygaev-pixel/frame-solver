@@ -37,6 +37,8 @@ public partial class MainWindow
     private static Dialogs.FormCheck[] CopyChecks() =>
         new[] { new Dialogs.FormCheck("Копировать нагрузки (все загружения)", true), new Dialogs.FormCheck("Копировать опоры", true) };
 
+    private const int MaxArrayCopies = 500;
+
     private async void ArrayCommand()
     {
         if (!RequireSelection()) return;
@@ -46,9 +48,10 @@ public partial class MainWindow
             new[] { new Dialogs.FormField($"Сдвиг по X, {L.Label}", N(L.From(width > 0 ? width : L.To(Current.DefaultGridStep * 10)))), new Dialogs.FormField($"Сдвиг по Y, {L.Label}", "0"), new Dialogs.FormField("Число копий", "1") },
             checks: CopyChecks());
         if (r is null) return;
-        if (!TryParse(r.Values[0], out double dx) || !TryParse(r.Values[1], out double dy) || !int.TryParse(r.Values[2], out int count))
+        if (!TryParse(r.Values[0], out double dx) || !TryParse(r.Values[1], out double dy) ||
+            !int.TryParse(r.Values[2], out int count) || count is < 1 or > MaxArrayCopies)
         {
-            ShowMessage("Неверные параметры массива.", error: true);
+            ShowMessage($"Неверные параметры массива (число копий — от 1 до {MaxArrayCopies}).", error: true);
             return;
         }
         dx = L.To(dx); dy = L.To(dy);
@@ -65,7 +68,7 @@ public partial class MainWindow
     private async void MirrorCommand()
     {
         if (!RequireSelection()) return;
-        var (_, _, maxX, maxY) = SelectionBounds();
+        var (_, _, maxX, _) = SelectionBounds();
         var r = await Dialogs.Form(this, "Зеркало", "Зеркальная копия выделенного. Нагрузки и наклонные опоры отражаются вместе с геометрией.",
             new[] { new Dialogs.FormField($"Положение оси, {L.Label}", N(L.From(maxX))) },
             new[] { new Dialogs.FormChoice("Ось", new[] { "Вертикальная (x = …)", "Горизонтальная (y = …)" }, 0) },
@@ -82,7 +85,6 @@ public partial class MainWindow
             _doc.SelectGroup(created.Nodes, created.Bars);
             ShowMessage($"Создано: узлов {created.Nodes.Count}, стержней {created.Bars.Count}.");
         }
-        _ = maxY;
     }
 
     private async void MoveCommand()

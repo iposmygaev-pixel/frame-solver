@@ -91,6 +91,18 @@ public class StrengthTests
     }
 
     [Fact]
+    public void SelectedProfile_CarriesAllProperties_IncludingIMin()
+    {
+        // Подбор меняет сечение целиком: Imin старого профиля не должен остаться для проверки устойчивости.
+        var (m, _, sec) = Beam();
+        var chosen = StrengthCheck.SelectProfile(m, sec.Id, Catalog.IBeams.Profiles)!;
+        sec.CopyPropertiesFrom(chosen);
+        Assert.Equal(chosen.IMin, sec.IMin);
+        Assert.Equal(chosen.W, sec.W);
+        Assert.True(sec.IMin > 0 && sec.IMin < sec.I);
+    }
+
+    [Fact]
     public void Selection_ReturnsNullWhenNothingFits()
     {
         var (m, _, sec) = Beam(-500e3);

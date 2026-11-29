@@ -8,6 +8,10 @@ public static class ModelValidator
     public static IReadOnlyList<string> Check(StructuralModel m)
     {
         var errors = new List<string>();
+        // Длины в сообщениях — в единицах проекта, как их вводит пользователь.
+        bool mm = m.Units == UnitPreset.Mechanical;
+        string unit = mm ? "мм" : "м";
+        string Len(double v) => (mm ? v * 1e3 : v).ToString("0.###", System.Globalization.CultureInfo.InvariantCulture);
         void Duplicates<T>(IEnumerable<T> items, Func<T, int> id, string what)
         {
             foreach (var g in items.GroupBy(id).Where(g => g.Count() > 1))
@@ -29,6 +33,8 @@ public static class ModelValidator
         var sections = m.Sections.Select(x => x.Id).ToHashSet();
 
         if (m.Bars.Count == 0) errors.Add("В схеме нет ни одного стержня.");
+        foreach (var n in m.Nodes.Where(n => !double.IsFinite(n.X) || !double.IsFinite(n.Y)))
+            errors.Add($"Узел {n.Id}: неверные координаты.");
 
         foreach (var x in m.Materials.Where(x => !(x.E > 0)))
             errors.Add($"Материал {x.Id}: модуль упругости должен быть положительным.");
@@ -94,7 +100,7 @@ public static class ModelValidator
                         if (!barLength.TryGetValue(p.BarId, out double lp))
                             errors.Add($"{where}: нагрузка на несуществующий стержень {p.BarId}.");
                         else if (p.Position < -1e-9 * lp || p.Position > lp * (1 + 1e-9))
-                            errors.Add($"{where}: точка приложения силы {p.Position:0.###} м вне стержня {p.BarId} (L = {lp:0.###} м).");
+                            errors.Add($"{where}: точка приложения силы {Len(p.Position)} {unit} вне стержня {p.BarId} (L = {Len(lp)} {unit}).");
                         break;
                     case BarDistributedLoad d:
                         if (!barLength.TryGetValue(d.BarId, out double ld))
@@ -103,7 +109,7 @@ public static class ModelValidator
                         {
                             double end = d.End ?? ld;
                             if (d.Start < -1e-9 * ld || end > ld * (1 + 1e-9) || end <= d.Start)
-                                errors.Add($"{where}: неверный участок распределённой нагрузки [{d.Start:0.###}; {end:0.###}] м на стержне {d.BarId} (L = {ld:0.###} м).");
+                                errors.Add($"{where}: неверный участок распределённой нагрузки [{Len(d.Start)}; {Len(end)}] {unit} на стержне {d.BarId} (L = {Len(ld)} {unit}).");
                         }
                         break;
                 }

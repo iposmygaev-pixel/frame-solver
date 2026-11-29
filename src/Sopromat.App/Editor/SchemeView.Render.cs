@@ -105,6 +105,15 @@ public sealed partial class SchemeView
             ctx.DrawRectangle(new SolidColorBrush(Color.FromArgb(30, color.R, color.G, color.B)), pen, new Rect(bs, _mouse).Normalize());
         }
 
+        // Изменяемая система: узел, которому не хватает связи.
+        if (!PrintMode && _doc.MechanismNode is { } mn && Ix.Nodes.TryGetValue(mn, out var mech))
+        {
+            var mp = ToScreen(mech.X, mech.Y);
+            var pen = new Pen(new SolidColorBrush(C.StressBad), 2, new DashStyle(new double[] { 3, 2 }, 0));
+            ctx.DrawEllipse(null, pen, mp, 14, 14);
+            Text(ctx, "не закреплён", mp + new Point(16, 4), 11, new SolidColorBrush(C.StressBad));
+        }
+
         DrawLegend(ctx, result);
         if (!PrintMode) DrawBanner(ctx);
     }

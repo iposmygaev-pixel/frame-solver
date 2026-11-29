@@ -40,6 +40,10 @@ public sealed class EditorDocument
     public IReadOnlyList<BarStrength> Strength { get; private set; } = Array.Empty<BarStrength>();
     /// <summary>Сообщение, почему расчёт не выполнен (схема не готова, изменяема и т. п.).</summary>
     public string? Error { get; private set; }
+    /// <summary>Система изменяема: узел, где не хватает связи (подсвечивается на схеме), иначе null.</summary>
+    public int? MechanismNode { get; private set; }
+    /// <summary>Расчёт не выполнен из-за изменяемости системы.</summary>
+    public bool IsMechanism => MechanismNode is not null;
 
     /// <summary>Отображаемое загружение (id) или сочетание (−id).</summary>
     public int ActiveKey { get; private set; } = 1;
@@ -260,7 +264,8 @@ public sealed class EditorDocument
         IReadOnlyList<BarStrength> Strength,
         string? Error,
         IReadOnlyDictionary<LoadCaseResult, IReadOnlyList<BarSummary>>? Summaries,
-        IReadOnlyList<BarBuckling>? Buckling = null);
+        IReadOnlyList<BarBuckling>? Buckling = null,
+        int? MechanismNode = null);
 
     private CancellationTokenSource? _stabilityCancel;
 
@@ -387,6 +392,7 @@ public sealed class EditorDocument
         Strength = o.Strength;
         Buckling = o.Buckling ?? Array.Empty<BarBuckling>();
         Error = o.Error;
+        MechanismNode = o.MechanismNode;
         _summaries = o.Summaries is null ? new() : new(o.Summaries);
     }
 
@@ -403,7 +409,7 @@ public sealed class EditorDocument
             return new Outcome(result, strength, error, summaries, buckling);
         }
         catch (ModelValidationException ex) { return Failure(string.Join(" ", ex.Errors)); }
-        catch (MechanismException ex) { return Failure(ex.Message); }
+        catch (MechanismException ex) { return Failure(ex.Message) with { MechanismNode = ex.NodeId }; }
         catch (Exception ex) when (ex is InvalidOperationException or ArgumentException or KeyNotFoundException
                                        or IndexOutOfRangeException or NullReferenceException)
         {

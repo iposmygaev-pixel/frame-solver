@@ -50,6 +50,7 @@ public partial class MainWindow : Window
     private TextBlock _stabilitySummary = null!;
     private TextBox _stabilityFactorBox = null!;
     private DataGrid _sectionsGrid = null!;
+    private DataGrid _strengthGrid = null!;
     private DataGrid _supportsGrid = null!;
     private TextBlock _strengthSummary = null!;
     private TextBox _safetyBox = null!;

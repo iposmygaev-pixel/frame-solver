@@ -73,6 +73,12 @@ public sealed class Section
     /// <summary>Копия с другим номером.</summary>
     public Section Clone(int id) => new(id, Name, A, I, W, IMin);
 
+    /// <summary>Заменить характеристики (название, A, I, W, Imin) характеристиками другого сечения, номер сохраняется.</summary>
+    public void CopyPropertiesFrom(Section source)
+    {
+        Name = source.Name; A = source.A; I = source.I; W = source.W; IMin = source.IMin;
+    }
+
     private static string Mm(double v) => (v * 1e3).ToString("0.#", System.Globalization.CultureInfo.InvariantCulture);
 
     /// <summary>Прямоугольник b×h (h — по направлению изгиба), м.</summary>

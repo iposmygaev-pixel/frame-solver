@@ -109,15 +109,10 @@ public static class StrengthCheck
         var section = work.Sections.First(s => s.Id == sectionId);
         foreach (var candidate in family.OrderBy(p => p.A))
         {
-            Assign(section, candidate);
+            section.CopyPropertiesFrom(candidate);
             var check = Run(work, StaticAnalysis.Run(work)).Where(b => b.SectionId == sectionId).ToList();
             if (check.Count > 0 && check.All(b => b.Status == StrengthStatus.Ok)) return candidate;
         }
         return null;
-    }
-
-    private static void Assign(Section target, Section source)
-    {
-        target.Name = source.Name; target.A = source.A; target.I = source.I; target.W = source.W;
     }
 }

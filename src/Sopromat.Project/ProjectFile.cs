@@ -63,10 +63,21 @@ public static class ProjectFile
         m.LoadCases.RemoveAll(x => x is null); m.Combinations.RemoveAll(x => x is null);
         foreach (var lc in m.LoadCases) { lc.Loads ??= new(); lc.Loads.RemoveAll(x => x is null); }
         foreach (var c in m.Combinations) { c.Terms ??= new(); c.Terms.RemoveAll(x => x is null); }
+        // "name": null в файле → пустое название (интерфейс и отчёт рассчитывают на строку).
+        foreach (var x in m.Materials) x.Name ??= "";
+        foreach (var x in m.Sections) x.Name ??= "";
+        foreach (var x in m.LoadCases) x.Name ??= "";
+        foreach (var x in m.Combinations) x.Name ??= "";
         return doc.Model;
     }
 
-    public static void Save(StructuralModel model, string path) => File.WriteAllText(path, Serialize(model));
+    /// <summary>Запись через временный файл: сбой посреди записи не портит существующий проект.</summary>
+    public static void Save(StructuralModel model, string path)
+    {
+        string temp = path + ".tmp";
+        File.WriteAllText(temp, Serialize(model));
+        File.Move(temp, path, overwrite: true);
+    }
 
     public static StructuralModel Load(string path) => Deserialize(File.ReadAllText(ResolvePath(path)));
 
