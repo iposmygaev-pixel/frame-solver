@@ -148,6 +148,15 @@ public static class StaticAnalysis
             }
 
             var eq = Equilibrium(loads, nodeById, elements, localLoads, reactions);
+            // Мгновенно изменяемая система проходит разложение (ведущий элемент — шум округления, но не ноль) и даёт
+            // «решение» с огромными усилиями, которое не уравновешивает нагрузку. Невязка больше 0.1 % приложенной
+            // нагрузки — не погрешность, а отказ: сообщаем об изменяемости вместо неверных чисел.
+            double applied = AppliedMagnitude(loads, elements, localLoads);
+            double size = Math.Max(1, nodes.Max(n => Math.Max(Math.Abs(n.X), Math.Abs(n.Y))));
+            if (applied > 0 && (Math.Abs(eq.Fx) + Math.Abs(eq.Fy) > 1e-3 * applied || Math.Abs(eq.Mz) > 1e-3 * applied * size))
+                throw new MechanismException($"Система мгновенно изменяема: при загружении «{name}» реакции не уравновешивают нагрузку " +
+                    $"(невязка {Math.Abs(eq.Fx) + Math.Abs(eq.Fy):0.#} Н, {Math.Abs(eq.Mz):0.#} Н·м). Проверьте опоры и шарниры: " +
+                    "узел на одном шарнирном стержне, три шарнира на одной прямой, опорные связи, пересекающиеся в одной точке.");
             // Масштаб невязки — наибольшие силы в схеме: и реакции, и усилия в стержнях (у длинных ферм пояса
             // нагружены в сотни раз сильнее опор, и округление считается от них).
             double internalMax = bars.Values.Count == 0 ? 0 : bars.Values.Max(b => Math.Max(Math.Abs(b.Start.N) + Math.Abs(b.Start.Q), Math.Abs(b.End.N) + Math.Abs(b.End.Q)));
@@ -208,6 +217,19 @@ public static class StaticAnalysis
     {
         double a = v[p], b = v[p + 1];
         v[p] = a * c + b * s; v[p + 1] = -a * s + b * c;
+    }
+
+    /// <summary>Сумма модулей приложенных сил загружения, Н (масштаб для проверки равновесия).</summary>
+    private static double AppliedMagnitude(IReadOnlyList<Load> loads, List<FrameElement> elements, LocalLoadSet[] localLoads)
+    {
+        double sum = loads.OfType<NodalLoad>().Sum(n => Math.Abs(n.Fx) + Math.Abs(n.Fy));
+        for (int e = 0; e < elements.Count; e++)
+        {
+            sum += localLoads[e].Points.Sum(p => Math.Abs(p.Px) + Math.Abs(p.Py));
+            foreach (var d in localLoads[e].Distributed)
+                sum += Gauss.Integrate(d.A, d.B, s => Math.Abs(d.Qx(s)) + Math.Abs(d.Qy(s)));
+        }
+        return sum;
     }
 
     private static EquilibriumResidual Equilibrium(IReadOnlyList<Load> loads, Dictionary<int, Node> nodes,

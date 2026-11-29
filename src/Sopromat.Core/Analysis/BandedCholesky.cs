@@ -40,12 +40,16 @@ internal sealed class BandedCholesky
     /// Разложение на месте. Если матрица вырождена (механизм), вызывается onSingular с номером строки
     /// (вызов должен выбросить исключение).
     /// </summary>
+    /// <summary>Наименьшая доля жёсткости, оставшаяся после исключения (иначе — механизм).</summary>
+    public const double PivotTolerance = 4e-10;
+
     public void Factor(Action<int> onSingular)
     {
         // Копия для уточнения — пока она не тяжелее ~80 МБ (иначе решение без уточнения, как прямой Холецкий).
         _original = _a.Length <= MaxRefinementEntries ? (double[])_a.Clone() : null;
         var diag = new double[_n];
-        for (int i = 0; i < _n; i++) diag[i] = _a[Index(i, i)];
+        double maxDiag = 0;
+        for (int i = 0; i < _n; i++) { diag[i] = _a[Index(i, i)]; maxDiag = Math.Max(maxDiag, diag[i]); }
 
         for (int i = 0; i < _n; i++)
         {
@@ -62,8 +66,10 @@ internal sealed class BandedCholesky
                 }
                 else
                 {
-                    // Относительный критерий: жёсткость по направлению «съедена» почти полностью.
-                    if (!(diag[i] > 0) || !(s > 1e-11 * diag[i]))
+                    // Жёсткость по направлению «съедена» почти полностью (относительно своей диагонали) или сама
+                    // диагональ — шум округления на фоне жёсткости системы. Пороги — по тысячам случайных рам:
+                    // у механизмов отношение ≤ 6·10⁻¹¹, у неизменяемых систем ≥ 8·10⁻⁹.
+                    if (!(diag[i] > 0) || !(s > PivotTolerance * diag[i]) || !(s > 1e-14 * maxDiag))
                     {
                         onSingular(i);
                         throw new InvalidOperationException("Матрица жёсткости вырождена.");

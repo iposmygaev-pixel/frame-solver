@@ -92,6 +92,16 @@ internal sealed class FrameElement
                         v -= _k[p, _released[r1]] * _krrInv[r1, r2] * _k[_released[r2], q];
                 _kc[p, q] = v;
             }
+        // После конденсации шарниров жёсткость по «освобождённым» направлениям (поперёк стержня с двумя шарнирами)
+        // должна быть точным нулём; шум округления (~10⁻¹⁶ от EI/l³) иначе маскирует изменяемость системы.
+        if (_released.Length > 0)
+        {
+            double kMax = 0;
+            foreach (double v in _kc) kMax = Math.Max(kMax, Math.Abs(v));
+            for (int p = 0; p < 6; p++)
+                for (int q = 0; q < 6; q++)
+                    if (Math.Abs(_kc[p, q]) < 1e-12 * kMax) _kc[p, q] = 0;
+        }
     }
 
     /// <summary>Матрица жёсткости в глобальных осях (с учётом шарниров): Tᵀ·Kc·T.</summary>

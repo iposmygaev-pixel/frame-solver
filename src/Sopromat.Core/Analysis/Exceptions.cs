@@ -22,6 +22,10 @@ public sealed class MechanismException : Exception
         NodeId = nodeId; Direction = direction;
     }
 
+    /// <summary>Изменяемость, найденная не по конкретному узлу (по невязке равновесия).</summary>
+    public MechanismException(string message) : base(message) { Direction = ""; }
+
+    /// <summary>Узел, по которому найдена изменяемость (0 — не определён).</summary>
     public int NodeId { get; }
     public string Direction { get; }
 }
