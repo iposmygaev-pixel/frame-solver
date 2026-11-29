@@ -191,6 +191,23 @@ public sealed partial class ShaftWindow
         catch (Exception ex) { ShowMessage("Не удалось сохранить отчёт: " + ex.Message, error: true); }
     }
 
+    private async Task ExportDxf()
+    {
+        if (_doc.Shaft.Steps.Count == 0) { ShowMessage("У вала нет ступеней.", error: true); return; }
+        var f = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
+        {
+            Title = "Эскиз вала DXF", DefaultExtension = "dxf", SuggestedFileName = _doc.Shaft.Name + ".dxf",
+            FileTypeChoices = new[] { new FilePickerFileType("DXF (AutoCAD R12)") { Patterns = new[] { "*.dxf" } } },
+        });
+        if (f?.TryGetLocalPath() is not { } path) return;
+        try
+        {
+            ShaftDxf.Save(_doc.Shaft, path, _doc.Result);
+            ShowMessage("Эскиз сохранён: " + path + (_doc.Result is null ? " (без посадок — расчёт не выполнен)" : ""));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { ShowMessage("Не удалось сохранить эскиз: " + ex.Message, error: true); }
+    }
+
     private async Task Help() => await Dialogs.Info(this, "Модуль «Вал»", """
         Порядок работы
         1. Ступени — таблица «Ступени»: длина, диаметр, отверстие; галтель — радиус перехода к следующей ступени,

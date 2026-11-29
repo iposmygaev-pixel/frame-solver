@@ -140,7 +140,8 @@ public sealed partial class ShaftWindow : Window
                 Group("Пример",
                     Large("Вал редуктора", Icons.ShaftModule, () => _ = LoadExample(), tip: "Тихоходный вал цилиндрического редуктора: полумуфта, колесо, подшипники")),
                 Group("Отчёт",
-                    Large("Отчёт PDF", Icons.Report, () => _ = ExportPdf(), tip: "Отчёт: геометрия, нагрузки, эпюры, проверка сечений")),
+                    Large("Отчёт PDF", Icons.Report, () => _ = ExportPdf(), tip: "Отчёт: геометрия, нагрузки, эпюры, проверка сечений"),
+                    Large("Эскиз DXF", Icons.Export, () => _ = ExportDxf(), tip: "Эскиз вала для КОМПАС-3D / AutoCAD: контур, галтели, пазы, размеры, посадки, шероховатость")),
                 Group("Окно",
                     Large("Закрыть", Icons.Exit, Close))),
 

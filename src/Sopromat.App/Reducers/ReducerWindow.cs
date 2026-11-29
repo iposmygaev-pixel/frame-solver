@@ -475,7 +475,7 @@ public sealed class ReducerWindow : Window
                     $"T {l.T:0.#}" + (l.Fh != 0 ? $", Fг {l.Fh:0}" : "") + (l.Fv != 0 ? $", Fв {l.Fv:0}" : "") + (l.Fa != 0 ? $", Fa {l.Fa:0}" : ""));
         }
         ShaftChecks(d, i);
-        d.Actions(("Открыть в модуле «Вал»…", () => OpenShaft(i)), ("Подобрать диаметры", () => DesignShaft(i)));
+        d.Actions(("Открыть в модуле «Вал»…", () => OpenShaft(i)), ("Подобрать диаметры", () => DesignShaft(i)), ("Эскиз DXF…", () => _ = ExportDxf(i)));
         d.Note("Двойной щелчок по валу в дереве — модуль «Вал»: ступени, галтели, соединения, подшипники. Изменения возвращаются в редуктор.");
         return $"Вал {i + 1}";
     }
@@ -601,6 +601,23 @@ public sealed class ReducerWindow : Window
         }
         try { _doc.Save(path); RecentFiles.Add(path); ShowMessage("Сохранено: " + path); return true; }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { ShowMessage("Не удалось сохранить: " + ex.Message, error: true); return false; }
+    }
+
+    private async Task ExportDxf(int i)
+    {
+        var shaft = _doc.Reducer.Shafts[i];
+        var f = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
+        {
+            Title = "Эскиз вала DXF", DefaultExtension = "dxf", SuggestedFileName = $"{_doc.Reducer.Name} — {shaft.Name}.dxf",
+            FileTypeChoices = new[] { new FilePickerFileType("DXF (AutoCAD R12)") { Patterns = new[] { "*.dxf" } } },
+        });
+        if (f?.TryGetLocalPath() is not { } path) return;
+        try
+        {
+            ShaftDxf.Save(shaft, path, _doc.Result?.Shafts.ElementAtOrDefault(i));
+            ShowMessage("Эскиз сохранён: " + path);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException) { ShowMessage("Не удалось сохранить эскиз: " + ex.Message, error: true); }
     }
 
     private async Task ExportNote()
