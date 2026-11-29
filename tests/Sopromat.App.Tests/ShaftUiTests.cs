@@ -188,4 +188,22 @@ public class ShaftUiTests
             File.WriteAllBytes(Path.Combine(dir, "eskd-frame.pdf"), framePdf.ToArray());
         }
     }
+
+    [AvaloniaFact]
+    public void DesignProposal_AppliesThroughDocument_AndFitIsShown()
+    {
+        var w = new ShaftWindow(ShaftFile.GearboxShaft()) { Width = 1400, Height = 900 };
+        w.Show();
+        Dispatcher.UIThread.RunJobs();
+        var doc = w.Document;
+        var proposal = ShaftDesigner.Propose(doc.Shaft, 30e6);
+        doc.Edit(s => ShaftDesigner.Apply(s, proposal));
+        Assert.Null(doc.Error);
+        Assert.True(doc.Result!.AllOk);
+        Assert.True(doc.CanUndo);
+        w.Tables.SelectedIndex = 6;
+        Shot(w, "shaft-design-joints");
+        doc.Undo();
+        Assert.Equal(0.045, doc.Shaft.Steps[0].Diameter, 9);
+    }
 }

@@ -77,7 +77,7 @@ public static class ShaftFile
             {
                 new ShaftJoint { Kind = JointKind.Keyway, Start = 5 * mm, Length = 70 * mm, Width = 14 * mm, Depth = 5.5 * mm, Note = "под полумуфту" },
                 new ShaftJoint { Kind = JointKind.Keyway, Start = 150 * mm, Length = 50 * mm, Width = 18 * mm, Depth = 7 * mm, Note = "под колесо" },
-                new ShaftJoint { Kind = JointKind.PressFit, Start = 145 * mm, Length = 60 * mm, Note = "колесо H7/s6" },
+                new ShaftJoint { Kind = JointKind.PressFit, Start = 145 * mm, Length = 60 * mm, Note = "колесо" },
             },
             Bearings =
             {

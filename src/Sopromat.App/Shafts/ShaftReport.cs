@@ -99,8 +99,8 @@ public sealed class ShaftReport : PdfWriter
         if (r.Joints.Count == 0) Paragraph("Соединений на валу нет.", gray: true);
         else
         {
-            Table(new[] { "Соединение", "T, Н·м", "lp, мм", "σсм / [σ]см", "τср / [τ]ср", "p, МПа", "натяг ≥, мкм", "Итог" },
-                new float[] { 150, 40, 36, 60, 60, 40, 50, 50 },
+            Table(new[] { "Соединение", "T, Н·м", "lp, мм", "σсм / [σ]см", "τср / [τ]ср", "p, МПа", "натяг ≥, мкм", "посадка", "Итог" },
+                new float[] { 140, 36, 32, 54, 54, 36, 46, 44, 44 },
                 r.Joints.Select(j => new[]
                 {
                     j.Name, F(j.Torque, "0"), (j.WorkingLength / mm).ToString("0.#", Culture),
@@ -108,6 +108,7 @@ public sealed class ShaftReport : PdfWriter
                     j.Kind == JointKind.Keyway ? $"{F(j.Shear / 1e6, "0")} / {F(j.AllowableShear / 1e6, "0")}" : "—",
                     j.Kind == JointKind.PressFit ? F(j.Pressure / 1e6, "0.0") : "—",
                     j.Kind == JointKind.PressFit ? F(j.MeasuredInterference * 1e6, "0") : "—",
+                    j.Kind == JointKind.PressFit ? j.Fit?.Name ?? "нет" : "—",
                     j.Ok ? "OK" : "не проходит",
                 }), row => row[^1] != "OK");
             foreach (var j in r.Joints.Where(j => j.Kind == JointKind.PressFit || !j.Ok)) Paragraph($"{j.Name}: {j.Detail}", red: !j.Ok, gray: j.Ok);

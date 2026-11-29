@@ -22,6 +22,10 @@ public sealed record ShaftJointCheck
     public double Interference { get; init; }
     public double MeasuredInterference { get; init; }
     public double HubAllowablePressure { get; init; }
+    /// <summary>Наибольший допустимый натяг (по прочности ступицы и вала, с поправкой на шероховатость), м.</summary>
+    public double MaxInterference { get; init; }
+    /// <summary>Подобранная посадка по ГОСТ 25347 (null — подходящей нет или диаметр вне 10…180 мм).</summary>
+    public InterferenceFit? Fit { get; init; }
     public bool Ok { get; init; }
     /// <summary>Пояснение: формула, исходные размеры, что делать при непрохождении.</summary>
     public string Detail { get; init; } = "";
@@ -150,12 +154,21 @@ internal static class ShaftChecks
                     double delta = p * d * (c1 + c2) / e;
                     double u = 5.5 * (ShaftStandards.Ra(d0.Finish) + 1.6) * 1e-6;   // смятие микронеровностей (ступица Ra 1.6)
                     double pHub = 0.5 * s.Material.YieldStrength * (1 - Math.Pow(d / d2, 2));
+                    double pShaft = 0.5 * s.Material.YieldStrength * (1 - Math.Pow(d1 / d, 2));
+                    // Наибольший натяг, при котором ступица и вал остаются упругими (давление ≤ допустимого).
+                    double deltaMax = Math.Min(pHub, pShaft) * d * (c1 + c2) / e + u;
+                    var fit = FitTables.Select(d, delta + u, deltaMax);
+                    bool ok = p <= pHub && fit is not null;
+                    string fitText = fit is not null
+                        ? $"Посадка {fit.Name}: натяг {fit.Min * 1e6:0}…{fit.Max * 1e6:0} мкм (нужно ≥ {(delta + u) * 1e6:0}, допустимо ≤ {deltaMax * 1e6:0})."
+                        : d < 0.01 || d > 0.18 ? $"Диаметр вне таблиц 10…180 мм — подберите посадку с натягом {(delta + u) * 1e6:0}…{deltaMax * 1e6:0} мкм."
+                        : $"Нет посадки из ряда H7/p6…H8/u8 с натягом {(delta + u) * 1e6:0}…{deltaMax * 1e6:0} мкм: увеличьте длину ступицы или добавьте шпонку.";
                     list.Add(new ShaftJointCheck
                     {
                         Name = name, Kind = j.Kind, X = j.Start, Torque = T, AxialForce = fa, WorkingLength = j.Length,
-                        Pressure = p, Interference = delta, MeasuredInterference = delta + u, HubAllowablePressure = pHub, Ok = p <= pHub,
-                        Detail = $"p = K·√(Ft² + Fa²)/(π·d·l·f), K = {d0.FitSafety:0.##}, f = {d0.FitFriction:0.###}; δ = p·d·(C1 + C2)/E, ступица ⌀{d2 / Mm:0.#}. " +
-                                 $"Выберите посадку с наименьшим натягом не меньше {(delta + u) * 1e6:0} мкм." +
+                        Pressure = p, Interference = delta, MeasuredInterference = delta + u, HubAllowablePressure = pHub,
+                        MaxInterference = deltaMax, Fit = fit, Ok = ok,
+                        Detail = fitText + $" p = K·√(Ft² + Fa²)/(π·d·l·f), K = {d0.FitSafety:0.##}, f = {d0.FitFriction:0.###}; δ = p·d·(C1 + C2)/E, ступица ⌀{d2 / Mm:0.#}." +
                                  (p <= pHub ? "" : " Ступица не выдержит такого давления: увеличьте длину или наружный диаметр ступицы, добавьте шпонку."),
                     });
                     break;

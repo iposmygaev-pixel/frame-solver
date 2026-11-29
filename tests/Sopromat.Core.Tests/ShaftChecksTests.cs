@@ -56,7 +56,15 @@ public class ShaftChecksTests
         Assert.Equal(p * 0.04 * (c1 + c2) / 2e11, j.Interference, 12);               // ≈ 26 мкм
         Assert.InRange(j.Interference * 1e6, 25, 27);
         Assert.True(j.MeasuredInterference > j.Interference);
-        Assert.True(j.Ok);
+        // С поправкой на смятие неровностей нужно ≥ 44 мкм, а у H7/u7 для ⌀40 наименьший натяг 35 мкм — посадки из ряда нет.
+        Assert.Null(j.Fit);
+        Assert.False(j.Ok);
+        Assert.Contains("Нет посадки", j.Detail);
+
+        s.Loads[0].T = 100; s.Loads[1].T = -100;
+        var light = ShaftAnalysis.Run(s).Joints.Single();
+        Assert.Equal("H7/u7", light.Fit!.Name);
+        Assert.True(light.Ok);
     }
 
     [Fact]

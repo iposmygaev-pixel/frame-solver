@@ -199,6 +199,6 @@ public sealed record BearingCheckRow(string Name, string X, string Rv, string Rh
     string C, string Lh, string RequiredLh, string Slope, string AllowSlope, string Status, string Note, bool Bad);
 
 public sealed record JointCheckRow(string Name, string T, string Length, string Crush, string AllowCrush, string Shear, string AllowShear,
-    string Pressure, string Interference, string Status, string Detail, bool Bad);
+    string Pressure, string Interference, string Fit, string Status, string Detail, bool Bad);
 
 public sealed record StiffnessRow(string Name, string Value, string Allowable, string Status, bool Bad);

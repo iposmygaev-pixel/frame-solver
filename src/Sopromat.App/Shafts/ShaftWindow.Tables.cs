@@ -65,6 +65,7 @@ public sealed partial class ShaftWindow
             .Text("lp, мм", "Length", true, 50).Text("σсм, МПа", "Crush", true, 70).Text("[σ]см", "AllowCrush", true, 54)
             .Text("τср, МПа", "Shear", true, 70).Text("[τ]ср", "AllowShear", true, 54)
             .Text("p треб., МПа", "Pressure", true, 80).Text("Натяг ≥, мкм", "Interference", true, 80)
+            .Text("Посадка (натяг, мкм)", "Fit", true, 130)
             .Text("Итог", "Status", true, 70).Text("Пояснение", "Detail", true, 400);
         var bearingsCheckGrid = GridFactory.Grid(_bearingChecks, readOnly: true).Text("Опора", "Name", true, 70).Text("x, мм", "X", true, 54)
             .Text("Rв, Н", "Rv", true, 60).Text("Rг, Н", "Rh", true, 60).Text("Fr, Н", "Fr", true, 60)
@@ -172,6 +173,7 @@ public sealed partial class ShaftWindow
                 fit ? "—" : F(j.Crush / 1e6, "0.0"), fit ? "—" : F(j.AllowableCrush / 1e6, "0"),
                 j.Kind == JointKind.Keyway ? F(j.Shear / 1e6, "0.0") : "—", j.Kind == JointKind.Keyway ? F(j.AllowableShear / 1e6, "0") : "—",
                 fit ? F(j.Pressure / 1e6, "0.0") : "—", fit ? F(j.MeasuredInterference * 1e6, "0") : "—",
+                fit ? j.Fit is { } ft ? $"{ft.Name} ({ft.Min * 1e6:0}…{ft.Max * 1e6:0})" : "нет" : "—",
                 j.Ok ? "OK" : "не проходит", j.Detail, !j.Ok));
         }
         foreach (var b in r.Bearings)
