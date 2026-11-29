@@ -1,5 +1,6 @@
 <Application xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:conv="using:Avalonia.Controls.Converters"
              x:Class="Sopromat.App.App"
              RequestedThemeVariant="Dark">
   <!-- Строгая тёмная тема: прямые углы, нейтральные серые, один приглушённый акцент. -->
@@ -18,6 +19,62 @@
     <SolidColorBrush x:Key="TextBrush" Color="#D6DADF" />
     <SolidColorBrush x:Key="TextDimBrush" Color="#8C949E" />
     <SolidColorBrush x:Key="GridLineBrush" Color="#3A3F47" />
+
+    <!-- Дерево в стиле Ansys Mechanical: строки 18 px, отступ 16 px на уровень, ⊞/⊟ вместо стрелок. -->
+    <conv:MarginMultiplierConverter x:Key="OutlineIndent" Indent="16" Left="True" />
+    <ControlTheme x:Key="OutlineToggle" TargetType="ToggleButton">
+      <Setter Property="Width" Value="16" />
+      <Setter Property="Height" Value="18" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Template">
+        <ControlTemplate>
+          <Border Background="Transparent">
+            <Border Width="9" Height="9" BorderBrush="#8C949E" BorderThickness="1" Background="#2E3238"
+                    HorizontalAlignment="Center" VerticalAlignment="Center">
+              <Path Name="Glyph" Stroke="#D6DADF" StrokeThickness="1" Data="M1,3.5 L6,3.5 M3.5,1 L3.5,6" />
+            </Border>
+          </Border>
+        </ControlTemplate>
+      </Setter>
+      <Style Selector="^:checked /template/ Path#Glyph">
+        <Setter Property="Data" Value="M1,3.5 L6,3.5" />
+      </Style>
+    </ControlTheme>
+    <ControlTheme x:Key="OutlineItem" TargetType="TreeViewItem">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="Template">
+        <ControlTemplate>
+          <StackPanel>
+            <Border Name="PART_LayoutRoot" Background="Transparent" MinHeight="18" Focusable="True"
+                    TemplatedControl.IsTemplateFocusTarget="True">
+              <Grid ColumnDefinitions="16,*" Margin="{TemplateBinding Level, Mode=OneWay, Converter={StaticResource OutlineIndent}}">
+                <ToggleButton Name="PART_ExpandCollapseChevron" Theme="{StaticResource OutlineToggle}" Focusable="False"
+                              IsChecked="{TemplateBinding IsExpanded, Mode=TwoWay}" />
+                <Border Name="PART_HeaderBorder" Grid.Column="1" Padding="2,0,6,0" HorizontalAlignment="Left">
+                  <ContentPresenter Name="PART_HeaderPresenter" Content="{TemplateBinding Header}"
+                                    ContentTemplate="{TemplateBinding HeaderTemplate}" VerticalAlignment="Center" />
+                </Border>
+              </Grid>
+            </Border>
+            <ItemsPresenter Name="PART_ItemsPresenter" IsVisible="{TemplateBinding IsExpanded}" ItemsPanel="{TemplateBinding ItemsPanel}" />
+          </StackPanel>
+        </ControlTemplate>
+      </Setter>
+      <Style Selector="^:empty /template/ ToggleButton#PART_ExpandCollapseChevron">
+        <Setter Property="IsVisible" Value="False" />
+      </Style>
+      <Style Selector="^ /template/ Border#PART_HeaderBorder:pointerover">
+        <Setter Property="Background" Value="#353B43" />
+      </Style>
+      <Style Selector="^:selected /template/ Border#PART_HeaderBorder">
+        <Setter Property="Background" Value="#3F5F80" />
+      </Style>
+      <Style Selector="^:selected:focus-within /template/ Border#PART_HeaderBorder">
+        <Setter Property="Background" Value="#4F7CAC" />
+      </Style>
+    </ControlTheme>
   </Application.Resources>
 
   <Application.Styles>
@@ -157,6 +214,12 @@
     </Style>
     <Style Selector="TreeViewItem /template/ Border#PART_LayoutRoot">
       <Setter Property="CornerRadius" Value="0" />
+    </Style>
+    <Style Selector="TreeView.outline TreeViewItem">
+      <Setter Property="Theme" Value="{StaticResource OutlineItem}" />
+    </Style>
+    <Style Selector="TreeView.outline">
+      <Setter Property="Padding" Value="2" />
     </Style>
 
     <!-- Таблицы -->

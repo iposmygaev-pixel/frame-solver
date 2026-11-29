@@ -79,7 +79,6 @@ public partial class MainWindow
     private GridLength _tablesHeight = new(280);
     private readonly Dictionary<WorkStep, ResultView> _stepView = Steps.ToDictionary(s => s.Step, s => s.View);
     private readonly Dictionary<string, TabItem> _tableTabs = new();
-    private readonly Dictionary<string, TreeViewItem> _treeItems = new();
 
     internal WorkStep CurrentStep => _step;
     internal string CurrentPanel => (TableTabs.SelectedItem as TabItem)?.Tag as string ?? "";
@@ -126,11 +125,10 @@ public partial class MainWindow
             var tab = Ribbon.Items.OfType<TabItem>().FirstOrDefault(t => (t.Tag as WorkStep?) == step);
             if (tab is not null) Ribbon.SelectedItem = tab;
             // В «Ходе работы» подсвечен текущий шаг (или его пункт — загружение, таблица).
-            // Пункт остаётся выделенным, только если ближайшая к нему папка шага — этот шаг
-            // («Проверка» вложена в «Решение», но это другой шаг).
-            var stepItem = _treeItems[PanelKey.StepPrefix + step];
-            if (ModelTree.SelectedItem is not TreeViewItem sel || !ReferenceEquals(StepFolderOf(sel), stepItem))
-                ModelTree.SelectedItem = stepItem;
+            // Пункт дерева остаётся выделенным, если относится к этому шагу; иначе выделяется пункт шага.
+            var selKey = _outline.SelectedKey;
+            if (selKey is null || selKey != StepKey(step) && StepOfKey(selKey) != step)
+                _outline.Select(StepKey(step));
         }
         finally { _updating = was; }
 
@@ -184,53 +182,6 @@ public partial class MainWindow
             string title = TableTitles[key];
             if (key is PanelKey.Forces or PanelKey.Reactions or PanelKey.Displacements && r is not null) title += $" — «{r.Name}»";
             tab.Header = title;
-        }
-    }
-
-    // ================= Ход работы (слева) =================
-
-    private void BuildTree()
-    {
-        SyncObjectTree(EvaluateSteps());
-        ModelTree.SelectionChanged += (_, _) =>
-        {
-            if (_updating || ModelTree.SelectedItem is not TreeViewItem { Tag: string key }) return;
-            OnTreeSelected(key);
-        };
-        WireObjectTree();
-    }
-
-    private void OnTreeSelected(string key)
-    {
-        try { OnTreeSelectedCore(key); }
-        finally { RefreshProperties(); }   // «Подробности» — о выбранном пункте
-    }
-
-    private void OnTreeSelectedCore(string key)
-    {
-        // Папка или загружение — снять выделение на схеме, чтобы «Подробности» показали сам пункт.
-        if (!Editable(key) || key.StartsWith(PanelKey.CasePrefix) || key.StartsWith(PanelKey.ComboPrefix))
-            if (_doc.SelectionCount > 0) { _updating = true; try { _doc.Select(null); } finally { _updating = false; } }
-        if (OnObjectSelected(key)) return;
-        if (key.StartsWith(PanelKey.StepPrefix) && Enum.TryParse<WorkStep>(key[PanelKey.StepPrefix.Length..], out var step))
-            ShowStep(step);
-        else if (key.StartsWith(PanelKey.CasePrefix) && int.TryParse(key[PanelKey.CasePrefix.Length..], out int caseId))
-        {
-            _doc.SetActive(caseId);
-            if (_step is not (WorkStep.Results or WorkStep.Check)) ShowStep(WorkStep.Loads, PanelKey.Loads);
-        }
-        else if (key.StartsWith(PanelKey.ComboPrefix) && int.TryParse(key[PanelKey.ComboPrefix.Length..], out int comboId))
-        {
-            _doc.SetActive(-comboId);
-            if (_step is not (WorkStep.Results or WorkStep.Check)) ShowStep(WorkStep.Results);
-        }
-        else
-        {
-            ShowPanel(key);
-            if (key == PanelKey.Displacements) SetView(ResultView.Deformed);
-            if (key == PanelKey.Stability) SetView(ResultView.Buckling);
-            if (key == PanelKey.Strength) SetView(ResultView.Stress);
-            if (key == PanelKey.Forces && Scheme.View is not (ResultView.N or ResultView.Q or ResultView.M)) SetView(ResultView.M);
         }
     }
 

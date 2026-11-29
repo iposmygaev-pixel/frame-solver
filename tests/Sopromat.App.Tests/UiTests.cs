@@ -184,7 +184,7 @@ public class UiTests
         Drag(w, (-1, 6), (13, -1));                       // слева направо вокруг всего — окно
         Assert.Equal(4, doc.SelectedNodes.Count);
         Assert.Equal(3, doc.SelectedBars.Count);
-        Assert.Contains("Выделено", ((Avalonia.Controls.StackPanel)w.PropertiesPanel.Content!).Children.OfType<Avalonia.Controls.TextBlock>().First().Text);
+        Assert.Contains("группа", w.DetailsCaption.Text);
         Shot(w, "group-selected");
 
         Drag(w, (7, 5.5), (5, 4.5));                      // справа налево поперёк ригеля — пересечение
@@ -275,13 +275,14 @@ public class UiTests
         var doc = w.Document;
         doc.LoadModel(Examples.PortalFrame());
         Dispatcher.UIThread.RunJobs();
-        Avalonia.Controls.TreeViewItem Step(string k) => TreeItem(w, k);
+        List<Avalonia.Controls.TreeViewItem> Supports() => TreeItem(w, "analysis").Items.OfType<Avalonia.Controls.TreeViewItem>()
+            .Where(i => ((string)i.Tag!).StartsWith("support:")).ToList();
 
-        var supports = Step("step:Supports").Items.OfType<Avalonia.Controls.TreeViewItem>().ToList();
+        var supports = Supports();
         Assert.Equal(doc.Model.Supports.Count, supports.Count);
         Assert.Contains("аделка", w.TreeText((string)supports[0].Tag!));
 
-        var case1 = Step("step:Loads").Items.OfType<Avalonia.Controls.TreeViewItem>().Single(i => (string)i.Tag! == "case:1");
+        var case1 = TreeItem(w, "case:1");
         int loads = doc.Model.LoadCases[0].Loads.Count;
         Assert.Equal(loads, case1.Items.Count);
 
@@ -292,7 +293,7 @@ public class UiTests
 
         w.DeleteObject("support:" + doc.Model.Supports[0].NodeId);
         Dispatcher.UIThread.RunJobs();
-        Assert.Equal(supports.Count - 1, Step("step:Supports").Items.Count);
+        Assert.Equal(supports.Count - 1, Supports().Count);
         doc.Undo();
         Assert.Equal(supports.Count, doc.Model.Supports.Count);
 
@@ -309,8 +310,7 @@ public class UiTests
         w.Document.LoadModel(Examples.PortalFrame());
         Dispatcher.UIThread.RunJobs();
         var tree = w.ModelTree;
-        var loads = TreeItem(w, "step:Loads");
-        var wind = loads.Items.OfType<Avalonia.Controls.TreeViewItem>().Single(i => (string)i.Tag! == "case:2");
+        var wind = TreeItem(w, "case:2");
         Assert.Contains("Ветер", w.TreeText("case:2"));
 
         tree.SelectedItem = wind;
@@ -483,8 +483,8 @@ public class UiTests
         Assert.Equal(before + 2, doc.ActiveLoadCase!.Loads.Count);
 
         // Воздействия — пункты дерева загружения с иконками температуры и осадки.
-        Assert.Contains("t +", w.TreeText($"load:{doc.ActiveLoadCase.Id}/{doc.ActiveLoadCase.Loads.Count - 2}"));
-        Assert.Contains("смещение", w.TreeText($"load:{doc.ActiveLoadCase.Id}/{doc.ActiveLoadCase.Loads.Count - 1}"));
+        Assert.Contains("Температура", w.TreeText($"load:{doc.ActiveLoadCase.Id}/{doc.ActiveLoadCase.Loads.Count - 2}"));
+        Assert.Contains("Смещение опоры", w.TreeText($"load:{doc.ActiveLoadCase.Id}/{doc.ActiveLoadCase.Loads.Count - 1}"));
     }
 
     [AvaloniaFact]
