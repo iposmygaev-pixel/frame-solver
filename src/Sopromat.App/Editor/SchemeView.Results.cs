@@ -306,11 +306,13 @@ public sealed partial class SchemeView
         string caseName = ActiveKey > 0
             ? _doc.Model.LoadCases.FirstOrDefault(c => c.Id == ActiveKey)?.Name ?? ""
             : "Сочетание: " + (_doc.Model.Combinations.FirstOrDefault(c => c.Id == -ActiveKey)?.Name ?? "");
-        if (ShowEnvelope && View is ResultView.N or ResultView.Q or ResultView.M) caseName = "Все загружения и сочетания";
+        if (ShowEnvelope && View is ResultView.N or ResultView.Q or ResultView.M || View == ResultView.Stress)
+            caseName = "Огибающая: все загружения и сочетания";
         else if (ActiveLoadCase?.SelfWeight == true) caseName += "  + собственный вес";
-        var lines = View == ResultView.Sections ? new List<string>() : new List<string> { caseName };
+        // Название загружения — только там, где видны нагрузки или результаты.
+        var lines = View == ResultView.Sections || !(LoadsInContext || ResultsInContext) ? new List<string>() : new List<string> { caseName };
         if (View != ResultView.None && _legendExtra is not null) lines.Add(_legendExtra);
-        if (ShowReactions && result is not null && View != ResultView.Sections) lines.Add($"Реакции — зелёным, {Units.F.Label} / {Units.Mo.Label}");
+        if (ReactionsVisible && result is not null) lines.Add($"Реакции — зелёным, {Units.F.Label} / {Units.Mo.Label}");
         _legendExtra = null;
         double y = 6;
         foreach (var line in lines)

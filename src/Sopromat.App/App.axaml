@@ -118,6 +118,12 @@
       <Setter Property="Background" Value="#434952" />
       <Setter Property="BorderBrush" Value="#5A616B" />
     </Style>
+    <Style Selector="Button.ribbon:disabled">
+      <Setter Property="Opacity" Value="0.4" />
+    </Style>
+    <Style Selector="Button.ribbon:disabled /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="Transparent" />
+    </Style>
     <Style Selector="ToggleButton.ribbon:checked /template/ ContentPresenter#PART_ContentPresenter">
       <Setter Property="Background" Value="#2F4862" />
       <Setter Property="BorderBrush" Value="#5B83AC" />
@@ -170,8 +176,24 @@
       <Setter Property="FontSize" Value="12" />
       <Setter Property="Background" Value="#33383F" />
     </Style>
+    <!-- Полоса подсказки над схемой -->
+    <Style Selector="Border.hintbar">
+      <Setter Property="Background" Value="#2F3A47" />
+      <Setter Property="BorderBrush" Value="#4A7AB0" />
+      <Setter Property="BorderThickness" Value="3,0,0,1" />
+      <Setter Property="Padding" Value="8,4" />
+    </Style>
+    <Style Selector="Border.hintbar.error">
+      <Setter Property="Background" Value="#43302F" />
+      <Setter Property="BorderBrush" Value="#C0504D" />
+    </Style>
+
     <Style Selector="DataGridCell">
       <Setter Property="MinHeight" Value="22" />
+      <Setter Property="FontSize" Value="12" />
+    </Style>
+    <Style Selector="DataGridCell TextBlock">
+      <Setter Property="FontSize" Value="12" />
     </Style>
 
     <!-- Меню -->

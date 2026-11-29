@@ -102,13 +102,29 @@ public static class Dialogs
         var dlg = Make(title);
         dlg.SizeToContent = SizeToContent.Width;
         dlg.Height = Math.Min(560, 150 + 26 * items.Count);
-        var list = new ListBox { ItemsSource = items, SelectedIndex = Math.Clamp(selected, -1, items.Count - 1), FontSize = 12 };
+        // Длинный список (сортамент) — с поиском: показываются строки, содержащие введённый текст.
+        var shown = Enumerable.Range(0, items.Count).ToList();
+        var list = new ListBox { ItemsSource = shown.Select(i => items[i]).ToList(), SelectedIndex = Math.Clamp(selected, -1, items.Count - 1), FontSize = 12 };
+        int Picked() => list.SelectedIndex >= 0 && list.SelectedIndex < shown.Count ? shown[list.SelectedIndex] : -1;
         var ok = new Button { Content = "Выбрать", MinWidth = 90, IsDefault = true, HorizontalContentAlignment = HorizontalAlignment.Center };
         var cancel = new Button { Content = "Отмена", MinWidth = 90, IsCancel = true, HorizontalContentAlignment = HorizontalAlignment.Center };
-        ok.Click += (_, _) => { result = list.SelectedIndex; dlg.Close(); };
+        ok.Click += (_, _) => { result = Picked(); dlg.Close(); };
         cancel.Click += (_, _) => dlg.Close();
-        list.DoubleTapped += (_, _) => { result = list.SelectedIndex; dlg.Close(); };
-        var head = new TextBlock { Text = text, Margin = new Thickness(0, 0, 0, 6) };
+        list.DoubleTapped += (_, _) => { result = Picked(); if (result >= 0) dlg.Close(); };
+        var head = new StackPanel { Spacing = 6, Margin = new Thickness(0, 0, 0, 6), Children = { new TextBlock { Text = text } } };
+        if (items.Count > 12)
+        {
+            var search = new TextBox { Watermark = "Поиск: например «20» или «швеллер»" };
+            search.TextChanged += (_, _) =>
+            {
+                string q = (search.Text ?? "").Trim();
+                shown = Enumerable.Range(0, items.Count).Where(i => q.Length == 0 || items[i].Contains(q, StringComparison.OrdinalIgnoreCase)).ToList();
+                list.ItemsSource = shown.Select(i => items[i]).ToList();
+                list.SelectedIndex = shown.Count > 0 ? 0 : -1;
+            };
+            head.Children.Add(search);
+            dlg.Opened += (_, _) => search.Focus();
+        }
         DockPanel.SetDock(head, Dock.Top);
         dlg.Content = Body(new DockPanel { Children = { head, list } },
             new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Spacing = 6, Children = { ok, cancel } });

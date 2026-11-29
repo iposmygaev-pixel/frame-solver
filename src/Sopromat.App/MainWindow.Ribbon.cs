@@ -44,8 +44,8 @@ public partial class MainWindow
 
             Tab("Геометрия", WorkStep.Geometry,
                 Group("Правка",
-                    Large("Отменить", Icons.Undo, _doc.Undo, "Ctrl+Z"),
-                    Large("Повторить", Icons.Redo, _doc.Redo, "Ctrl+Y"),
+                    _undoButton = Large("Отменить", Icons.Undo, _doc.Undo, "Ctrl+Z"),
+                    _redoButton = Large("Повторить", Icons.Redo, _doc.Redo, "Ctrl+Y"),
                     Large("Удалить", Icons.Delete, _doc.DeleteSelected, "Del", "Удалить выделенный объект")),
                 Group("Построение",
                     ToolButton("Выбор", Icons.Select, Tool.Select, "V"),
@@ -140,10 +140,14 @@ public partial class MainWindow
         };
     }
 
-    /// <summary>Обновить нажатое состояние переключателей (инструмент, вид, показ).</summary>
+    private Button _undoButton = null!, _redoButton = null!;
+
+    /// <summary>Обновить нажатое состояние переключателей (инструмент, вид, показ) и доступность отмены.</summary>
     private void SyncRibbon()
     {
         foreach (var sync in _ribbonSync) sync();
+        _undoButton.IsEnabled = _doc.CanUndo;
+        _redoButton.IsEnabled = _doc.CanRedo;
     }
 
     private void ScaleDiagrams(double factor)

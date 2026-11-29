@@ -66,6 +66,13 @@ public sealed partial class SchemeView : Control
     public ToolSettings Settings { get; set; } = new();
     public ResultView View { get; set; } = ResultView.None;
     public bool ShowReactions { get; set; } = true;
+    /// <summary>Шаг работы показывает нагрузки (нагрузки, результаты). На шагах геометрии, сечений, опор — нет.</summary>
+    public bool LoadsInContext { get; set; } = true;
+    /// <summary>Шаг работы показывает результаты (реакции, подписи загружения): результаты и проверка.</summary>
+    public bool ResultsInContext { get; set; } = true;
+    /// <summary>Реакции рисуются на схеме, эпюрах и деформациях — не на проверке прочности, устойчивости и сечениях.</summary>
+    private bool ReactionsVisible => ShowReactions && ResultsInContext &&
+                                     View is ResultView.None or ResultView.N or ResultView.Q or ResultView.M or ResultView.Deformed;
     public bool ShowLoads { get; set; } = true;
     public bool ShowNodeIds { get; set; } = true;
     public bool ShowBarIds { get; set; } = true;

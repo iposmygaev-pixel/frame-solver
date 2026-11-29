@@ -127,6 +127,9 @@ public partial class MainWindow
         if (!info.Tools.Contains(_settings.Tool)) SetTool(Tool.Select, switchStep: false);
         SetView(_stepView[step], switchStep: false);
         CaseRow.IsVisible = step is WorkStep.Loads or WorkStep.Results or WorkStep.Check;
+        Scheme.LoadsInContext = step is WorkStep.Loads or WorkStep.Results;
+        Scheme.ResultsInContext = step is WorkStep.Results or WorkStep.Check;
+        BuildParams();   // шаг сетки — только на шагах, где щелчки привязываются к сетке
 
         // Таблицы шага — явными вкладками внизу.
         foreach (var t in _tableTabs.Values) t.Content = null;   // отсоединить таблицы от прежних вкладок
@@ -324,28 +327,48 @@ public partial class MainWindow
         foreach (var key in new[] { PanelKey.Forces, PanelKey.Reactions, PanelKey.Displacements, PanelKey.Strength, PanelKey.Stability })
             _treeItems[key].Header = TableTitles[key];
 
-        Scheme.Banner = NextStepHint(status);
+        ShowHint(NextStepHint(status));
         UpdateTableHeaders();
     }
 
-    /// <summary>Подсказка на схеме: что сделать дальше (первый незавершённый шаг или проблема).</summary>
-    private string? NextStepHint(Dictionary<WorkStep, StepStatus> st)
+    private sealed record Hint(string Text, WorkStep? Go, bool Error = false);
+
+    /// <summary>Подсказка «что дальше»: первый незавершённый шаг или проблема, и куда перейти.</summary>
+    private Hint? NextStepHint(Dictionary<WorkStep, StepStatus> st)
     {
         if (st[WorkStep.Geometry].Mark == Mark.Todo)
-            return "Начните с геометрии: вкладка «Геометрия» → «Стержень» (клавиша B), затем щелчками задайте точки на сетке. " +
-                   "Точные координаты можно ввести в строке параметров над схемой.";
+            return new("Начните с геометрии: вкладка «Геометрия» → «Стержень» (клавиша B), затем щелчками задайте точки на сетке. " +
+                       "Точные координаты можно ввести в строке параметров над схемой.", WorkStep.Geometry);
         if (st[WorkStep.Supports].Mark == Mark.Todo)
-            return "Дальше — опоры: вкладка «Опоры», выберите тип и щёлкните по узлу.";
+            return new("Дальше — опоры: выберите тип опоры и щёлкните по узлу.", WorkStep.Supports);
         if (st[WorkStep.Supports].Mark == Mark.Error)
-            return "Система изменяема: не хватает связей. Вкладка «Опоры» — добавьте опору или уберите лишний шарнир.";
+            return new("Система изменяема: не хватает связей (узел обведён на схеме). Добавьте опору или уберите лишний шарнир.",
+                WorkStep.Supports, Error: true);
         if (st[WorkStep.Loads].Mark == Mark.Todo)
-            return "Дальше — нагрузки: вкладка «Нагрузки», выберите «В узле», «На стержне» или «Распределённая» и щёлкните по схеме.";
+            return new("Дальше — нагрузки: выберите «В узле», «На стержне» или «Распределённая» и щёлкните по схеме.", WorkStep.Loads);
         if (st[WorkStep.Results].Mark == Mark.Error)
-            return "Расчёт не выполнен: " + st[WorkStep.Results].Text;
-        if (st[WorkStep.Check].Mark == Mark.Error && _step != WorkStep.Check)
-            return $"{st[WorkStep.Check].Text.TrimEnd('.')}. Вкладка «Проверка» — таблицы и «Подобрать» сечение.";
+            return new("Расчёт не выполнен: " + st[WorkStep.Results].Text, null, Error: true);
+        if (st[WorkStep.Check].Mark == Mark.Error)
+            return new($"{st[WorkStep.Check].Text.TrimEnd('.')}. Увеличьте сечение или подберите его кнопкой «Подобрать».",
+                WorkStep.Check, Error: true);
         return null;
     }
+
+    private void ShowHint(Hint? hint)
+    {
+        // Пустая схема — крупная подсказка в центре холста; остальное — полоса над схемой.
+        bool empty = _doc.Model.Nodes.Count == 0;
+        Scheme.Banner = empty ? hint?.Text : null;
+        var shown = empty ? null : hint;
+        HintBar.IsVisible = shown is not null;
+        if (shown is null) return;
+        HintBarText.Text = shown.Text;
+        HintBar.Classes.Set("error", shown.Error);
+        HintGo.IsVisible = shown.Go is { } go && go != _step;
+        if (shown.Go is { } target) { HintGo.Content = $"Перейти: {Info(target).Title} →"; _hintTarget = target; }
+    }
+
+    private WorkStep _hintTarget;
 
     private void SyncChildren(TreeViewItem parent, List<(string key, string header)> children)
     {

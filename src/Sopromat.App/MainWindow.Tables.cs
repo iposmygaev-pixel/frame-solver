@@ -94,11 +94,12 @@ public partial class MainWindow
             .Text("Rx, {F}", "Rx", true, 90).Text("Ry, {F}", "Ry", true, 90).Text("M, {M}", "Mz", true, 90);
         var dispGrid = GridFactory.Grid(_displacements, readOnly: true).Text("Узел", "Node", true, 60)
             .Text("ux, мм", "Ux", true, 90).Text("uy, мм", "Uy", true, 90).Text("φ, мрад", "Rz", true, 90);
-        var forcesGrid = GridFactory.Grid(_forces, readOnly: true).Text("Ст.", "Bar", true, 48).Text("L", "L", true, 50)
-            .Text("N н.", "N1", true, 72).Text("N к.", "N2", true, 72).Text("Q н.", "Q1", true, 72).Text("Q к.", "Q2", true, 72)
-            .Text("M н.", "M1", true, 76).Text("M к.", "M2", true, 76)
-            .Text("M max", "MMax", true, 76).Text("x", "XMax", true, 50).Text("M min", "MMin", true, 76).Text("x", "XMin", true, 50)
-            .Text("|w| мм", "WMax", true, 60);
+        // В заголовках — единицы: «н.» — начало стержня, «к.» — конец.
+        var forcesGrid = GridFactory.Grid(_forces, readOnly: true).Text("Ст.", "Bar", true, 40).Text("L, {L}", "L", true, 50)
+            .Text("N н., {F}", "N1", true, 60).Text("N к., {F}", "N2", true, 60).Text("Q н., {F}", "Q1", true, 60).Text("Q к., {F}", "Q2", true, 60)
+            .Text("M н., {M}", "M1", true, 60).Text("M к., {M}", "M2", true, 60)
+            .Text("M max, {M}", "MMax", true, 60).Text("x, {L}", "XMax", true, 44).Text("M min, {M}", "MMin", true, 60).Text("x, {L}", "XMin", true, 44)
+            .Text("|w| max, мм", "WMax", true, 60);
 
         var strengthGrid = _strengthGrid = GridFactory.Grid(_strength, readOnly: true).Text("Ст.", "Bar", true, 48)
             .Text("Статус", "Status", true, 150)
@@ -138,27 +139,20 @@ public partial class MainWindow
         };
         DockPanel.SetDock(strengthHeader, Dock.Top);
 
-        _loadsCaption = new TextBlock { FontWeight = FontWeight.SemiBold, Margin = new Thickness(2, 2, 2, 4) };
-        Action export = () => _ = ExportCsv();
+        _loadsCaption = new TextBlock { Foreground = Palette.Error, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(2, 0) };
         _panels[PanelKey.Nodes] = ("Узлы", Panel(_nodesGrid, ("Добавить узел", () => _doc.Edit(m => m.AddNode(0, 0)))));
         _panels[PanelKey.Bars] = ("Стержни", Panel(_barsGrid));
         _panels[PanelKey.Supports] = ("Опоры", Panel(supportsGrid));
-        _panels[PanelKey.Sections] = ("Сечения", Panel(sectionsGrid,
-            ("Из сортамента…", AddCatalogSection),
-            ("Прямоугольник…", () => AddShapeSection(ShapeKind.Rectangle)),
-            ("Круг…", () => AddShapeSection(ShapeKind.Circle)),
-            ("Труба круглая…", () => AddShapeSection(ShapeKind.Pipe)),
-            ("Труба прямоуг.…", () => AddShapeSection(ShapeKind.RectTube)),
-            ("Подобрать профиль", SelectProfileForSection)));
+        // Под таблицами — только действия, которых нет на ленте (добавление — на ленте шага, экспорт — «Файл»).
+        _panels[PanelKey.Sections] = ("Сечения: добавляются на ленте «Сечения», назначаются стержням в таблице «Стержни»", Panel(sectionsGrid));
         _panels[PanelKey.Materials] = ("Материалы", Panel(materialsGrid,
-            ("Из справочника…", AddCatalogMaterial),
-            ("Добавить", () => _doc.Edit(m => m.AddMaterial(Material.Steel())))));
-        _panels[PanelKey.Cases] = ("Загружения", Panel(casesGrid, ("Добавить загружение", () => _doc.Edit(m => m.AddLoadCase($"Загружение {m.LoadCases.Count + 1}")))));
+            ("Новый материал (сталь, правьте значения)", () => _doc.Edit(m => m.AddMaterial(Material.Steel())))));
+        _panels[PanelKey.Cases] = ("Загружения", Panel(casesGrid));
         _panels[PanelKey.Loads] = ("Нагрузки", LoadsPanel());
-        _panels[PanelKey.Combos] = ("Сочетания", Panel(combosGrid, ("Добавить сочетание", AddCombination)));
-        _panels[PanelKey.Reactions] = ("Реакции опор, {F} / {M}", Panel(reactionsGrid, ("Экспорт всех результатов в CSV…", export)));
-        _panels[PanelKey.Displacements] = ("Перемещения узлов", Panel(dispGrid, ("Экспорт всех результатов в CSV…", export)));
-        _panels[PanelKey.Forces] = ("Усилия в стержнях: начало / конец, экстремумы M ({F}, {M}, {L})", Panel(forcesGrid, ("Экспорт всех результатов в CSV…", export)));
+        _panels[PanelKey.Combos] = ("Сочетания: формула «k*№ + k*№», например 1.1*1 + 1.2*2", Panel(combosGrid));
+        _panels[PanelKey.Reactions] = ("Реакции опор, {F} / {M}", Panel(reactionsGrid));
+        _panels[PanelKey.Displacements] = ("Перемещения узлов", Panel(dispGrid));
+        _panels[PanelKey.Forces] = ("Усилия в стержнях: начало / конец, экстремумы M", Panel(forcesGrid));
         _panels[PanelKey.Strength] = ("Проверка прочности по огибающей", new DockPanel { Children = { strengthHeader, strengthGrid } });
         _panels[PanelKey.Stability] = ("Устойчивость: рама в целом и сжатые стержни", StabilityPanel());
 
@@ -183,7 +177,7 @@ public partial class MainWindow
     private Control LoadsPanel()
     {
         // Три таблицы рядом: узловые, сосредоточенные на стержнях, распределённые.
-        var g = new Grid { ColumnDefinitions = new ColumnDefinitions("3*,4*,5*"), RowDefinitions = new RowDefinitions("Auto,*") };
+        var g = new Grid { ColumnDefinitions = new ColumnDefinitions("4*,6*,8*"), RowDefinitions = new RowDefinitions("Auto,*") };
         void Add(int col, string caption, DataGrid grid)
         {
             var t = new TextBlock { Text = caption, Margin = new Thickness(2, 2, 2, 2), Foreground = Palette.TextDim };
@@ -195,7 +189,7 @@ public partial class MainWindow
         Add(1, "Сосредоточенные на стержнях (a — от начала)", _pointGrid);
         Add(2, "Распределённые (пустое «до» — до конца стержня)", _distGrid);
         var top = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10 };
-        top.Children.Add(_loadsCaption);
+        top.Children.Add(_loadsCaption);   // видна, только если выбрано сочетание
         top.Children.Add(Buttons(("Удалить выбранные", () => DeleteLoads(
             _nodalGrid.SelectedItems.Cast<object>().Concat(_pointGrid.SelectedItems.Cast<object>()).Concat(_distGrid.SelectedItems.Cast<object>())))));
         DockPanel.SetDock(top, Dock.Top);
@@ -275,22 +269,25 @@ public partial class MainWindow
 
     private async void AddShapeSection(ShapeKind kind)
     {
-        var (title, prompt, initial, count) = kind switch
+        // Размеры сечения — всегда в мм (так их задают на чертеже), каждый в своём поле.
+        var (title, note, fields) = kind switch
         {
-            ShapeKind.Rectangle => ("Прямоугольное сечение", "Ширина b и высота h (h — в плоскости изгиба), мм:", "40 80", 2),
-            ShapeKind.Circle => ("Круглое сечение", "Диаметр d, мм:", "50", 1),
-            ShapeKind.Pipe => ("Труба круглая", "Наружный диаметр D и толщина стенки t, мм:", "57 3.5", 2),
-            _ => ("Труба прямоугольная", "Ширина b, высота h (в плоскости изгиба) и толщина t, мм:", "60 80 4", 3),
+            ShapeKind.Rectangle => ("Прямоугольное сечение", "h — высота в плоскости изгиба (по направлению нагрузки).",
+                new[] { ("Ширина b, мм", "40"), ("Высота h, мм", "80") }),
+            ShapeKind.Circle => ("Круглое сечение", "Сплошной круг (вал, ось).", new[] { ("Диаметр d, мм", "50") }),
+            ShapeKind.Pipe => ("Труба круглая", "Толщина стенки — меньше половины диаметра.",
+                new[] { ("Наружный диаметр D, мм", "57"), ("Толщина стенки t, мм", "3.5") }),
+            _ => ("Труба прямоугольная", "h — высота в плоскости изгиба.",
+                new[] { ("Ширина b, мм", "60"), ("Высота h, мм", "80"), ("Толщина стенки t, мм", "4") }),
         };
-        var text = await Dialogs.Prompt(this, title, prompt, initial);
-        if (text is null) return;
-        var parts = text.Split(new[] { ' ', ';', 'x', 'х', '×' }, StringSplitOptions.RemoveEmptyEntries);
-        var v = new double[parts.Length];
-        bool ok = parts.Length == count;
-        for (int i = 0; ok && i < parts.Length; i++) ok = TryParse(parts[i], out v[i]) && v[i] > 0;
+        var r = await Dialogs.Form(this, title, note, fields.Select(f => new Dialogs.FormField(f.Item1, f.Item2)).ToArray());
+        if (r is null) return;
+        var v = new double[r.Values.Length];
+        bool ok = true;
+        for (int i = 0; ok && i < v.Length; i++) ok = TryParse(r.Values[i], out v[i]) && v[i] > 0;
         if (ok && kind == ShapeKind.Pipe) ok = 2 * v[1] < v[0];
         if (ok && kind == ShapeKind.RectTube) ok = 2 * v[2] < Math.Min(v[0], v[1]);
-        if (!ok) { ShowMessage("Неверные размеры сечения.", error: true); return; }
+        if (!ok) { ShowMessage("Неверные размеры сечения: нужны положительные числа, стенка тоньше половины размера.", error: true); return; }
         var section = kind switch
         {
             ShapeKind.Rectangle => Section.Rectangle(0, v[0] * mm, v[1] * mm),
@@ -298,7 +295,26 @@ public partial class MainWindow
             ShapeKind.Pipe => Section.Pipe(0, v[0] * mm, v[1] * mm),
             _ => Section.RectangularTube(0, v[0] * mm, v[1] * mm, v[2] * mm),
         };
-        _doc.Edit(m => m.AddSection(section));
+        AddSectionAndOffer(section);
+    }
+
+    /// <summary>
+    /// Добавить сечение и сразу предложить применить его: к выделенным стержням (если они есть)
+    /// и как сечение для новых стержней.
+    /// </summary>
+    private void AddSectionAndOffer(Section section)
+    {
+        var bars = _doc.SelectedBars.ToList();
+        int id = 0;
+        _doc.Edit(m =>
+        {
+            id = m.AddSection(section).Id;
+            foreach (var b in m.Bars.Where(b => bars.Contains(b.Id))) b.SectionId = id;
+        });
+        _settings.SectionId = id;
+        ShowMessage(bars.Count > 0
+            ? $"Сечение «{section.Name}» добавлено и назначено выделенным стержням ({bars.Count})."
+            : $"Сечение «{section.Name}» добавлено; новые стержни будут с ним. Назначить существующим — выделите стержни и выберите сечение в «Свойствах».");
     }
 
     private async void AddCatalogSection()
@@ -307,7 +323,7 @@ public partial class MainWindow
         var items = all.Select(p => $"{p.Name}   A = {Short(Ar.From(p.A))} {Ar.Label}, I = {Short(In.From(p.I))} {In.Label}, W = {Short(Wm.From(p.W))} {Wm.Label}").ToList();
         int k = await Dialogs.Choose(this, "Сортамент", "Профиль (изгиб в плоскости стенки):", items);
         if (k < 0) return;
-        _doc.Edit(m => m.AddSection(all[k].Clone(0)));
+        AddSectionAndOffer(all[k].Clone(0));
     }
 
     private async void AddCatalogMaterial()
@@ -316,7 +332,14 @@ public partial class MainWindow
             $"{x.Name}   E = {Short(x.E / MPa)} МПа, σт = {Short(x.YieldStrength / MPa)} МПа, σв = {Short(x.UltimateStrength / MPa)} МПа").ToList();
         int k = await Dialogs.Choose(this, "Справочник материалов", "Типовые значения; уточняйте по сертификату на прокат:", items);
         if (k < 0) return;
-        _doc.Edit(m => m.AddMaterial(Catalog.Materials[k].Clone()));
+        var bars = _doc.SelectedBars.ToList();
+        _doc.Edit(m =>
+        {
+            int id = m.AddMaterial(Catalog.Materials[k].Clone()).Id;
+            foreach (var b in m.Bars.Where(b => bars.Contains(b.Id))) b.MaterialId = id;
+            _settings.MaterialId = id;
+        });
+        if (bars.Count > 0) ShowMessage($"Материал назначен выделенным стержням ({bars.Count}).");
     }
 
     /// <summary>
@@ -371,26 +394,32 @@ public partial class MainWindow
     private void RefreshResults()
     {
         var r = _doc.ActiveResult;
-        static string Fo(double v) => Math.Abs(v) < 5e-6 ? "0.000" : F.From(v).ToString("F3", Culture);
-        static string Mm(double v) => Math.Abs(v) < 5e-6 ? "0.000" : Mo.From(v).ToString("F3", Culture);
         if (r is null)
         {
             _reactions.Clear(); _displacements.Clear(); _forces.Clear();
             return;
         }
+        // Одно число знаков на колонку одной величины: значения в колонке выровнены по точности.
+        var sums = _doc.SummaryFor(r);
+        static double Max(IEnumerable<double> v) => v.Select(Math.Abs).DefaultIfEmpty(0).Max();
+        int dF = Decimals(F.From(Max(sums.SelectMany(b => new[] { b.Start.N, b.End.N, b.Start.Q, b.End.Q })
+            .Concat(r.Reactions.SelectMany(x => new[] { x.Rx, x.Ry })))));
+        int dM = Decimals(Mo.From(Max(sums.SelectMany(b => new[] { b.Start.M, b.End.M, b.M.Max, b.M.Min }).Concat(r.Reactions.Select(x => x.Mz)))));
+        int dU = Decimals(Max(r.Displacements.Values.SelectMany(d => new[] { d.Ux, d.Uy }).Concat(sums.Select(b => b.MaxDeflection))) / mm);
+        int dR = Decimals(Max(r.Displacements.Values.Select(d => d.Rz)) * 1e3);
+        string Fo(double v) => Fixed(F.From(v), dF);
+        string Mm(double v) => Fixed(Mo.From(v), dM);
+        static string X(double v) => Current.FormatLength(v);
+
         GridFactory.Replace(_reactions, r.Reactions.Select(x => new ReactionRow(x.NodeId, Fo(x.Rx), Fo(x.Ry), Mm(x.Mz))));
         GridFactory.Replace(_displacements, r.Displacements.Values.Select(d =>
-            new DisplacementRow(d.NodeId, (d.Ux / mm).ToString("F3", Culture), (d.Uy / mm).ToString("F3", Culture), (d.Rz * 1e3).ToString("F3", Culture))));
-        static string F2(double v) => Math.Abs(v) < 5e-6 ? "0.00" : F.From(v).ToString("F2", Culture);
-        static string M2(double v) => Math.Abs(v) < 5e-6 ? "0.00" : Mo.From(v).ToString("F2", Culture);
-        static string X(double v) => Current.FormatLength(v);
+            new DisplacementRow(d.NodeId, Fixed(d.Ux / mm, dU), Fixed(d.Uy / mm, dU), Fixed(d.Rz * 1e3, dR))));
         // Сводки (экстремумы M и прогиба) считаются один раз — для больших моделей заранее, в фоне.
-        GridFactory.Replace(_forces, _doc.SummaryFor(r).Select(b =>
+        GridFactory.Replace(_forces, sums.Select(b =>
         {
             var s = b.Start; var e = b.End; var mx = b.M;
-            return new ForceRow(b.BarId, X(b.Length), F2(s.N), F2(e.N), F2(s.Q), F2(e.Q), M2(s.M), M2(e.M),
-                M2(mx.Max), X(mx.XMax), M2(mx.Min), X(mx.XMin),
-                (b.MaxDeflection / mm).ToString("F2", Culture));
+            return new ForceRow(b.BarId, X(b.Length), Fo(s.N), Fo(e.N), Fo(s.Q), Fo(e.Q), Mm(s.M), Mm(e.M),
+                Mm(mx.Max), X(mx.XMax), Mm(mx.Min), X(mx.XMin), Fixed(b.MaxDeflection / mm, dU));
         }));
     }
 

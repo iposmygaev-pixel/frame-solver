@@ -57,7 +57,17 @@ public static class GridFactory
             UpdateSourceTrigger = UpdateSourceTrigger.LostFocus,
         };
         column.IsReadOnly = readOnly;
-        column.Width = new DataGridLength(width);
+        Size(column, width);
+    }
+
+    /// <summary>
+    /// Ширина по содержимому (заголовок и значения не обрезаются), но не меньше заданной —
+    /// чтобы колонки не «прыгали» на пустой таблице.
+    /// </summary>
+    private static void Size(DataGridColumn column, double minWidth)
+    {
+        column.Width = DataGridLength.Auto;
+        column.MinWidth = minWidth;
     }
 
     public static DataGrid Check(this DataGrid g, string header, string path, double width = 60)
@@ -66,7 +76,7 @@ public static class GridFactory
         {
             Header = header,
             Binding = new Binding(path) { Mode = BindingMode.TwoWay },
-            Width = new DataGridLength(width),
+            Width = DataGridLength.Auto, MinWidth = width,
         });
         return g;
     }
@@ -77,7 +87,7 @@ public static class GridFactory
         g.Columns.Add(new DataGridTemplateColumn
         {
             Header = header,
-            Width = new DataGridLength(width),
+            Width = DataGridLength.Auto, MinWidth = width,
             CellTemplate = new FuncDataTemplate<object>((_, _) => new TextBlock
             {
                 [!TextBlock.TextProperty] = new Binding(path),
@@ -96,12 +106,12 @@ public static class GridFactory
         g.Columns.Add(new DataGridTemplateColumn
         {
             Header = header,
-            Width = new DataGridLength(width),
+            Width = DataGridLength.Auto, MinWidth = width,
             CellTemplate = new FuncDataTemplate<object>((_, _) => new TextBlock
             {
                 [!TextBlock.TextProperty] = new Binding(path),
                 VerticalAlignment = VerticalAlignment.Center,
-                Margin = new Avalonia.Thickness(6, 0),
+                Margin = new Avalonia.Thickness(5, 0),
             }),
             CellEditingTemplate = new FuncDataTemplate<object>((_, _) => new ComboBox
             {

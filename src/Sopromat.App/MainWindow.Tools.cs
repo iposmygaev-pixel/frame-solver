@@ -66,6 +66,17 @@ public partial class MainWindow
         Tool.DistributedLoad => "Распределённая нагрузка", Tool.Delete => "Удаление", _ => "Выбор",
     };
 
+    /// <summary>Что делать на шаге, пока не выбран инструмент (строка параметров не пустует).</summary>
+    private static string? StepTip(WorkStep step) => step switch
+    {
+        WorkStep.Geometry => "Стержни — «Стержень» (B), точные координаты — в таблице «Узлы». Выделение: щелчок или рамка.",
+        WorkStep.Sections => "Сечение стержня: выделите стержни на схеме и выберите сечение в «Свойствах» слева или в таблице «Стержни».",
+        WorkStep.Supports => "Выберите тип опоры на ленте и щёлкните по узлу. Наклон и пружины — в таблице «Опоры».",
+        WorkStep.Loads => "Выберите вид нагрузки на ленте: значения задаются здесь до щелчка, правятся в таблице.",
+        WorkStep.Check => "σ/[σ] — по огибающей всех загружений; форма потери устойчивости — для загружения из списка.",
+        _ => null,
+    };
+
     private void BuildParams()
     {
         var p = ParamsPanel.Children;
@@ -77,6 +88,8 @@ public partial class MainWindow
                 Text = ToolName(s.Tool) + ":", FontWeight = FontWeight.SemiBold,
                 VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(4, 0, 6, 0),
             });
+        if (s.Tool == Tool.Select && StepTip(_step) is { } tip)
+            p.Add(new TextBlock { Text = tip, Classes = { "label" }, Foreground = Palette.TextDim });
         switch (s.Tool)
         {
             case Tool.Bar:
@@ -125,17 +138,21 @@ public partial class MainWindow
                 break;
         }
 
-        if (p.Count > 0) p.Add(new Border { Width = 1, Background = Palette.Separator, Margin = new Thickness(10, 2) });
-        AddLabel($"Шаг сетки, {L.Label}");
-        var steps = Current.GridSteps.Select(x => x.ToString(Culture)).ToList();
-        double shown = L.From(s.GridStep);   // сравнение с допуском: перевод единиц даёт 50.000000000000007 и т. п.
-        int nearest = Array.FindIndex(Current.GridSteps, x => Math.Abs(x - shown) <= 1e-9 * Math.Max(1, x));
-        var stepBox = new ComboBox { ItemsSource = steps, Width = 80, SelectedIndex = nearest };
-        stepBox.SelectionChanged += (_, _) =>
+        // Шаг сетки нужен, только где щелчки привязываются к сетке: построение и нагрузки на стержнях.
+        if (_step is WorkStep.Geometry or WorkStep.Loads)
         {
-            if (TryParse(stepBox.SelectedItem as string, out double v)) { s.GridStep = L.To(v); Scheme.InvalidateVisual(); }
-        };
-        p.Add(stepBox);
+            if (p.Count > 0) p.Add(new Border { Width = 1, Background = Palette.Separator, Margin = new Thickness(10, 2) });
+            AddLabel($"Шаг сетки, {L.Label}");
+            var steps = Current.GridSteps.Select(x => x.ToString(Culture)).ToList();
+            double shown = L.From(s.GridStep);   // сравнение с допуском: перевод единиц даёт 50.000000000000007 и т. п.
+            int nearest = Array.FindIndex(Current.GridSteps, x => Math.Abs(x - shown) <= 1e-9 * Math.Max(1, x));
+            var stepBox = new ComboBox { ItemsSource = steps, Width = 80, SelectedIndex = nearest };
+            stepBox.SelectionChanged += (_, _) =>
+            {
+                if (TryParse(stepBox.SelectedItem as string, out double v)) { s.GridStep = L.To(v); Scheme.InvalidateVisual(); }
+            };
+            p.Add(stepBox);
+        }
 
         void AddLabel(string text) => p.Add(new TextBlock { Text = text, Classes = { "label" } });
         void AddNote(string text) => p.Add(new TextBlock { Text = text, Classes = { "label" }, Foreground = Palette.TextDim });

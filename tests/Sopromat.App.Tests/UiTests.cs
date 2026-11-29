@@ -3,6 +3,7 @@ using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
 using Avalonia.Threading;
+using Avalonia.LogicalTree;
 using Avalonia.VisualTree;
 using Sopromat.App;
 using Sopromat.App.Editor;
@@ -378,6 +379,34 @@ public class UiTests
         Shot(w, "mechanism");
         doc.Undo();
         Assert.False(doc.IsMechanism);
+    }
+
+    [AvaloniaFact]
+    public void StepContext_HintBarAndUndoAvailability()
+    {
+        var w = Open();
+        Assert.False(w.HintBar.IsVisible);                     // пустая схема — подсказка в центре холста
+        Assert.False(w.Ribbon.Items.OfType<Avalonia.Controls.TabItem>().SelectMany(t => t.GetLogicalDescendants())
+            .OfType<Avalonia.Controls.Button>().First(b => Avalonia.Controls.ToolTip.GetTip(b) is string tip && tip.StartsWith("Отменить")).IsEnabled);
+
+        w.Document.LoadModel(Examples.PortalFrame());          // прочность не обеспечена
+        Dispatcher.UIThread.RunJobs();
+        Assert.Equal(WorkStep.Geometry, w.CurrentStep);
+        Assert.False(w.SchemeControl.LoadsInContext);          // на геометрии нагрузки и реакции не мешают
+        Assert.False(w.SchemeControl.ResultsInContext);
+        Assert.True(w.HintBar.IsVisible);
+        Assert.Contains("Прочность", w.HintBarText.Text);
+        Assert.True(w.HintGo.IsVisible);
+
+        w.HintGo.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Avalonia.Controls.Button.ClickEvent));
+        Dispatcher.UIThread.RunJobs();
+        Assert.Equal(WorkStep.Check, w.CurrentStep);
+        Assert.False(w.HintGo.IsVisible);                      // уже на нужном шаге
+        Assert.True(w.SchemeControl.ResultsInContext);
+
+        w.ShowPanel(MainWindow.PanelKey.Forces);
+        Assert.True(w.SchemeControl.LoadsInContext);
+        Shot(w, "results-forces");
     }
 
     [AvaloniaFact]

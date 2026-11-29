@@ -78,6 +78,7 @@ public partial class MainWindow : Window
         BuildRibbon();
         BuildPanels();
         BuildTree();
+        HintGo.Click += (_, _) => ShowStep(_hintTarget);
 
         CaseBox.SelectionChanged += (_, _) =>
         {
@@ -149,7 +150,8 @@ public partial class MainWindow : Window
             GridFactory.Sync(_nodalLoads, loads.Select((l, i) => (l, i)).Where(t => t.l is NodalLoad).Select(t => new NodalLoadRow(_doc, lc!.Id, t.i)).ToList());
             GridFactory.Sync(_pointLoads, loads.Select((l, i) => (l, i)).Where(t => t.l is BarPointLoad).Select(t => new PointLoadRow(_doc, lc!.Id, t.i)).ToList());
             GridFactory.Sync(_distLoads, loads.Select((l, i) => (l, i)).Where(t => t.l is BarDistributedLoad).Select(t => new DistributedLoadRow(_doc, lc!.Id, t.i)).ToList());
-            _loadsCaption.Text = lc is null ? "Выбрано сочетание — нагрузки редактируются в загружениях." : $"Загружение {lc.Id}. {lc.Name}";
+            _loadsCaption.Text = "Выбрано сочетание: нагрузки задаются в загружениях — выберите загружение в списке сверху.";
+            _loadsCaption.IsVisible = lc is null;
 
             RefreshResults();
             RefreshStrength();

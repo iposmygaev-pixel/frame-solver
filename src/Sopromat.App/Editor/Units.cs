@@ -47,6 +47,25 @@ public static class Units
         return s.Contains('.') ? s.TrimEnd('0').TrimEnd('.') : s;
     }
 
+    /// <summary>
+    /// Число для таблицы результатов: 4 значащие цифры с постоянным числом знаков для порядка величины
+    /// (2400, 144.0, 87.85, 0.977), ноль — «0», без «−0» и экспоненты.
+    /// </summary>
+    public static string Table(double v)
+    {
+        double a = Math.Abs(v);
+        if (a < 5e-7) return "0";
+        string f = a >= 1000 ? "F0" : a >= 100 ? "F1" : a >= 10 ? "F2" : a >= 0.1 ? "F3" : "F4";
+        return v.ToString(f, Culture);
+    }
+
+    /// <summary>Знаков после точки для колонки, где наибольшее по модулю значение — maxAbs (4 значащие цифры).</summary>
+    public static int Decimals(double maxAbs) => maxAbs >= 1000 ? 0 : maxAbs >= 100 ? 1 : maxAbs >= 10 ? 2 : maxAbs >= 0.1 ? 3 : 4;
+
+    /// <summary>Число с заданным числом знаков; пренебрежимо малое — «0» (без «−0.00»).</summary>
+    public static string Fixed(double v, int decimals) =>
+        Math.Abs(v) < 0.5 * Math.Pow(10, -decimals) ? "0" : v.ToString("F" + decimals, Culture);
+
     /// <summary>Разбор числа: принимает и точку, и запятую.</summary>
     public static bool TryParse(string? text, out double value) =>
         double.TryParse((text ?? "").Trim().Replace(',', '.'), NumberStyles.Float, Culture, out value) && double.IsFinite(value);

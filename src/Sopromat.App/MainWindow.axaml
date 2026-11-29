@@ -53,9 +53,18 @@
 
       <!-- Рабочая область: схема и таблица выбранного раздела -->
       <Grid Grid.Column="2" RowDefinitions="*,5,280">
-        <Border Grid.Row="0" BorderBrush="{StaticResource FrameBorder}" BorderThickness="1,0,0,0">
-          <ed:SchemeView x:Name="Scheme" />
-        </Border>
+        <DockPanel Grid.Row="0">
+          <!-- Подсказка «что дальше»: над схемой, не закрывает чертёж -->
+          <Border x:Name="HintBar" DockPanel.Dock="Top" Classes="hintbar" IsVisible="False">
+            <DockPanel>
+              <Button x:Name="HintGo" DockPanel.Dock="Right" Padding="10,1" Margin="8,0,0,0" VerticalAlignment="Center" />
+              <TextBlock x:Name="HintBarText" TextWrapping="Wrap" VerticalAlignment="Center" />
+            </DockPanel>
+          </Border>
+          <Border BorderBrush="{StaticResource FrameBorder}" BorderThickness="1,0,0,0">
+            <ed:SchemeView x:Name="Scheme" />
+          </Border>
+        </DockPanel>
         <GridSplitter Grid.Row="1" ResizeDirection="Rows" Background="{StaticResource FrameBorder}" />
         <!-- Таблицы текущего шага: явные вкладки -->
         <TabControl Grid.Row="2" x:Name="TableTabs" Classes="tables" Background="{StaticResource PanelBackground}" />

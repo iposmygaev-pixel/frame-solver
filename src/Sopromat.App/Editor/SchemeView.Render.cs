@@ -77,8 +77,8 @@ public sealed partial class SchemeView
             }
 
         // На виде «Сечения» — только конструкция, без нагрузок и реакций.
-        if (ShowLoads && View != ResultView.Sections) DrawLoads(ctx);
-        if (result is not null && ShowReactions && View != ResultView.Sections) DrawReactions(ctx, result);
+        if (ShowLoads && LoadsInContext && View != ResultView.Sections) DrawLoads(ctx);
+        if (result is not null && ReactionsVisible) DrawReactions(ctx, result);
 
         // Предпросмотр стержня и маркер привязки
         if (Settings.Tool is Tool.Bar or Tool.Node && _panStart is null)
