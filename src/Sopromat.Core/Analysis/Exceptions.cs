@@ -16,7 +16,7 @@ public sealed class ModelValidationException : Exception
 public sealed class MechanismException : Exception
 {
     public MechanismException(int nodeId, string direction)
-        : base($"Система геометрически изменяема: не закреплено {direction} узла {nodeId}. " +
+        : base($"Система геометрически изменяема: не закреплены {direction} узла {nodeId}. " +
                "Проверьте опоры и шарниры.")
     {
         NodeId = nodeId; Direction = direction;

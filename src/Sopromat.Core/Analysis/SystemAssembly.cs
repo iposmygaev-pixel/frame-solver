@@ -11,7 +11,7 @@ namespace Sopromat.Core.Analysis;
 /// </summary>
 internal sealed class SystemAssembly
 {
-    private static readonly string[] DofNames = { "перемещение по X", "перемещение по Y", "поворот" };
+    private static readonly string[] DofNames = { "перемещения по X", "перемещения по Y", "повороты" };
 
     public List<Node> Nodes { get; }
     public Dictionary<int, int> NodeIndex { get; } = new();
