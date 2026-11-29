@@ -118,6 +118,49 @@ public class ReducerUiTests
     }
 }
 
+public class ReducerKindsUiTests
+{
+    [AvaloniaTheory]
+    [InlineData(StageKind.Bevel)] [InlineData(StageKind.Worm)]
+    public void KindReducer_TreeAndNote(StageKind kind)
+    {
+        var w = new ReducerWindow(ReducerAnalysis.Example(kind)) { Width = 1400, Height = 900 };
+        w.Show();
+        Dispatcher.UIThread.RunJobs();
+        Assert.True(w.Document.Result!.AllOk);
+        Assert.Contains(kind == StageKind.Bevel ? "коническая" : "червячная", w.TreeText("stage:0"));
+        Assert.Contains("torsion", UiTestsTree.Children(w.ModelTree, "solution"));
+        w.Outline.Select("torsion", silent: false);
+        Assert.Contains("Крутильные колебания", w.DetailsCaption.Text);
+        w.Outline.Select("stage:0", silent: false);
+        var dir = Environment.GetEnvironmentVariable("SOPROMAT_SCREENSHOTS");
+        using var pdf = new MemoryStream();
+        ReducerNote.Write(pdf, w.Document, new PdfStamp { Designation = "РМ.01" });
+        Assert.True(pdf.Length > 60_000);
+        if (!string.IsNullOrEmpty(dir))
+        {
+            Directory.CreateDirectory(dir);
+            File.WriteAllBytes(Path.Combine(dir, $"reducer-note-{kind}.pdf"), pdf.ToArray());
+            var frame = Avalonia.Headless.HeadlessWindowExtensions.CaptureRenderedFrame(w);
+            frame?.Save(Path.Combine(dir, $"reducer-{kind}.png"));
+        }
+    }
+
+    [AvaloniaFact]
+    public void ChangingStageKind_RebuildsShafts()
+    {
+        var w = new ReducerWindow(ReducerAnalysis.Example(1)) { Width = 1400, Height = 900 };
+        w.Show();
+        Dispatcher.UIThread.RunJobs();
+        w.Outline.Select("stage:0", silent: false);
+        ModelTreeTests.ChooseIn((Control)w.DetailsPanel.Content!, "Вид передачи", 2);
+        Assert.Equal(StageKind.Worm, w.Document.Reducer.Stages[0].Kind);
+        Assert.True(w.Document.Reducer.Stages[0].U >= 8);
+        Assert.Null(w.Document.Error);
+        Assert.All(w.Document.Reducer.Shafts[0].Bearings, b => Assert.Equal(Sopromat.Core.Shafts.BearingKind.TaperedRoller, b.Kind));
+    }
+}
+
 internal static class LogicalHelpers
 {
     public static IEnumerable<Button> GetLogicalDescendantsOfButtons(this Control c) =>

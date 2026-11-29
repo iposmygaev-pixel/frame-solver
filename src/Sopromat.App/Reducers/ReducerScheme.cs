@@ -129,7 +129,8 @@ public sealed class ReducerScheme : Control
             _hits.Add((wh, "stage:" + k));
             if (g is not null)
             {
-                var t = Text($"Ступень {k + 1}: aw = {g.Aw:0.#}, m = {g.Module}, z = {g.Z1}/{g.Z2}" + (g.Beta > 0 ? $", β = {g.Beta:0.##}°" : "") + (g.Ok ? "" : " ✗"),
+                string geo = g.Kind == StageKind.Bevel ? $"коническая: de2 = {g.Da2:0.#}, me = {g.Module:0.###}" : $"{g.KindName}: aw = {g.Aw:0.#}, m = {g.Module}";
+                var t = Text($"Ступень {k + 1}, {geo}, z = {g.Z1}/{g.Z2}" + (g.Beta > 0 ? $", β = {g.Beta:0.##}°" : "") + (g.Ok ? "" : " ✗"),
                     11.5, g.Ok ? text : Palette.Error);
                 ctx.DrawText(t, new Point(pin.Right + 8, (ys[k] + ys[k + 1]) / 2 * scale + oy - 8));
             }

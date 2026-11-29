@@ -18,7 +18,7 @@ using static Sopromat.App.RibbonKit;
 namespace Sopromat.App.Reducers;
 
 /// <summary>
-/// Модуль «Редуктор»: кинематика, ступени-передачи и валы одного редуктора. Силы зацепления, моменты и консольные
+/// Модуль «Редуктор»: кинематика, ступени-передачи (цилиндрические, конические, червячные) и валы одного редуктора. Силы зацепления, моменты и консольные
 /// силы муфт передаются на валы автоматически; каждый вал проверяется полностью (прочность, выносливость,
 /// подшипники, соединения, жёсткость). Слева — дерево как в Ansys и «Подробности», в центре — развёрнутая схема
 /// в масштабе или чертёж выбранного вала с эпюрами.
@@ -40,7 +40,7 @@ public sealed class ReducerWindow : Window
     private bool _forceClose;
 
     internal const string KeyRoot = "reducer", KeyInput = "input", KeySolution = "solution", KeyKinematics = "kinematics",
-        StagePrefix = "stage:", ShaftPrefix = "shaft:", GearResultPrefix = "gearres:", ShaftResultPrefix = "shaftres:";
+        StagePrefix = "stage:", ShaftPrefix = "shaft:", GearResultPrefix = "gearres:", ShaftResultPrefix = "shaftres:", KeyTorsion = "torsion";
 
     public ReducerDocument Document => _doc;
     internal OutlineTree Outline => _outline;
@@ -114,6 +114,8 @@ public sealed class ReducerWindow : Window
                 Group("Редуктор",
                     Large("Одноступенчатый", Icons.New, () => _ = New(1), tip: "Новый одноступенчатый цилиндрический редуктор"),
                     Large("Двухступенчатый", Icons.New, () => _ = New(2), tip: "Новый двухступенчатый цилиндрический редуктор"),
+                    Large("Коническо-цилиндрический", Icons.New, () => _ = NewKind(StageKind.Bevel), tip: "Коническая быстроходная и цилиндрическая тихоходная ступени"),
+                    Large("Червячный", Icons.New, () => _ = NewKind(StageKind.Worm), tip: "Одноступенчатый червячный редуктор"),
                     Large("Открыть", Icons.Open, () => _ = OpenFile(), "Ctrl+O", "Открыть редуктор (*.reducer.json)"),
                     Large("Сохранить", Icons.Save, () => _ = Save(false), "Ctrl+S"),
                     Large("Сохранить как", Icons.SaveAs, () => _ = Save(true))),
@@ -149,7 +151,11 @@ public sealed class ReducerWindow : Window
         for (int k = 0; k < r.Stages.Count; k++)
         {
             var g = res?.Gears.ElementAtOrDefault(k);
-            children.Add(new(StagePrefix + k, $"Ступень {k + 1}: цилиндрическая, u = {r.Stages[k].U:0.##}" + (r.Stages[k].Beta > 0 ? ", косозубая" : ""),
+            children.Add(new(StagePrefix + k, $"Ступень {k + 1}: " + r.Stages[k].Kind switch
+                {
+                    StageKind.Bevel => "коническая", StageKind.Worm => "червячная",
+                    _ => r.Stages[k].Beta > 0 ? "цилиндрическая косозубая" : "цилиндрическая",
+                } + $", u = {r.Stages[k].U:0.##}",
                 Icons.Gear, Status: g is null ? Res(false) : g.Ok ? ok : OutlineStatus.Error,
                 Tip: g is null ? null : $"aw = {g.Aw:0.#} мм, m = {g.Module}, z = {g.Z1}/{g.Z2}"));
         }
@@ -163,6 +169,8 @@ public sealed class ReducerWindow : Window
         for (int i = 0; i < r.Shafts.Count; i++)
             sol.Add(new(ShaftResultPrefix + i, $"Вал {i + 1}: проверки", Icons.Strength,
                 Status: res?.Shafts.ElementAtOrDefault(i) is { } sr ? (sr.AllOk ? ok : OutlineStatus.Error) : Res(false)));
+        sol.Add(new(KeyTorsion, "Крутильные колебания", Icons.Buckling,
+            Status: res?.Torsion is { } tr ? (tr.Ok ? ok : OutlineStatus.Error) : Res(false), Tip: res?.TorsionError));
         children.Add(new(KeySolution, "Решение", Icons.TreeSolution, sol, Res(res?.AllOk == true), Expanded: true));
         _outline.Sync(new[] { new OutlineNode(KeyRoot, $"Редуктор «{r.Name}» — {_doc.Title}", Icons.Gear, children, Expanded: true) });
     }
@@ -253,12 +261,13 @@ public sealed class ReducerWindow : Window
         if ((i = Index(key, ShaftPrefix)) >= 0 && i < r.Shafts.Count) return ShaftDetails(d, i);
         if ((i = Index(key, GearResultPrefix)) >= 0) return GearResultDetails(d, i);
         if ((i = Index(key, ShaftResultPrefix)) >= 0) return ShaftResultDetails(d, i);
+        if (key == KeyTorsion) return TorsionDetails(d);
         switch (key)
         {
             case KeyRoot:
                 d.Category("Определение");
                 d.Field("Название", r.Name, t => { if (!string.IsNullOrWhiteSpace(t)) _doc.Edit(x => x.Name = t.Trim()); });
-                d.Info("Тип", $"цилиндрический, ступеней {r.Stages.Count}");
+                d.Info("Ступени", string.Join(" + ", r.Stages.Select(x => x.Kind switch { StageKind.Bevel => "коническая", StageKind.Worm => "червячная", _ => "цилиндрическая" })));
                 if (res is not null)
                 {
                     d.Category("Итог");
@@ -284,6 +293,12 @@ public sealed class ReducerWindow : Window
                 d.YesNo("Выход — муфта", r.OutputCoupling, v => _doc.Edit(x => x.OutputCoupling = v));
                 Num(d, "Выход: положение, мм", r.OutputX, v => v >= 0 ? null : "не отрицательно.", (x, v) => x.OutputX = v, scale: mm);
                 d.Note("Муфта даёт консольную силу от несоосности (ГОСТ 16162): 50·√T на быстроходном, 125·√T на тихоходном валу. Шкив или звёздочку задайте нагрузкой в модуле «Вал».");
+                d.Category("Крутильные колебания");
+                Num(d, "J двигателя, кг·м²", r.MotorInertia, Positive, (x, v) => x.MotorInertia = v, tip: "Ротор асинхронного двигателя 4 кВт — около 0.01…0.02");
+                Num(d, "J приводимой машины, кг·м²", r.LoadInertia, Positive, (x, v) => x.LoadInertia = v, tip: "Приведено к выходному валу редуктора");
+                Num(d, "Жёсткость входной муфты, Н·м/рад", r.InputCouplingStiffness, v => v >= 0 ? null : "не отрицательна.", (x, v) => x.InputCouplingStiffness = v,
+                    emptyMeans: "жёсткая", tip: "Упругая втулочно-пальцевая — 10³…10⁴");
+                Num(d, "Жёсткость выходной муфты, Н·м/рад", r.OutputCouplingStiffness, v => v >= 0 ? null : "не отрицательна.", (x, v) => x.OutputCouplingStiffness = v, emptyMeans: "жёсткая");
                 return "Кинематика и нагрузка";
             case KeySolution or KeyKinematics:
                 d.Category("Кинематика");
@@ -294,6 +309,7 @@ public sealed class ReducerWindow : Window
                 d.Category("Проверки");
                 d.Info("Передачи", res.GearsOk ? "OK" : "не проходят", !res.GearsOk);
                 d.Info("Валы", res.ShaftsOk ? "OK" : "не проходят", !res.ShaftsOk);
+                d.Info("Крутильные колебания", res.TorsionOk ? "резонансов нет" : "резонанс", !res.TorsionOk);
                 return key == KeySolution ? "Решение" : "Кинематика";
         }
         return "—";
@@ -301,48 +317,110 @@ public sealed class ReducerWindow : Window
 
     private static readonly string[] Treatments = { "улучшение", "объёмная закалка", "закалка ТВЧ", "цементация" };
 
+    private static readonly string[] StageKinds = { "цилиндрическая", "коническая прямозубая", "червячная" };
+    private static readonly string[] WormMaterials = { "оловянная бронза БрО10Ф1", "безоловянная бронза БрА9Ж3Л", "чугун СЧ15" };
+
     private string StageDetails(DetailsGrid d, int k)
     {
         var st = _doc.Reducer.Stages[k];
         ReducerStage S(Reducer r) => r.Stages[k];
         d.Category("Определение");
-        Num(d, "Передаточное число u", st.U, v => v >= 1 && v <= 8 ? null : "от 1 до 8.", (r, v) => S(r).U = v);
-        Num(d, "Угол наклона β, °", st.Beta, v => v >= 0 && v <= 25 ? null : "от 0 до 25.", (r, v) => S(r).Beta = v, tip: "0 — прямозубая; косозубая 8…18°");
-        Num(d, "ψba = b/aw", st.PsiBa, v => v >= 0.1 && v <= 0.8 ? null : "от 0.1 до 0.8.", (r, v) => S(r).PsiBa = v);
-        d.Choice("Расположение колёс", new[] { "симметрично", "несимметрично", "консольно" }, (int)st.Placement, i => _doc.Edit(r => S(r).Placement = (GearPlacement)i));
-        d.Choice("Осевая сила на шестерне", new[] { "вправо (+x)", "влево (−x)" }, st.AxialSign >= 0 ? 0 : 1, i => _doc.Edit(r => S(r).AxialSign = i == 0 ? 1 : -1));
+        d.Choice("Вид передачи", StageKinds, (int)st.Kind, i => _doc.Edit(r =>
+        {
+            var kind = (StageKind)i;
+            S(r).Kind = kind; S(r).Module = 0; S(r).Z1 = S(r).Z2 = 0; S(r).Width = 0; S(r).X1 = S(r).X2 = 0;
+            S(r).U = kind switch { StageKind.Worm => Math.Max(S(r).U, 16), StageKind.Bevel => Math.Min(S(r).U, 3.15), _ => Math.Min(S(r).U, 5) };
+            if (kind == StageKind.Bevel && k == 0) S(r).Placement = GearPlacement.Cantilever;
+            ReducerAnalysis.CreateShafts(r);   // компоновка валов зависит от вида передачи
+        }));
+        var (uMin, uMax) = st.Kind switch { StageKind.Worm => (8.0, 80.0), StageKind.Bevel => (1.0, 6.3), _ => (1.0, 8.0) };
+        Num(d, "Передаточное число u", st.U, v => v >= uMin && v <= uMax ? null : $"от {uMin} до {uMax}.", (r, v) => S(r).U = v);
+        if (st.Kind == StageKind.Cylindrical)
+        {
+            Num(d, "Угол наклона β, °", st.Beta, v => v >= 0 && v <= 25 ? null : "от 0 до 25.", (r, v) => S(r).Beta = v, tip: "0 — прямозубая; косозубая 8…18°");
+            Num(d, "ψba = b/aw", st.PsiBa, v => v >= 0.1 && v <= 0.8 ? null : "от 0.1 до 0.8.", (r, v) => S(r).PsiBa = v);
+        }
+        if (st.Kind == StageKind.Bevel) Num(d, "Kbe = b/Re", st.Kbe, v => v >= 0.2 && v <= 0.35 ? null : "от 0.2 до 0.35.", (r, v) => S(r).Kbe = v);
+        if (st.Kind != StageKind.Worm)
+            d.Choice("Расположение колёс", new[] { "симметрично", "несимметрично", "консольно" }, (int)st.Placement, i => _doc.Edit(r => S(r).Placement = (GearPlacement)i));
+        d.Choice(st.Kind == StageKind.Worm ? "Осевая сила на червяке" : "Осевая сила на шестерне", new[] { "вправо (+x)", "влево (−x)" }, st.AxialSign >= 0 ? 0 : 1,
+            i => _doc.Edit(r => S(r).AxialSign = i == 0 ? 1 : -1));
         d.Category("Материалы");
-        d.Choice("Шестерня: обработка", Treatments, (int)st.Pinion.Treatment, i => _doc.Edit(r => S(r).Pinion = S(r).Pinion with { Treatment = (GearTreatment)i, Hardness = i == 0 ? 280 : 50 }));
-        Num(d, "Шестерня: твёрдость", st.Pinion.Hardness, Positive, (r, v) => S(r).Pinion = S(r).Pinion with { Hardness = v }, tip: "HB для улучшения, HRC для закалки");
-        d.Choice("Колесо: обработка", Treatments, (int)st.Wheel.Treatment, i => _doc.Edit(r => S(r).Wheel = S(r).Wheel with { Treatment = (GearTreatment)i, Hardness = i == 0 ? 250 : 48 }));
-        Num(d, "Колесо: твёрдость", st.Wheel.Hardness, Positive, (r, v) => S(r).Wheel = S(r).Wheel with { Hardness = v });
+        if (st.Kind == StageKind.Worm)
+        {
+            d.Info("Червяк", "сталь, закалка HRC ≥ 45, шлифование");
+            d.Choice("Венец колеса", WormMaterials, (int)st.WormMaterial, i => _doc.Edit(r => S(r).WormMaterial = (WormWheelMaterial)i));
+            d.Choice("q", WormGears.Qs.Select(x => x.ToString(Culture)).ToArray(), Math.Max(0, Array.IndexOf(WormGears.Qs, st.Q)), i => _doc.Edit(r => S(r).Q = WormGears.Qs[i]));
+        }
+        else
+        {
+            d.Choice("Шестерня: обработка", Treatments, (int)st.Pinion.Treatment, i => _doc.Edit(r => S(r).Pinion = S(r).Pinion with { Treatment = (GearTreatment)i, Hardness = i == 0 ? 280 : 50 }));
+            Num(d, "Шестерня: твёрдость", st.Pinion.Hardness, Positive, (r, v) => S(r).Pinion = S(r).Pinion with { Hardness = v }, tip: "HB для улучшения, HRC для закалки");
+            d.Choice("Колесо: обработка", Treatments, (int)st.Wheel.Treatment, i => _doc.Edit(r => S(r).Wheel = S(r).Wheel with { Treatment = (GearTreatment)i, Hardness = i == 0 ? 250 : 48 }));
+            Num(d, "Колесо: твёрдость", st.Wheel.Hardness, Positive, (r, v) => S(r).Wheel = S(r).Wheel with { Hardness = v });
+        }
         d.Category("Геометрия (пусто — подобрать)");
-        Num(d, "Модуль m, мм", st.Module, v => v >= 0 ? null : "не отрицателен.", (r, v) => S(r).Module = v, emptyMeans: "подобрать");
-        Num(d, "z1", st.Z1, v => v >= 0 ? null : "не отрицательно.", (r, v) => S(r).Z1 = (int)Math.Round(v), emptyMeans: "подобрать");
+        Num(d, st.Kind == StageKind.Bevel ? "Внешний модуль me, мм" : "Модуль m, мм", st.Module, v => v >= 0 ? null : "не отрицателен.", (r, v) => S(r).Module = v, emptyMeans: "подобрать");
+        Num(d, st.Kind == StageKind.Worm ? "z1 (заходность)" : "z1", st.Z1, v => v >= 0 ? null : "не отрицательно.", (r, v) => S(r).Z1 = (int)Math.Round(v), emptyMeans: "подобрать");
         Num(d, "z2", st.Z2, v => v >= 0 ? null : "не отрицательно.", (r, v) => S(r).Z2 = (int)Math.Round(v), emptyMeans: "подобрать");
-        Num(d, "Ширина колеса b2, мм", st.Width, v => v >= 0 ? null : "не отрицательна.", (r, v) => S(r).Width = v, emptyMeans: "ψba·aw");
-        Num(d, "Смещение x1", st.X1, _ => null, (r, v) => S(r).X1 = v);
-        Num(d, "Смещение x2", st.X2, _ => null, (r, v) => S(r).X2 = v);
+        if (st.Kind == StageKind.Cylindrical)
+        {
+            Num(d, "Ширина колеса b2, мм", st.Width, v => v >= 0 ? null : "не отрицательна.", (r, v) => S(r).Width = v, emptyMeans: "ψba·aw");
+            Num(d, "Смещение x1", st.X1, _ => null, (r, v) => S(r).X1 = v);
+            Num(d, "Смещение x2", st.X2, _ => null, (r, v) => S(r).X2 = v);
+        }
         d.Category("Размещение на валах");
-        Num(d, $"Шестерня на валу {k + 1}, x, мм", st.PinionX, v => v >= 0 ? null : "не отрицательно.", (r, v) => S(r).PinionX = v, scale: mm);
+        Num(d, $"{(st.Kind == StageKind.Worm ? "Червяк" : "Шестерня")} на валу {k + 1}, x, мм", st.PinionX, v => v >= 0 ? null : "не отрицательно.", (r, v) => S(r).PinionX = v, scale: mm);
         Num(d, $"Колесо на валу {k + 2}, x, мм", st.WheelX, v => v >= 0 ? null : "не отрицательно.", (r, v) => S(r).WheelX = v, scale: mm);
-        if (_doc.Result?.Gears.ElementAtOrDefault(k) is { } g) GearSummary(d, g);
+        if (_doc.Result?.Gears.ElementAtOrDefault(k) is { } g) StageSummary(d, g);
         d.Actions(("Подобрать геометрию заново", () => _doc.Edit(r => { S(r).Module = 0; S(r).Z1 = S(r).Z2 = 0; S(r).Width = 0; S(r).X1 = S(r).X2 = 0; })),
-            ("Зафиксировать подобранную", () => { if (_doc.Result?.Gears.ElementAtOrDefault(k) is { } gg) _doc.Edit(r => { S(r).Module = gg.Module; S(r).Z1 = gg.Z1; S(r).Z2 = gg.Z2; S(r).Width = gg.B2; S(r).X1 = gg.X1; S(r).X2 = gg.X2; S(r).Beta = gg.Beta; }); }));
+            ("Зафиксировать подобранную", () =>
+            {
+                if (_doc.Result?.Gears.ElementAtOrDefault(k) is not { } gg) return;
+                _doc.Edit(r =>
+                {
+                    S(r).Module = gg.Module; S(r).Z1 = gg.Z1; S(r).Z2 = gg.Z2;
+                    if (gg.Kind == StageKind.Cylindrical) { S(r).Width = gg.B2; S(r).X1 = gg.X1; S(r).X2 = gg.X2; S(r).Beta = gg.Beta; }
+                });
+            }));
         return $"Ступень {k + 1}";
     }
 
-    private static void GearSummary(DetailsGrid d, GearResult g)
+    /// <summary>Результаты ступени любого вида.</summary>
+    private static void StageSummary(DetailsGrid d, StageResult g)
     {
         d.Category("Результаты");
-        d.Info("aw / m / z1 / z2", $"{g.Aw:0.##} мм / {g.Module} / {g.Z1} / {g.Z2}");
-        if (g.Beta > 0) d.Info("β", $"{g.Beta:0.###}°");
-        d.Info("d1 / d2, мм", $"{g.D1:0.##} / {g.D2:0.##}");
-        d.Info("b1 / b2, мм", $"{g.B1:0} / {g.B2:0}");
-        d.Info("Ft / Fr / Fa, Н", $"{g.Ft:0} / {g.Fr:0} / {g.Fa:0}");
-        d.Info("σH / [σH], МПа", $"{g.SigmaH:0} / {g.AllowH:0}", !g.ContactOk);
-        d.Info("σF1 / [σF1], МПа", $"{g.SigmaF1:0} / {g.AllowF1:0}", g.SigmaF1 > g.AllowF1);
-        d.Info("σF2 / [σF2], МПа", $"{g.SigmaF2:0} / {g.AllowF2:0}", g.SigmaF2 > g.AllowF2);
+        switch (g.Kind)
+        {
+            case StageKind.Bevel when g.Bevel is { } b:
+                d.Info("de2 / me / z1 / z2", $"{b.De2:0.#} мм / {b.Me:0.###} / {b.Z1} / {b.Z2}");
+                d.Info("δ1 / δ2, °", $"{b.Delta1:0.##} / {b.Delta2:0.##}");
+                d.Info("Re / b, мм", $"{b.Re:0.#} / {b.B:0}");
+                d.Info("Ft / Fr1 / Fa1, Н", $"{b.Ft:0} / {b.Fr1:0} / {b.Fa1:0}");
+                d.Info("σH / [σH], МПа", $"{b.SigmaH:0} / {b.AllowH:0}", !b.ContactOk);
+                d.Info("σF1, σF2 / [σF], МПа", $"{b.SigmaF1:0}, {b.SigmaF2:0} / {b.AllowF1:0}, {b.AllowF2:0}", !b.BendingOk);
+                break;
+            case StageKind.Worm when g.Worm is { } w:
+                d.Info("aw / m / q / z1 / z2", $"{w.Aw:0.#} мм / {w.Module} / {w.Q} / {w.Z1} / {w.Z2}");
+                d.Info("γ / vs", $"{w.Gamma:0.##}° / {w.Vs:0.00} м/с");
+                d.Info("КПД η", w.Efficiency.ToString("0.###", Culture));
+                d.Info("Ft2 = Fa1 / Ft1 = Fa2 / Fr, Н", $"{w.Ft2:0} / {w.Ft1:0} / {w.Fr:0}");
+                d.Info("σH / [σH], МПа", $"{w.SigmaH:0} / {w.AllowH:0}", !w.ContactOk);
+                d.Info("σF / [σF], МПа", $"{w.SigmaF:0} / {w.AllowF:0}", !w.BendingOk);
+                d.Info("Потери, Вт", w.HeatLoss.ToString("0", Culture));
+                break;
+            case StageKind.Cylindrical when g.Cylindrical is { } c:
+                d.Info("aw / m / z1 / z2", $"{c.Aw:0.##} мм / {c.Module} / {c.Z1} / {c.Z2}");
+                if (c.Beta > 0) d.Info("β", $"{c.Beta:0.###}°");
+                d.Info("d1 / d2, мм", $"{c.D1:0.##} / {c.D2:0.##}");
+                d.Info("b1 / b2, мм", $"{c.B1:0} / {c.B2:0}");
+                d.Info("Ft / Fr / Fa, Н", $"{c.Ft:0} / {c.Fr:0} / {c.Fa:0}");
+                d.Info("v / степень точности", $"{c.V:0.00} м/с / {c.Accuracy}");
+                d.Info("σH / [σH], МПа", $"{c.SigmaH:0} / {c.AllowH:0}", !c.ContactOk);
+                d.Info("σF1 / [σF1], МПа", $"{c.SigmaF1:0} / {c.AllowF1:0}", c.SigmaF1 > c.AllowF1);
+                d.Info("σF2 / [σF2], МПа", $"{c.SigmaF2:0} / {c.AllowF2:0}", c.SigmaF2 > c.AllowF2);
+                break;
+        }
         foreach (var n in g.Notes) d.Note(n);
     }
 
@@ -353,11 +431,30 @@ public sealed class ReducerWindow : Window
             var kin = _doc.Result.Kinematics;
             d.Category("Нагрузка");
             d.Info("T1 / n1", $"{kin[k].T:0.#} Н·м / {kin[k].N:0.#} об/мин");
-            d.Info("v / степень точности", $"{g.V:0.00} м/с / {g.Accuracy}");
-            GearSummary(d, g);
+            d.Info("Вид / КПД ступени", $"{g.KindName} / {g.Efficiency:0.###}");
+            StageSummary(d, g);
         }
         else d.Note(_doc.Error ?? "Расчёт не выполнен.", error: true);
         return $"Передача {k + 1}";
+    }
+
+    private string TorsionDetails(DetailsGrid d)
+    {
+        var res = _doc.Result;
+        if (res?.Torsion is not { } t) { d.Note(res?.TorsionError ?? _doc.Error ?? "Расчёт не выполнен.", error: true); return "Крутильные колебания"; }
+        d.Category("Модель (приведена к входному валу)");
+        foreach (var m in t.Masses) d.Info(m.Name, $"J = {m.J:0.#####} кг·м²");
+        foreach (var k in t.Springs) d.Info(k.Name, $"k = {k.K:0.###e0} Н·м/рад");
+        d.Category("Собственные частоты");
+        foreach (var m in t.Modes)
+            d.Info($"f{m.Number}, Гц", $"{m.Frequency:0.#}" + (m.Nearest is { } e ? $" (ближайшее: {e.Name.ToLowerInvariant()} {e.Frequency:0.#} Гц, {100 * e.Margin:0} %)" : ""),
+                m.Nearest is { } e2 && e2.Margin < t.RequiredMargin);
+        d.Category("Возбуждение");
+        foreach (var e in t.Excitations) d.Info(e.Name, $"{e.Frequency:0.##} Гц");
+        if (t.Ok) d.Note($"Резонансов нет: собственные частоты отстроены от возбуждающих не менее чем на {100 * t.RequiredMargin:0} %.");
+        foreach (var x in t.Resonances) d.Note(x, error: true);
+        d.Note("Сдвинуть частоты: жёсткость муфт (упругая — ниже), моменты инерции, диаметры валов.");
+        return "Крутильные колебания";
     }
 
     private string ShaftDetails(DetailsGrid d, int i)
@@ -415,7 +512,7 @@ public sealed class ReducerWindow : Window
         _doc.Edit(r =>
         {
             var last = r.Stages[^1];
-            r.Stages.Add(last with { U = 3.15, Module = 0, Z1 = 0, Z2 = 0, Width = 0, X1 = 0, X2 = 0 });
+            r.Stages.Add(last with { Kind = StageKind.Cylindrical, U = 3.15, Module = 0, Z1 = 0, Z2 = 0, Width = 0, X1 = 0, X2 = 0, Placement = GearPlacement.Symmetric });
             ReducerAnalysis.CreateShafts(r);
         });
         ShowMessage("Ступень добавлена, валы пересозданы.");
@@ -473,6 +570,11 @@ public sealed class ReducerWindow : Window
     private async Task New(int stages)
     {
         if (await ConfirmDiscard()) _doc.Replace(ReducerAnalysis.Example(stages), null);
+    }
+
+    private async Task NewKind(StageKind kind)
+    {
+        if (await ConfirmDiscard()) _doc.Replace(ReducerAnalysis.Example(kind), null);
     }
 
     private async Task OpenFile()

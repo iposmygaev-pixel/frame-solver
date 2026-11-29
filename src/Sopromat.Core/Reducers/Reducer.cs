@@ -5,10 +5,26 @@ using Sopromat.Core.Shafts;
 
 namespace Sopromat.Core.Reducers;
 
-/// <summary>Ступень редуктора — цилиндрическая передача: параметры (как в <see cref="GearInput"/>) и места колёс на валах.</summary>
+/// <summary>Вид передачи ступени.</summary>
+public enum StageKind
+{
+    Cylindrical,
+    /// <summary>Коническая прямозубая, Σ = 90° (вал колеса перпендикулярен валу шестерни).</summary>
+    Bevel,
+    /// <summary>Червячная: «шестерня» — червяк, колесо — червячное.</summary>
+    Worm,
+}
+
+/// <summary>Ступень редуктора — передача (цилиндрическая, коническая или червячная) и места её колёс на валах.</summary>
 public sealed record ReducerStage
 {
+    public StageKind Kind { get; set; } = StageKind.Cylindrical;
     public double U { get; set; } = 4;
+    /// <summary>Коническая: коэффициент ширины Kbe = b/Re.</summary>
+    public double Kbe { get; set; } = 0.285;
+    /// <summary>Червячная: коэффициент диаметра червяка q и материал венца колеса.</summary>
+    public double Q { get; set; } = 10;
+    public WormWheelMaterial WormMaterial { get; set; } = WormWheelMaterial.TinBronze;
     public double Beta { get; set; }
     public double PsiBa { get; set; } = 0.315;
     public GearMaterial Pinion { get; set; } = new(GearTreatment.Improvement, 280);
@@ -32,6 +48,63 @@ public sealed record ReducerStage
         T1 = t1, N1 = n1, U = U, Life = life, KA = ka, Beta = Beta, PsiBa = PsiBa, Pinion = Pinion, Wheel = Wheel, Placement = Placement,
         Module = Module, Z1 = Z1, Z2 = Z2, Width = Width, X1 = X1, X2 = X2,
     };
+
+    public BevelInput BevelInput(double t1, double n1, double life, double ka) => new()
+    {
+        T1 = t1, N1 = n1, U = U, Life = life, KA = ka, Pinion = Pinion, Wheel = Wheel, Kbe = Kbe, Placement = Placement,
+        Module = Module, Z1 = Z1, Z2 = Z2,
+    };
+
+    public WormInput WormInput(double t1, double n1, double life) => new()
+    {
+        T1 = t1, N1 = n1, U = U, Life = life, Q = Q, Material = WormMaterial, Module = Module, Z1 = Z1, Z2 = Z2,
+    };
+}
+
+/// <summary>Силы зацепления на одном колесе: окружная, радиальная, осевая, Н.</summary>
+public sealed record MeshForces(double Ft, double Fr, double Fa);
+
+/// <summary>
+/// Результат ступени — общий для всех видов передач: кинематика, размеры для схемы и валов, силы на шестерне (червяке)
+/// и колесе; подробный результат — в <see cref="Cylindrical"/>, <see cref="Bevel"/> или <see cref="Worm"/>.
+/// </summary>
+public sealed record StageResult
+{
+    public required StageKind Kind { get; init; }
+    public required bool Ok { get; init; }
+    public required bool Designed { get; init; }
+    /// <summary>Фактическое передаточное число и КПД ступени (с подшипниками).</summary>
+    public required double U { get; init; }
+    public required double Efficiency { get; init; }
+    /// <summary>Межосевое расстояние, мм (коническая — внешнее конусное расстояние Re).</summary>
+    public required double Aw { get; init; }
+    public required double Module { get; init; }
+    public required int Z1 { get; init; }
+    public required int Z2 { get; init; }
+    public double Beta { get; init; }
+    public double X1 { get; init; }
+    public double X2 { get; init; }
+    /// <summary>Диаметры для моментов от осевых сил (делительные, у конической — средние), мм.</summary>
+    public required double D1 { get; init; }
+    public required double D2 { get; init; }
+    /// <summary>Наружные диаметры (вершин, внешние у конической), мм, и ширины венцов, мм.</summary>
+    public required double Da1 { get; init; }
+    public required double Da2 { get; init; }
+    public required double B1 { get; init; }
+    public required double B2 { get; init; }
+    public required MeshForces Pinion { get; init; }
+    public required MeshForces Wheel { get; init; }
+    public IReadOnlyList<string> Notes { get; init; } = Array.Empty<string>();
+    public GearResult? Cylindrical { get; init; }
+    public BevelResult? Bevel { get; init; }
+    public WormResult? Worm { get; init; }
+
+    // Для совместимости с цилиндрической передачей.
+    public double Ft => Pinion.Ft;
+    public double Fr => Pinion.Fr;
+    public double Fa => Pinion.Fa;
+
+    public string KindName => Kind switch { StageKind.Bevel => "коническая", StageKind.Worm => "червячная", _ => "цилиндрическая" };
 }
 
 /// <summary>
@@ -56,11 +129,18 @@ public sealed class Reducer
     public double OutputX { get; set; }
     public List<ReducerStage> Stages { get; set; } = new();
     public List<Shaft> Shafts { get; set; } = new();
+    /// <summary>Крутильные колебания привода: моменты инерции ротора двигателя и приводимой машины, кг·м².</summary>
+    public double MotorInertia { get; set; } = 0.02;
+    public double LoadInertia { get; set; } = 1;
+    /// <summary>Крутильная жёсткость муфт, Н·м/рад (0 — жёсткая; упругие втулочно-пальцевые — 10³…10⁵).</summary>
+    public double InputCouplingStiffness { get; set; } = 3e3;
+    public double OutputCouplingStiffness { get; set; } = 3e4;
 
     public Reducer Clone() => new()
     {
         Name = Name, T1 = T1, N1 = N1, Life = Life, KA = KA, StageEfficiency = StageEfficiency,
         InputCoupling = InputCoupling, OutputCoupling = OutputCoupling, InputX = InputX, OutputX = OutputX,
+        MotorInertia = MotorInertia, LoadInertia = LoadInertia, InputCouplingStiffness = InputCouplingStiffness, OutputCouplingStiffness = OutputCouplingStiffness,
         Stages = Stages.Select(s => s with { }).ToList(), Shafts = Shafts.Select(s => s.Clone()).ToList(),
     };
 }
@@ -75,7 +155,10 @@ public sealed record ShaftKinematics(int Index, double T, double N)
 public sealed class ReducerResult
 {
     public required IReadOnlyList<ShaftKinematics> Kinematics { get; init; }
-    public required IReadOnlyList<GearResult> Gears { get; init; }
+    public required IReadOnlyList<StageResult> Gears { get; init; }
+    /// <summary>Крутильные колебания привода (null — не удалось построить модель).</summary>
+    public TorsionResult? Torsion { get; init; }
+    public string? TorsionError { get; init; }
     /// <summary>Валы с автоматическими нагрузками — то, что считалось.</summary>
     public required IReadOnlyList<Shaft> LoadedShafts { get; init; }
     public required IReadOnlyList<ShaftResult?> Shafts { get; init; }
@@ -84,7 +167,8 @@ public sealed class ReducerResult
     public double Efficiency => Kinematics[^1].Power / Kinematics[0].Power;
     public bool GearsOk => Gears.All(g => g.Ok);
     public bool ShaftsOk => Shafts.All(s => s is { AllOk: true });
-    public bool AllOk => GearsOk && ShaftsOk;
+    public bool TorsionOk => Torsion is not { Ok: false };
+    public bool AllOk => GearsOk && ShaftsOk && TorsionOk;
 }
 
 public static class ReducerAnalysis
@@ -103,30 +187,74 @@ public static class ReducerAnalysis
         for (int k = 0; k < r.Stages.Count && k + 1 < r.Shafts.Count; k++)
         {
             var st = r.Stages[k];
+            if (st.Kind == StageKind.Worm && !(st.U >= 8 && st.U <= 80)) e.Add($"Ступень {k + 1}: червячная — u от 8 до 80.");
+            if (st.Kind == StageKind.Bevel && !(st.U >= 1 && st.U <= 6.3)) e.Add($"Ступень {k + 1}: коническая — u от 1 до 6.3.");
             if (st.PinionX < 0 || st.PinionX > r.Shafts[k].Length) e.Add($"Ступень {k + 1}: шестерня вне вала {k + 1}.");
             if (st.WheelX < 0 || st.WheelX > r.Shafts[k + 1].Length) e.Add($"Ступень {k + 1}: колесо вне вала {k + 2}.");
         }
         if (r.Shafts.Count > 0 && (r.InputX < 0 || r.InputX > r.Shafts[0].Length)) e.Add("Входной конец вне вала 1.");
+        if (!(r.MotorInertia > 0) || !(r.LoadInertia > 0)) e.Add("Моменты инерции двигателя и машины должны быть положительными.");
+        if (r.InputCouplingStiffness < 0 || r.OutputCouplingStiffness < 0) e.Add("Жёсткость муфт не может быть отрицательной.");
         if (r.Shafts.Count > 0 && (r.OutputX < 0 || r.OutputX > r.Shafts[^1].Length)) e.Add("Выходной конец вне последнего вала.");
         if (e.Count > 0) throw new ModelValidationException(e);
     }
 
     /// <summary>Передачи всех ступеней и кинематика (без валов) — нужны и для создания валов по умолчанию.</summary>
-    public static (List<ShaftKinematics> kin, List<GearResult> gears) Gears(Reducer r)
+    public static (List<ShaftKinematics> kin, List<StageResult> gears) Gears(Reducer r)
     {
         var kin = new List<ShaftKinematics> { new(0, r.T1, r.N1) };
-        var gears = new List<GearResult>();
+        var gears = new List<StageResult>();
         for (int k = 0; k < r.Stages.Count; k++)
         {
-            var g = Machine.Gears.Run(r.Stages[k].Input(kin[k].T, kin[k].N, r.Life, r.KA));
+            var g = Stage(r, r.Stages[k], kin[k].T, kin[k].N);
             gears.Add(g);
-            kin.Add(new ShaftKinematics(k + 1, kin[k].T * g.U * r.StageEfficiency, kin[k].N / g.U));
+            kin.Add(new ShaftKinematics(k + 1, kin[k].T * g.U * g.Efficiency, kin[k].N / g.U));
         }
         return (kin, gears);
     }
 
+    /// <summary>Расчёт одной ступени любого вида и приведение к общему результату.</summary>
+    public static StageResult Stage(Reducer r, ReducerStage st, double t, double n)
+    {
+        switch (st.Kind)
+        {
+            case StageKind.Bevel:
+            {
+                var b = BevelGears.Run(st.BevelInput(t, n, r.Life, r.KA));
+                double dm2 = b.Dm1 * b.U;
+                return new StageResult
+                {
+                    Kind = st.Kind, Ok = b.Ok, Designed = b.Designed, U = b.U, Efficiency = r.StageEfficiency - 0.01, Aw = b.Re, Module = b.Me,
+                    Z1 = b.Z1, Z2 = b.Z2, D1 = b.Dm1, D2 = dm2, Da1 = b.De1, Da2 = b.De2, B1 = b.B, B2 = b.B,
+                    Pinion = new MeshForces(b.Ft, b.Fr1, b.Fa1), Wheel = new MeshForces(b.Ft, b.Fa1, b.Fr1), Notes = b.Notes, Bevel = b,
+                };
+            }
+            case StageKind.Worm:
+            {
+                var w = WormGears.Run(st.WormInput(t, n, r.Life));
+                return new StageResult
+                {
+                    Kind = st.Kind, Ok = w.Ok, Designed = w.Designed, U = w.U, Efficiency = w.Efficiency * 0.99, Aw = w.Aw, Module = w.Module,
+                    Z1 = w.Z1, Z2 = w.Z2, X2 = w.X, D1 = w.D1, D2 = w.D2, Da1 = w.Da1, Da2 = w.Da2,
+                    B1 = Math.Ceiling((11 + 0.06 * w.Z2) * w.Module), B2 = w.B2,
+                    Pinion = new MeshForces(w.Ft1, w.Fr, w.Ft2), Wheel = new MeshForces(w.Ft2, w.Fr, w.Ft1), Notes = w.Notes, Worm = w,
+                };
+            }
+            default:
+            {
+                var g = Machine.Gears.Run(st.Input(t, n, r.Life, r.KA));
+                return new StageResult
+                {
+                    Kind = st.Kind, Ok = g.Ok, Designed = g.Designed, U = g.U, Efficiency = r.StageEfficiency, Aw = g.Aw, Module = g.Module,
+                    Z1 = g.Z1, Z2 = g.Z2, Beta = g.Beta, X1 = g.X1, X2 = g.X2, D1 = g.D1, D2 = g.D2, Da1 = g.Da1, Da2 = g.Da2, B1 = g.B1, B2 = g.B2,
+                    Pinion = new MeshForces(g.Ft, g.Fr, g.Fa), Wheel = new MeshForces(g.Ft, g.Fr, g.Fa), Notes = g.Notes, Cylindrical = g,
+                };
+            }
+        }
+    }
+
     /// <summary>Масса колеса, кг (сплошной диск d × b, сталь, с облегчением 0.7 у колёс).</summary>
-    private static double GearMass(double d, double b, bool wheel) => 7850 * Math.PI / 4 * Math.Pow(d * 1e-3, 2) * b * 1e-3 * (wheel ? 0.7 : 1);
+    internal static double GearMass(double d, double b, bool wheel) => 7850 * Math.PI / 4 * Math.Pow(d * 1e-3, 2) * b * 1e-3 * (wheel ? 0.7 : 1);
 
     public static ReducerResult Run(Reducer r)
     {
@@ -151,10 +279,10 @@ public static class ReducerAnalysis
             {
                 // Колесо ступени i−1: окружная сила по вращению (+), радиальная — к оси колеса (вниз), осевая — против шестерни.
                 var st = r.Stages[i - 1]; var g = gears[i - 1];
-                double fa = -st.AxialSign * g.Fa;
+                double fa = -st.AxialSign * g.Wheel.Fa;
                 s.Loads.Add(new ShaftLoad
                 {
-                    X = st.WheelX, T = t, Fh = g.Ft, Fv = -g.Fr, Fa = fa, Mv = fa * g.D2 / 2 * 1e-3,
+                    X = st.WheelX, T = t, Fh = g.Wheel.Ft, Fv = -g.Wheel.Fr, Fa = fa, Mv = fa * g.D2 / 2 * 1e-3,
                     Mass = GearMass(g.D2, g.B2, wheel: true), Module = g.Module * 1e-3, Note = AutoTag + $" колесо {i}",
                 });
             }
@@ -162,11 +290,12 @@ public static class ReducerAnalysis
             {
                 // Шестерня ступени i: окружная сила против вращения (−), радиальная — от колеса (вверх).
                 var st = r.Stages[i]; var g = gears[i];
-                double fa = st.AxialSign * g.Fa;
+                double fa = st.AxialSign * g.Pinion.Fa;
                 s.Loads.Add(new ShaftLoad
                 {
-                    X = st.PinionX, T = -t, Fh = -g.Ft, Fv = g.Fr, Fa = fa, Mv = fa * g.D1 / 2 * 1e-3,
-                    Mass = GearMass(g.D1, g.B1, wheel: false), Module = g.Module * 1e-3, Note = AutoTag + $" шестерня {i + 1}",
+                    X = st.PinionX, T = -t, Fh = -g.Pinion.Ft, Fv = g.Pinion.Fr, Fa = fa, Mv = fa * g.D1 / 2 * 1e-3,
+                    Mass = g.Kind == StageKind.Worm ? 0 : GearMass(g.D1, g.B1, wheel: false), Module = g.Module * 1e-3,
+                    Note = AutoTag + (g.Kind == StageKind.Worm ? $" червяк {i + 1}" : $" шестерня {i + 1}"),
                 });
             }
             if (i == r.Shafts.Count - 1)
@@ -180,7 +309,13 @@ public static class ReducerAnalysis
             catch (ModelValidationException ex) { results.Add(null); errors.Add(string.Join(" ", ex.Errors)); }
             catch (MechanismException ex) { results.Add(null); errors.Add(ex.Message); }
         }
-        return new ReducerResult { Kinematics = kin, Gears = gears, LoadedShafts = loaded, Shafts = results, ShaftErrors = errors };
+        TorsionResult? torsion = null; string? torsionError = null;
+        try { torsion = TorsionAnalysis.Run(r, kin, gears, loaded); }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException) { torsionError = ex.Message; }
+        return new ReducerResult
+        {
+            Kinematics = kin, Gears = gears, LoadedShafts = loaded, Shafts = results, ShaftErrors = errors, Torsion = torsion, TorsionError = torsionError,
+        };
     }
 
     /// <summary>
@@ -194,27 +329,42 @@ public static class ReducerAnalysis
         return ShaftDesigner.RoundUp(Math.Max(16, Math.Max(strength, stiffness) * 1e3)) * 1e-3;
     }
 
-    /// <summary>Шариковые радиальные на диаметр d (мм) — от лёгкой серии к тяжёлой: 200, 300, 400.</summary>
-    private static List<BearingSize> BallSeries(double dmm) => ShaftStandards.BearingsFor(dmm)
-        .Where(b => b.Kind == BearingKind.BallRadial && !b.Designation.StartsWith('1'))
-        .OrderBy(b => b.Designation[0]).ToList();
+    /// <summary>
+    /// Подшипники на диаметр d (мм) от лёгкой серии к тяжёлой: шариковые 200, 300, 400 или (для валов конических
+    /// и червячных передач — большая осевая сила) конические роликовые 7200, если есть на этот диаметр.
+    /// </summary>
+    private static List<BearingSize> Series(double dmm, bool tapered)
+    {
+        if (tapered)
+        {
+            var t = ShaftStandards.BearingsFor(dmm).Where(b => b.Kind == BearingKind.TaperedRoller).OrderBy(b => b.Designation).ToList();
+            if (t.Count > 0) return t;
+        }
+        return ShaftStandards.BearingsFor(dmm).Where(b => b.Kind == BearingKind.BallRadial && !b.Designation.StartsWith('1'))
+            .OrderBy(b => b.Designation[0]).ToList();
+    }
 
     /// <summary>
-    /// Валы по умолчанию по кинематике и размерам колёс: входной и выходной — консольный конец под муфту,
-    /// подшипник, ступень под колесо, буртик, подшипник; промежуточные — подшипник, колесо, буртик, шестерня, подшипник.
-    /// Шариковые подшипники серии 200 по диаметру, шпонки по ГОСТ 23360. Положения колёс и муфт в редукторе обновляются.
+    /// Валы по умолчанию по кинематике и размерам колёс. Входной и выходной — консольный конец под муфту, подшипник,
+    /// колесо, буртик, подшипник; промежуточные — подшипник, колесо, буртик, шестерня, подшипник. Коническая шестерня —
+    /// консольно за двумя близкими опорами; червяк — заодно с валом, опоры на расстоянии ≈ 0.9·d2. Шпонки по ГОСТ 23360,
+    /// подшипники — шариковые 200 или конические 7200 (валы конических и червячных передач), при нехватке ресурса —
+    /// следующая серия. Положения колёс и муфт в редукторе обновляются.
     /// </summary>
     public static void CreateShafts(Reducer r)
     {
         var (kin, gears) = Gears(r);
         const double mm = 1e-3;
         r.Shafts.Clear();
+        var tapered = new bool[r.Stages.Count + 1];
         for (int i = 0; i <= r.Stages.Count; i++)
         {
             bool first = i == 0, last = i == r.Stages.Count;
+            StageResult? wheelStage = i > 0 ? gears[i - 1] : null, pinionStage = i < r.Stages.Count ? gears[i] : null;
+            tapered[i] = wheelStage?.Kind is StageKind.Bevel or StageKind.Worm || pinionStage?.Kind is StageKind.Bevel or StageKind.Worm;
             double dEnd = EndDiameter(kin[i].T);
             double dB = Math.Max(20, Math.Ceiling((dEnd / mm + 4) / 5) * 5) * mm;                 // под подшипник — кратно 5
-            var bearing = BallSeries(dB / mm).FirstOrDefault();
+            var bearing = Series(dB / mm, tapered[i]).FirstOrDefault();
             double bw = (bearing?.B ?? 0.4 * dB / mm) * mm;
             double dG = ShaftDesigner.RoundUp(dB / mm + 5) * mm, dC = ShaftDesigner.RoundUp(dG / mm + 8) * mm;
             var s = new Shaft
@@ -223,7 +373,7 @@ public static class ReducerAnalysis
                 Material = new Material(1, "Сталь 45 (улучшение)", 2e11, 540e6, 780e6, 7850),
             };
             var steps = new List<ShaftStep>();
-            void Step(double len, double d, string? what = null) => steps.Add(new ShaftStep(len, d) { FilletRight = 1.5 * mm, ChamferLeft = steps.Count == 0 ? 1 * mm : 0 });
+            void Step(double len, double d) => steps.Add(new ShaftStep(len, d) { FilletRight = 1.5 * mm, ChamferLeft = steps.Count == 0 ? 1 * mm : 0 });
             double x = 0;
             double Mid(double len) => x + len / 2;
             void Joint(double start, double len, double d)
@@ -233,64 +383,135 @@ public static class ReducerAnalysis
                 s.Joints.Add(new ShaftJoint { Kind = JointKind.Keyway, Start = start + (len - l) / 2, Length = l, Width = kb * mm, Depth = t1 * mm, KeyHeight = kh * mm });
             }
             var bearingXs = new List<double>();
+            void Bearing(double len, bool atEnd) { Step(len, dB); bearingXs.Add(atEnd ? x + len - bw / 2 : x + bw / 2); x += len; }
+            // Ведущий элемент ступени i на этом валу: шестерня под шпонку или червяк заодно с валом.
+            void PinionPart()
+            {
+                var g = pinionStage!;
+                if (g.Kind == StageKind.Worm)
+                {
+                    double gap = Math.Max(10 * mm, (0.9 * g.D2 * mm - g.B1 * mm) / 2 - bw);
+                    double df1 = Math.Max(dB, (g.D1 - 2.4 * g.Module) * mm);
+                    Step(gap, dG); x += gap;
+                    Step(g.B1 * mm, df1); r.Stages[i].PinionX = Mid(g.B1 * mm); x += g.B1 * mm;
+                    Step(gap, dG); x += gap;
+                }
+                else
+                {
+                    double lP = g.B1 * mm + 10 * mm;
+                    Step(lP, dG); Joint(x, lP, dG); r.Stages[i].PinionX = Mid(lP); x += lP;
+                }
+            }
+            void WheelPart()
+            {
+                double lW = wheelStage!.B2 * mm + 10 * mm;
+                Step(lW, dG); Joint(x, lW, dG); r.Stages[i - 1].WheelX = Mid(lW); x += lW;
+            }
+
             if (first || last)
             {
                 double lEnd = Math.Round(1.5 * dEnd / mm) * mm;
                 Step(lEnd, dEnd); Joint(x, lEnd, dEnd);
                 if (first) r.InputX = Mid(lEnd); else r.OutputX = Mid(lEnd);
                 x += lEnd;
-                double lSeal = bw + 20 * mm;                       // уплотнение и подшипник
-                Step(lSeal, dB); bearingXs.Add(x + lSeal - bw / 2); x += lSeal;
-                var g = first ? gears[0] : gears[^1];
-                double lG = (first ? g.B1 : g.B2) * mm + 10 * mm;
-                Step(lG, dG); Joint(x, lG, dG);
-                if (first) r.Stages[0].PinionX = Mid(lG); else r.Stages[^1].WheelX = Mid(lG);
-                x += lG;
-                Step(10 * mm, dC); x += 10 * mm;
-                Step(bw + 5 * mm, dB); bearingXs.Add(x + 5 * mm + bw / 2); x += bw + 5 * mm;
+                if (first && pinionStage!.Kind == StageKind.Bevel)
+                {
+                    // Консольная коническая шестерня: две опоры на расстоянии ≈ 2.5·dB, шестерня — за правой.
+                    Bearing(bw + 20 * mm, atEnd: true);
+                    Step(Math.Max(1.5 * dB, 2.5 * dB - bw), dG); x += Math.Max(1.5 * dB, 2.5 * dB - bw);
+                    Bearing(bw + 5 * mm, atEnd: false);
+                    Step(10 * mm, dC); x += 10 * mm;
+                    PinionPart();
+                }
+                else if (first)
+                {
+                    Bearing(bw + 20 * mm, atEnd: true);   // уплотнение и подшипник
+                    PinionPart();
+                    if (pinionStage!.Kind != StageKind.Worm) { Step(10 * mm, dC); x += 10 * mm; }
+                    Bearing(bw + 5 * mm, atEnd: true);
+                }
+                else
+                {
+                    Bearing(bw + 20 * mm, atEnd: true);
+                    WheelPart();
+                    Step(10 * mm, dC); x += 10 * mm;
+                    Bearing(bw + 5 * mm, atEnd: true);
+                }
             }
             else
             {
-                Step(bw + 5 * mm, dB); bearingXs.Add(x + bw / 2); x += bw + 5 * mm;
-                double lW = gears[i - 1].B2 * mm + 10 * mm;
-                Step(lW, dG); Joint(x, lW, dG); r.Stages[i - 1].WheelX = Mid(lW); x += lW;
+                Bearing(bw + 5 * mm, atEnd: false);
+                WheelPart();
                 Step(10 * mm, dC); x += 10 * mm;
-                double lP = gears[i].B1 * mm + 10 * mm;
-                Step(lP, dG); Joint(x, lP, dG); r.Stages[i].PinionX = Mid(lP); x += lP;
-                Step(bw + 5 * mm, dB); bearingXs.Add(x + 5 * mm + bw / 2); x += bw + 5 * mm;
+                PinionPart();
+                Bearing(bw + 5 * mm, atEnd: true);
             }
             s.Steps = steps;
             s.Steps[^1].FilletRight = 0;
             foreach (var (bx, k) in bearingXs.Select((v, k) => (v, k)))
                 s.Bearings.Add(new ShaftBearing
                 {
-                    X = bx, Axial = k == 0, Designation = bearing?.Designation ?? "", Kind = BearingKind.BallRadial,
-                    C = bearing?.C ?? 0, C0 = bearing?.C0 ?? 0,
+                    X = bx, Axial = k == 0, Designation = bearing?.Designation ?? "", Kind = bearing?.Kind ?? BearingKind.BallRadial,
+                    C = bearing?.C ?? 0, C0 = bearing?.C0 ?? 0, E = bearing?.E ?? 0, Y = bearing?.Y ?? 0,
                 });
             r.Shafts.Add(s);
         }
 
-        // Ресурс подшипников: при нехватке — следующая, более тяжёлая серия того же диаметра (ширина — по каталогу).
-        for (int pass = 0; pass < 3; pass++)
+        // Ресурс подшипников: при нехватке — следующая, более тяжёлая серия того же диаметра,
+        // а если серии кончились — посадочный диаметр под подшипник больше на 5 мм.
+        for (int pass = 0; pass < 8; pass++)
         {
             var res = Run(r);
             bool changed = false;
             for (int i = 0; i < r.Shafts.Count; i++)
             {
                 if (res.Shafts[i] is not { } sr) continue;
+                var shaft = r.Shafts[i];
                 foreach (var bc in sr.Bearings.Where(b => !b.LifeOk))
                 {
-                    var b = r.Shafts[i].Bearings[bc.Index];
-                    var series = BallSeries(r.Shafts[i].DiameterAt(Math.Clamp(b.X, 0, r.Shafts[i].Length - 1e-12)) / mm);
+                    var b = shaft.Bearings[bc.Index];
+                    int step = shaft.StepAt(Math.Clamp(b.X, 0, shaft.Length - 1e-12));
+                    double d = shaft.Steps[step].Diameter / mm;
+                    var series = Series(d, tapered[i]);
                     int k = series.FindIndex(x => x.Designation == b.Designation);
-                    if (k < 0 || k + 1 >= series.Count) continue;
-                    var next = series[k + 1];
-                    b.Designation = next.Designation; b.C = next.C; b.C0 = next.C0;
+                    BearingSize? next = k >= 0 && k + 1 < series.Count ? series[k + 1] : null;
+                    if (next is null && d + 5 <= 60)
+                    {
+                        next = Series(d + 5, tapered[i]).FirstOrDefault();
+                        if (next is not null) shaft.Steps[step].Diameter = (d + 5) * mm;
+                    }
+                    if (next is null) continue;
+                    b.Designation = next.Designation; b.Kind = next.Kind; b.C = next.C; b.C0 = next.C0; b.E = next.E; b.Y = next.Y;
                     changed = true;
                 }
             }
             if (!changed) break;
         }
+    }
+
+    /// <summary>Примеры: коническо-цилиндрический и червячный редукторы.</summary>
+    public static Reducer Example(StageKind first)
+    {
+        Reducer r = first switch
+        {
+            StageKind.Bevel => new Reducer
+            {
+                Name = "Редуктор коническо-цилиндрический", T1 = 40,
+                Stages =
+                {
+                    new ReducerStage { Kind = StageKind.Bevel, U = 2.5, Placement = GearPlacement.Cantilever },
+                    new ReducerStage { U = 4, Beta = 10, Pinion = new GearMaterial(GearTreatment.Improvement, 290), Wheel = new GearMaterial(GearTreatment.Improvement, 260) },
+                },
+            },
+            StageKind.Worm => new Reducer
+            {
+                Name = "Редуктор червячный", T1 = 20, N1 = 1450, OutputCouplingStiffness = 6e4,
+                Stages = { new ReducerStage { Kind = StageKind.Worm, U = 20 } },
+            },
+            _ => Example(1),
+        };
+        if (r.Shafts.Count == 0) CreateShafts(r);
+        return r;
     }
 
     /// <summary>Пример: одноступенчатый цилиндрический редуктор, косозубая передача, вход 120 Н·м при 960 об/мин.</summary>
