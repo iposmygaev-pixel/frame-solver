@@ -283,7 +283,7 @@ public static class Gears
         double aRef = (d1 + d2) / 2;
         double alphaTw = InvInverse(Inv(alphaT) + 2 * (x1 + x2) * Math.Tan(Rad(20)) / (z1 + z2));
         double awCalc = aRef * Math.Cos(alphaT) / Math.Cos(alphaTw);
-        if (designed && Math.Abs(awCalc - aw) > 0.01) awCalc = aw;   // проект: aw уже стандартное
+        if (designed && Math.Abs(awCalc - aw) < 0.5) awCalc = aw;    // проект: aw — точно стандартное (без погрешности округления)
         aw = awCalc;
         double dy = (x1 + x2) - (aw - aRef) / m;                   // уравнительное смещение
         double da1 = d1 + 2 * m * (1 + x1 - dy), da2 = d2 + 2 * m * (1 + x2 - dy);
