@@ -38,6 +38,11 @@ public sealed class ShaftReport : PdfWriter
                   $"σ−1 = {r.SigmaMinus1 / 1e6:0} МПа, τ−1 = {r.TauMinus1 / 1e6:0} МПа.");
         Paragraph($"Запас по текучести n = {s.Design.StaticSafety:0.##} ([σ] = {r.AllowableStress / 1e6:0} МПа); требуемый запас выносливости [S] = {s.Design.FatigueSafety:0.##}; " +
                   $"шероховатость Rz {StressConcentration.Rz(s.Design.Finish):0.#} мкм; упрочнение Kv = {s.Design.Hardening:0.##}.");
+        Paragraph(s.Design.Modes.Count == 0
+            ? $"Нагрузки — номинальные (один режим); перегрузка при пуске Kп = {s.Design.PeakFactor:0.##}."
+            : $"Режимы нагружения (доля времени × коэффициент): {string.Join("; ", s.Design.Modes.Select(m => $"{m.Share:0.###}×{m.Factor:0.###}"))}. " +
+              $"Вал рассчитан на наибольший длительный режим (×{r.LoadFactor:0.##}), статическая прочность — при перегрузке Kп = {s.Design.PeakFactor:0.##}, " +
+              "подшипники — на эквивалентную нагрузку по режимам.");
         SubHeading("Ступени");
         Table(new[] { "№", "от x", "Длина", "⌀", "⌀ отв.", "Галтель r", "Фаски" }, new float[] { 20, 45, 45, 40, 45, 55, 60 },
             s.Steps.Select((st, i) => new[]
@@ -112,12 +117,15 @@ public sealed class ShaftReport : PdfWriter
         }
 
         Heading("6. Подшипники");
-        Paragraph($"P = (X·Fr + Y·Fa)·Kб, Kб = {s.Design.BearingLoadFactor:0.##}; L10 = (C/P)^p; Lh = 10⁶·L10/(60·n), n = {s.Design.Speed:0} об/мин; требуемый ресурс {s.Design.RequiredLife:0} ч.");
-        Table(new[] { "Опора", "Fr, Н", "Fa, Н", "X / Y", "P, Н", "C, кН", "Lh, ч", "θ / [θ], мрад", "Итог" },
-            new float[] { 60, 45, 40, 45, 45, 40, 55, 65, 45 },
+        Paragraph($"P = (X·Fr + Y·Fa)·Kб·Kэ, Kб = {s.Design.BearingLoadFactor:0.##}; L10 = (C/P)^p; Lh = 10⁶·L10/(60·n), n = {s.Design.Speed:0} об/мин; требуемый ресурс {s.Design.RequiredLife:0} ч." +
+                  (r.Bearings.Any(b => b.Induced > 0)
+                      ? $" Радиально-упорные — установка {(s.Design.Arrangement == BearingArrangement.FaceToFace ? "враспор" : "врастяжку")}, осевые составляющие S = k·e·Fr."
+                      : ""));
+        Table(new[] { "Опора", "Fr, Н", "S, Н", "Fa, Н", "X / Y", "P, Н", "C, кН", "Lh, ч", "θ / [θ], мрад", "Итог" },
+            new float[] { 60, 42, 38, 40, 42, 42, 38, 52, 60, 42 },
             r.Bearings.Select(b => new[]
             {
-                b.Name, F(b.Fr, "0"), F(b.Fa, "0"), $"{b.X:0.##} / {b.Y:0.##}", F(b.P, "0"), b.C > 0 ? F(b.C / 1e3, "0.#") : "—",
+                b.Name, F(b.Fr, "0"), b.Induced > 0 ? F(b.Induced, "0") : "—", F(b.Fa, "0"), $"{b.X:0.##} / {b.Y:0.##}", F(b.P, "0"), b.C > 0 ? F(b.C / 1e3, "0.#") : "—",
                 double.IsNaN(b.Lh) ? "—" : F(b.Lh, "0"), $"{b.Slope * 1e3:0.00} / {b.AllowableSlope * 1e3:0.0}",
                 b.LifeOk && b.SlopeOk ? "OK" : "не проходит",
             }), row => row[^1] != "OK");

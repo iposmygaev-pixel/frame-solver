@@ -93,7 +93,7 @@ public sealed partial class ShaftWindow
     private async void AddBearing()
     {
         var items = BearingRow.Catalog().Prepend("— без каталога (задать C, C0 в таблице) —").ToList();
-        int k = await Dialogs.Choose(this, "Подшипник", "Шариковый радиальный (ГОСТ 8338), серии 200 и 300; уточняйте C, C0 по каталогу:", items);
+        int k = await Dialogs.Choose(this, "Подшипник", "Шариковые радиальные 200 и 300, радиально-упорные 36200 и 46200, конические 7200 (поиск — по обозначению или «⌀55» → «d55»). Уточняйте C, C0 по каталогу:", items);
         if (k < 0) return;
         var size = k == 0 ? null : ShaftStandards.Bearings.OrderBy(b => b.D).ThenBy(b => b.Designation).ElementAt(k - 1);
         // Опору ставим на ступень с диаметром подшипника, если такая есть.

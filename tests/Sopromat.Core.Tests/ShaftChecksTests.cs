@@ -177,3 +177,87 @@ public class ShaftRegressionTests
         Assert.Throws<Sopromat.Core.Analysis.ModelValidationException>(() => ShaftAnalysis.Run(s));
     }
 }
+
+public class AngularBearingsAndModesTests
+{
+    private const double MPa = 1e6;
+
+    /// <summary>Вал ⌀40 × 300, опоры A (x = 0) и B (x = 300) — конические 7208; сила 6000 Н в x = 100 мм → Fr = 4000 и 2000 Н; Fa = 1000 Н вдоль +x.</summary>
+    private static Shaft Pair(BearingArrangement arrangement)
+    {
+        var b = ShaftStandards.Bearings.Single(x => x.Designation == "7208");
+        ShaftBearing Make(double x) => new() { X = x, Kind = b.Kind, C = b.C, C0 = b.C0, E = b.E, Y = b.Y, Designation = "7208" };
+        var s = new Shaft
+        {
+            Material = new Material(1, "Сталь 45", 2e11, 355 * MPa, 600 * MPa, 7850),
+            Steps = { new ShaftStep(0.3, 0.04) },
+            Bearings = { Make(0), Make(0.3) },
+            Loads = { new ShaftLoad { X = 0.1, Fv = -6000, Fa = 1000 } },
+            Design = new ShaftDesign { Speed = 300, Arrangement = arrangement },
+        };
+        s.Bearings[0].Axial = true;
+        return s;
+    }
+
+    [Fact]
+    public void TaperedPair_FaceToFace_AxialLoadsByInducedForces()
+    {
+        var r = ShaftAnalysis.Run(Pair(BearingArrangement.FaceToFace));
+        double s1 = 0.83 * 0.38 * 4000, s2 = 0.83 * 0.38 * 2000;
+        var a = r.Bearings[0]; var b = r.Bearings[1];
+        Assert.Equal(4000, a.Fr, 6);
+        Assert.Equal(s1, a.Induced, 6);
+        // «Враспор»: Fa (+x) воспринимает правая опора B: A_B = S_A + Fa, A_A = S_A.
+        Assert.Equal(s1, a.Fa, 6);
+        Assert.Equal(s1 + 1000, b.Fa, 6);
+        // B: Fa/Fr = 1.13 > e → X = 0.4, Y = 1.56; P = (0.4·2000 + 1.56·(S1 + 1000))·1.3.
+        Assert.Equal(0.4, b.X, 9);
+        Assert.Equal((0.4 * 2000 + 1.56 * (s1 + 1000)) * 1.3, b.P, 6);
+        // A: Fa/Fr = 0.315 < e → X = 1, Y = 0.
+        Assert.Equal(1, a.X, 9);
+        Assert.Equal(4000 * 1.3, a.P, 6);
+        Assert.Equal(Math.Pow(58300 / a.P, 10.0 / 3) * 1e6 / (60 * 300), a.Lh, 3);
+        _ = s2;
+    }
+
+    [Fact]
+    public void TaperedPair_BackToBack_LeftBearingTakesExternalForce()
+    {
+        var r = ShaftAnalysis.Run(Pair(BearingArrangement.BackToBack));
+        double s1 = 0.83 * 0.38 * 4000, s2 = 0.83 * 0.38 * 2000;
+        // «Врастяжку»: +x воспринимает левая A; S_B + Fa = 1631 ≥ S_A = 1262 → A_A = S_B + Fa, A_B = S_B.
+        Assert.Equal(s2 + 1000, r.Bearings[0].Fa, 6);
+        Assert.Equal(s2, r.Bearings[1].Fa, 6);
+        _ = s1;
+    }
+
+    [Fact]
+    public void LoadModes_ScaleToMaxLongTerm_AndReduceBearingLoad()
+    {
+        var s = Pair(BearingArrangement.FaceToFace);
+        var nominal = ShaftAnalysis.Run(s);
+        s.Design.Modes.Add(new LoadMode(0.3, 1.2));
+        s.Design.Modes.Add(new LoadMode(0.7, 1.0));
+        var r = ShaftAnalysis.Run(s);
+        Assert.Equal(1.2, r.LoadFactor, 12);
+        // Эпюры и сечения — при наибольшем длительном режиме (×1.2).
+        Assert.Equal(1.2 * nominal.Sections[0].M, r.Sections[0].M, 6);
+        // Подшипник: P = P(×1.2)·Kэ, Kэ = ((0.3·1.2^p + 0.7)^(1/p))/1.2, p = 10/3.
+        double p = 10.0 / 3, ke = Math.Pow(0.3 * Math.Pow(1.2, p) + 0.7, 1 / p) / 1.2;
+        Assert.Equal(ke, ShaftAnalysis.EquivalenceFactor(s.Design, p), 12);
+        Assert.Equal(nominal.Bearings[0].P * 1.2 * ke, r.Bearings[0].P, 6);
+    }
+
+    [Fact]
+    public void PeakFactor_AppliesToStaticCheckOnly()
+    {
+        var s = Pair(BearingArrangement.FaceToFace);
+        var r0 = ShaftAnalysis.Run(s);
+        s.Design.PeakFactor = 2.5;
+        var r = ShaftAnalysis.Run(s);
+        Assert.Equal(r0.Sections[0].StaticSafety / 2.5, r.Sections[0].StaticSafety, 9);
+        Assert.Equal(r0.Sections[0].S, r.Sections[0].S, 9);
+        s.Design.PeakFactor = 0.5;
+        Assert.Throws<Sopromat.Core.Analysis.ModelValidationException>(() => ShaftAnalysis.Run(s));
+    }
+}

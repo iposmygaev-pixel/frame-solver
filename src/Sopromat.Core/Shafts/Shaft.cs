@@ -48,7 +48,7 @@ public sealed class Shaft
 
     public Shaft Clone() => new()
     {
-        Name = Name, Material = CloneMaterial(Material), Design = Design with { },
+        Name = Name, Material = CloneMaterial(Material), Design = Design with { Modes = Design.Modes.Select(m => m with { }).ToList() },
         Steps = Steps.Select(s => s with { }).ToList(),
         Joints = Joints.Select(j => j with { }).ToList(),
         Bearings = Bearings.Select(b => b with { }).ToList(),
@@ -139,6 +139,21 @@ public sealed record ShaftBearing
     /// <summary>Динамическая и статическая грузоподъёмность C, C0, Н (0 — не задана, ресурс не считается).</summary>
     public double C { get; set; }
     public double C0 { get; set; }
+    /// <summary>Конический роликовый: параметр осевого нагружения e и коэффициент Y из каталога (0 — 0.37 и 1.6).</summary>
+    public double E { get; set; }
+    public double Y { get; set; }
+
+    /// <summary>Радиально-упорный подшипник: от радиальной нагрузки возникает осевая составляющая.</summary>
+    [JsonIgnore] public bool IsAngular => Kind is BearingKind.AngularBall12 or BearingKind.AngularBall26 or BearingKind.TaperedRoller;
+}
+
+/// <summary>Схема установки пары радиально-упорных подшипников.</summary>
+public enum BearingArrangement
+{
+    /// <summary>«Враспор»: левый подшипник держит вал от смещения влево, правый — вправо.</summary>
+    FaceToFace,
+    /// <summary>«Врастяжку»: левый держит от смещения вправо, правый — влево.</summary>
+    BackToBack,
 }
 
 /// <summary>Тип подшипника качения.</summary>
@@ -148,6 +163,12 @@ public enum BearingKind
     BallRadial,
     /// <summary>Роликовый радиальный с короткими цилиндрическими роликами (осевую силу не воспринимает).</summary>
     CylindricalRoller,
+    /// <summary>Шариковый радиально-упорный, α = 12° (серия 36000).</summary>
+    AngularBall12,
+    /// <summary>Шариковый радиально-упорный, α = 26° (серия 46000).</summary>
+    AngularBall26,
+    /// <summary>Роликовый конический (серия 7200).</summary>
+    TaperedRoller,
 }
 
 /// <summary>
@@ -170,6 +191,9 @@ public sealed record ShaftLoad
     /// <summary>Модуль зубчатого колеса, м (0 — не колесо): допускаемый прогиб под колесом 0.01·m.</summary>
     public double Module { get; set; }
 }
+
+/// <summary>Режим нагружения: доля времени работы (любые единицы — нормируется) и коэффициент к нагрузкам.</summary>
+public sealed record LoadMode(double Share, double Factor);
 
 /// <summary>Шероховатость поверхности вала (Ra, мкм).</summary>
 public enum SurfaceFinish
@@ -217,6 +241,17 @@ public sealed record ShaftDesign
     public double RequiredLife { get; set; } = 10000;
     /// <summary>Коэффициент безопасности (динамичности) нагрузки на подшипник Kб.</summary>
     public double BearingLoadFactor { get; set; } = 1.3;
+    /// <summary>Установка пары радиально-упорных подшипников.</summary>
+    public BearingArrangement Arrangement { get; set; } = BearingArrangement.FaceToFace;
+
+    // ---- Режимы нагружения ----
+    /// <summary>
+    /// Режимы: доля времени и коэффициент к заданным нагрузкам. Пусто — один режим с коэффициентом 1.
+    /// Вал рассчитывается на наибольшую длительную нагрузку, подшипники — на эквивалентную.
+    /// </summary>
+    public List<LoadMode> Modes { get; set; } = new();
+    /// <summary>Коэффициент кратковременной перегрузки Kп (пуск, удар) к наибольшей длительной нагрузке — для статической прочности.</summary>
+    public double PeakFactor { get; set; } = 1;
 
     // ---- Жёсткость ----
     /// <summary>Допускаемый прогиб между опорами — доля пролёта ([f] = 0.0002…0.0003·l).</summary>

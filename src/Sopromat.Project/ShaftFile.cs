@@ -55,7 +55,7 @@ public static class ShaftFile
 
     /// <summary>
     /// Пример: тихоходный вал цилиндрического редуктора, n = 190 об/мин. Слева — выходной конец ⌀45 под полумуфту (шпонка),
-    /// подшипники 211 (⌀55), колесо на ⌀62 (шпонка и посадка с натягом), буртик ⌀70.
+    /// конические подшипники 7211 враспор (⌀55), колесо на ⌀62 (шпонка и посадка с натягом), буртик ⌀70.
     /// </summary>
     public static Shaft GearboxShaft()
     {
@@ -81,8 +81,9 @@ public static class ShaftFile
             },
             Bearings =
             {
-                new ShaftBearing { X = 132.5 * mm, Designation = "211", C = 43600, C0 = 25000 },
-                new ShaftBearing { X = 227.5 * mm, Axial = true, Designation = "211", C = 43600, C0 = 25000 },
+                // Конические роликовые 7211 враспор — под осевую силу косозубого колеса.
+                new ShaftBearing { X = 132.5 * mm, Kind = BearingKind.TaperedRoller, Designation = "7211", C = 84200, C0 = 61000, E = 0.41, Y = 1.46 },
+                new ShaftBearing { X = 227.5 * mm, Axial = true, Kind = BearingKind.TaperedRoller, Designation = "7211", C = 84200, C0 = 61000, E = 0.41, Y = 1.46 },
             },
             Loads =
             {
@@ -91,7 +92,8 @@ public static class ShaftFile
                 // Косозубое колесо d = 250 мм: Ft = 3600 Н, Fr = 1340 Н, Fa = 900 Н; момент Fa·d/2 = 112.5 Н·м.
                 new ShaftLoad { X = 175 * mm, Fv = -1340, Fh = 3600, Fa = 900, Mv = 112.5, T = -450, Mass = 12, Module = 2.5 * mm, Note = "колесо" },
             },
-            Design = new ShaftDesign { Speed = 190 },
+            // Режимы: 30 % времени — полная нагрузка, 50 % — 0.7, 20 % — 0.3; пуск — Kп = 2.
+            Design = new ShaftDesign { Speed = 190, PeakFactor = 2, Modes = { new(30, 1), new(50, 0.7), new(20, 0.3) } },
         };
         return s;
     }

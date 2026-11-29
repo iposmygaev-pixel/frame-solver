@@ -147,4 +147,16 @@ public class ShaftUiTests
             if (Directory.Exists(dir)) Directory.Delete(dir, true);
         }
     }
+
+    [Fact]
+    public void LoadModes_TextIsParsed()
+    {
+        var m = ShaftWindow.ParseModes("30×1; 50 x 0,7; 20*0.3")!;
+        Assert.Equal(3, m.Count);
+        Assert.Equal(new LoadMode(50, 0.7), m[1]);
+        Assert.Empty(ShaftWindow.ParseModes("")!);
+        Assert.Null(ShaftWindow.ParseModes("30×0"));
+        Assert.Null(ShaftWindow.ParseModes("abc"));
+        Assert.Null(ShaftWindow.ParseModes("0×1"));
+    }
 }

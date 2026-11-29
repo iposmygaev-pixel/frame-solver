@@ -39,8 +39,9 @@ public sealed partial class ShaftWindow
         _bearingsGrid = GridFactory.Grid(_bearings).Text("Опора", nameof(BearingRow.Name), true, 50)
             .Text("x, мм", nameof(BearingRow.X), width: 70).Check("Осевая (фикс.)", nameof(BearingRow.Axial), 100)
             .Combo("Подшипник (каталог)", nameof(BearingRow.Designation), BearingRow.Catalog, 120)
-            .Combo("Тип", nameof(BearingRow.Kind), () => BearingRow.Kinds, 170)
+            .Combo("Тип", nameof(BearingRow.Kind), () => BearingRow.Kinds, 220)
             .Text("C, кН", nameof(BearingRow.C), width: 60).Text("C0, кН", nameof(BearingRow.C0), width: 60)
+            .Text("e", nameof(BearingRow.E), width: 50).Text("Y", nameof(BearingRow.Y), width: 50)
             .Text("Примечание", nameof(BearingRow.Note), width: 160);
         _loadsGrid = GridFactory.Grid(_loads).Text("№", nameof(LoadRow.No), true, 36).Text("x, мм", nameof(LoadRow.X), width: 60)
             .Text("Fв, Н", nameof(LoadRow.Fv), width: 70).Text("Fг, Н", nameof(LoadRow.Fh), width: 70).Text("Fa, Н", nameof(LoadRow.Fa), width: 70)
@@ -66,7 +67,8 @@ public sealed partial class ShaftWindow
             .Text("p треб., МПа", "Pressure", true, 80).Text("Натяг ≥, мкм", "Interference", true, 80)
             .Text("Итог", "Status", true, 70).Text("Пояснение", "Detail", true, 400);
         var bearingsCheckGrid = GridFactory.Grid(_bearingChecks, readOnly: true).Text("Опора", "Name", true, 70).Text("x, мм", "X", true, 54)
-            .Text("Rв, Н", "Rv", true, 60).Text("Rг, Н", "Rh", true, 60).Text("Fr, Н", "Fr", true, 60).Text("Fa, Н", "Fa", true, 54)
+            .Text("Rв, Н", "Rv", true, 60).Text("Rг, Н", "Rh", true, 60).Text("Fr, Н", "Fr", true, 60)
+            .Text("S, Н", "S", true, 54).Text("Fa, Н", "Fa", true, 54)
             .Text("X / Y", "XY", true, 70).Text("P, Н", "P", true, 60).Text("C, кН", "C", true, 54)
             .Text("Lh, ч", "Lh", true, 70).Text("[Lh], ч", "RequiredLh", true, 60)
             .Text("θ, мрад", "Slope", true, 60).Text("[θ], мрад", "AllowSlope", true, 66).Text("Итог", "Status", true, 70)
@@ -88,7 +90,7 @@ public sealed partial class ShaftWindow
             TableTab("Опоры", _bearingsGrid, "Подшипники. Осевую силу воспринимает одна опора — отметьте её."),
             TableTab("Нагрузки", _loadsGrid, "Fв — в вертикальной плоскости (вниз — минус), Fг — в горизонтальной, Fa — осевая. T: подводимый — плюс, снимаемый — минус; сумма T = 0."),
             new TabItem { Header = "Материал и запасы", Content = new ScrollViewer { Content = _material } },
-            TableTab("Проверка сечений", ChecksGrid, "Статика: σэкв = √(σ² + 4τ²) ≤ [σ] = σт/n. Выносливость: S = Sσ·Sτ/√(Sσ² + Sτ²) ≥ [S]. Щелчок по строке — сечение на схеме и подробности слева."),
+            TableTab("Проверка сечений", ChecksGrid, "Статика: Kп·σэкв ≤ [σ] = σт/n, σэкв = √(σ² + 4τ²) (nт — с учётом Kп). Выносливость: S = Sσ·Sτ/√(Sσ² + Sτ²) ≥ [S]. Щелчок по строке — сечение на схеме и подробности слева."),
             TableTab("Шпонки и посадки", jointsCheckGrid,
                 "Шпонка: σсм = 2T/(d·lp·(h − t1)) ≤ [σ]см, τср = 2T/(d·b·lp) ≤ [τ]ср. Шлицы: σсм = 2T/(0.75·z·h·l·dср). Посадка: требуемые давление и натяг (Ляме)."),
             TableTab("Подшипники", bearingsCheckGrid,
@@ -176,7 +178,8 @@ public sealed partial class ShaftWindow
         {
             var re = r.Reactions[b.Index];
             bool bad = !b.LifeOk || !b.SlopeOk;
-            _bearingChecks.Add(new BearingCheckRow(b.Name, (re.X / mm).ToString("0.#", Culture), F(re.Rv, "0"), F(re.Rh, "0"), F(b.Fr, "0"), F(b.Fa, "0"),
+            _bearingChecks.Add(new BearingCheckRow(b.Name, (re.X / mm).ToString("0.#", Culture), F(re.Rv, "0"), F(re.Rh, "0"), F(b.Fr, "0"),
+                b.Induced > 0 ? F(b.Induced, "0") : "—", F(b.Fa, "0"),
                 $"{b.X:0.##} / {b.Y:0.##}", F(b.P, "0"), b.C > 0 ? F(b.C / 1e3, "0.#") : "—",
                 double.IsNaN(b.Lh) ? "—" : F(b.Lh, "0"), F(b.RequiredLh, "0"), F(b.Slope * 1e3, "0.00"), F(b.AllowableSlope * 1e3, "0.0"),
                 !b.AxialOk ? "осевая сила!" : !b.LifeOk ? "ресурс!" : !b.SlopeOk ? "перекос!" : "OK", b.Note, bad));
@@ -282,6 +285,9 @@ public sealed partial class ShaftWindow
             });
         }
         Head(s.Name);
+        if (r is not null && (r.LoadFactor != 1 || r.PeakFactor != 1 || s.Design.Modes.Count > 0))
+            Line($"Нагрузки × {r.LoadFactor:0.##} (наибольший режим), статика × Kп = {r.PeakFactor:0.##}" +
+                 (s.Design.Modes.Count > 0 ? $"; режимов {s.Design.Modes.Count}" : ""), Palette.TextDim);
         Line($"L = {s.Length / mm:0.#} мм, ступеней {s.Steps.Count}, ⌀{s.Steps.Min(x => x.Diameter) / mm:0.#}…{s.Steps.Max(x => x.Diameter) / mm:0.#}");
         Line($"{s.Material.Name}: σт = {s.Material.YieldStrength / 1e6:0} МПа, σв = {s.Material.UltimateStrength / 1e6:0} МПа", Palette.TextDim);
         if (r is null)
@@ -347,6 +353,22 @@ public sealed partial class ShaftWindow
 
     // ---- Материал и параметры ----
 
+    private static string FormatModes(List<LoadMode> modes) =>
+        string.Join("; ", modes.Select(m => $"{m.Share.ToString("0.###", Culture)}×{m.Factor.ToString("0.###", Culture)}"));
+
+    /// <summary>«30×1; 50×0.7; 20×0.3» → режимы; пусто — без режимов; ошибка — null.</summary>
+    internal static List<LoadMode>? ParseModes(string? text)
+    {
+        var list = new List<LoadMode>();
+        foreach (var part in (text ?? "").Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            var p = part.Replace('*', '×').Replace('x', '×').Replace('х', '×').Split('×', StringSplitOptions.TrimEntries);
+            if (p.Length != 2 || !TryParse(p[0], out double t) || !TryParse(p[1], out double k) || t < 0 || k <= 0) return null;
+            list.Add(new LoadMode(t, k));
+        }
+        return list.Count > 0 && list.Sum(m => m.Share) <= 0 ? null : list;
+    }
+
     private void RefreshMaterial()
     {
         // Не перестраиваем панель, пока в ней идёт ввод.
@@ -380,7 +402,40 @@ public sealed partial class ShaftWindow
         Field("Запас по текучести n", d.StaticSafety.ToString("0.##", Culture), "[σ] = σт / n", v => { if (v > 0) _doc.Edit(x => x.Design.StaticSafety = v); });
         Field("Требуемый запас выносливости [S]", d.FatigueSafety.ToString("0.##", Culture), "обычно 1.5…2.5", v => { if (v > 0) _doc.Edit(x => x.Design.FatigueSafety = v); });
         Field("Упрочнение Kv", d.Hardening.ToString("0.##", Culture), "1 — нет; ТВЧ, накатка роликами — 1.3…2.5", v => { if (v > 0) _doc.Edit(x => x.Design.Hardening = v); });
+        Section("Режимы нагружения");
+        var modes = new TextBox { Text = FormatModes(d.Modes), Width = 260, Watermark = "30×1; 50×0.7; 20×0.3" };
+        void CommitModes()
+        {
+            if (ParseModes(modes.Text) is { } list) _doc.Edit(x => x.Design.Modes = list);
+            else { ShowMessage("Режимы: «доля×коэффициент» через «;», например 30×1; 50×0.7; 20×0.3 (пусто — один режим).", error: true); modes.Text = FormatModes(d.Modes); }
+        }
+        modes.LostFocus += (_, _) => { if (modes.Text != FormatModes(d.Modes)) CommitModes(); };
+        modes.KeyDown += (_, e) => { if (e.Key == Key.Enter) { CommitModes(); e.Handled = true; } };
+        _material.Children.Add(new StackPanel
+        {
+            Orientation = Orientation.Horizontal, Spacing = 8,
+            Children =
+            {
+                new TextBlock { Text = "Режимы: доля времени × коэффициент", Width = 230, VerticalAlignment = VerticalAlignment.Center },
+                modes,
+                new TextBlock { Text = "вал — на наибольший режим, подшипники — на эквивалентную нагрузку", Foreground = Palette.TextDim, VerticalAlignment = VerticalAlignment.Center },
+            },
+        });
+        Field("Перегрузка Kп (пуск, удар)", d.PeakFactor.ToString("0.##", Culture), "к наибольшему режиму, для статической прочности; асинхронный пуск — 2…2.5",
+            v => { if (v >= 1) _doc.Edit(x => x.Design.PeakFactor = v); });
+
         Section("Работа вала и подшипники");
+        var arrangement = new ComboBox { ItemsSource = new[] { "враспор", "врастяжку" }, SelectedIndex = (int)d.Arrangement, Width = 140 };
+        arrangement.SelectionChanged += (_, _) => { if (!_updating && arrangement.SelectedIndex >= 0) _doc.Edit(x => x.Design.Arrangement = (BearingArrangement)arrangement.SelectedIndex); };
+        _material.Children.Add(new StackPanel
+        {
+            Orientation = Orientation.Horizontal, Spacing = 8,
+            Children =
+            {
+                new TextBlock { Text = "Установка радиально-упорных", Width = 230, VerticalAlignment = VerticalAlignment.Center }, arrangement,
+                new TextBlock { Text = "враспор — торцы колец наружу (короткие валы), врастяжку — внутрь", Foreground = Palette.TextDim, VerticalAlignment = VerticalAlignment.Center },
+            },
+        });
         Field("Частота вращения n, об/мин", d.Speed.ToString("0.#", Culture), "для ресурса подшипников и резонанса", v => _doc.Edit(x => x.Design.Speed = v));
         Field("Требуемый ресурс [Lh], ч", d.RequiredLife.ToString("0", Culture), "редукторы общего назначения — 10 000…25 000", v => { if (v > 0) _doc.Edit(x => x.Design.RequiredLife = v); });
         Field("Коэффициент нагрузки Kб", d.BearingLoadFactor.ToString("0.##", Culture), "спокойная 1.0…1.2, умеренные толчки 1.3…1.8", v => { if (v > 0) _doc.Edit(x => x.Design.BearingLoadFactor = v); });

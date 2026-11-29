@@ -35,6 +35,8 @@ public sealed record ShaftBearingCheck
     public required BearingKind Kind { get; init; }
     public required double Fr { get; init; }
     public required double Fa { get; init; }
+    /// <summary>Осевая составляющая от радиальной нагрузки (радиально-упорные), Н.</summary>
+    public double Induced { get; init; }
     public double E { get; init; }
     public double X { get; init; }
     public double Y { get; init; }
@@ -163,33 +165,72 @@ internal static class ShaftChecks
         return list;
     }
 
+    /// <summary>
+    /// Осевые нагрузки на подшипники. Пара радиально-упорных: осевые составляющие Sᵢ = k·e·Frᵢ и внешняя сила Fa
+    /// распределяются по правилу: подшипник, к которому направлена результирующая, нагружен S другого + Fa,
+    /// другой — своей S. Иначе — вся внешняя осевая сила на осевую (фиксирующую) опору.
+    /// </summary>
+    internal static double[] AxialLoads(Shaft s, IReadOnlyList<ShaftReaction> reactions, out double[] induced)
+    {
+        int n = reactions.Count;
+        var a = new double[n];
+        induced = new double[n];
+        bool pair = n == 2 && s.Bearings.All(b => b.IsAngular);
+        if (!pair)
+        {
+            for (int i = 0; i < n; i++) a[i] = Math.Abs(reactions[i].Ra);
+            return a;
+        }
+        double faExt = s.Loads.Sum(l => l.Fa);                     // вдоль +x
+        int left = s.Bearings[0].X <= s.Bearings[1].X ? 0 : 1, right = 1 - left;
+        // «Враспор»: правая опора держит вал от смещения вправо (+x); «врастяжку» — левая.
+        int plus = s.Design.Arrangement == BearingArrangement.FaceToFace ? right : left, minus = 1 - plus;
+        // e у шариковых 12° зависит от осевой нагрузки — уточняем итерациями.
+        double ap = 0, am = 0;
+        for (int it = 0; it < 6; it++)
+        {
+            for (int i = 0; i < 2; i++)
+            {
+                var (e, _, _, _, k) = ShaftStandards.Factors(s.Bearings[i], i == plus ? ap : am);
+                induced[i] = k * e * reactions[i].R;
+            }
+            if (induced[minus] + faExt >= induced[plus]) { am = induced[minus]; ap = induced[minus] + faExt; }
+            else { ap = induced[plus]; am = induced[plus] - faExt; }
+        }
+        a[plus] = ap; a[minus] = am;
+        return a;
+    }
+
     public static List<ShaftBearingCheck> Bearings(Shaft s, IReadOnlyList<ShaftReaction> reactions)
     {
         var d0 = s.Design;
+        var axial = AxialLoads(s, reactions, out var induced);
+        bool pair = reactions.Count == 2 && s.Bearings.All(b => b.IsAngular);
         return reactions.Select(r =>
         {
             var b = s.Bearings[r.Index];
-            double fr = r.R, fa = Math.Abs(r.Ra);
+            double fr = r.R, fa = axial[r.Index];
             string name = $"{(char)('A' + r.Index)}" + (b.Designation.Length > 0 ? $" — {b.Designation}" : "");
-            double e = 0, x = 1, y = 0;
             var notes = new List<string>();
-            if (b.Kind == BearingKind.BallRadial)
-            {
-                (e, double yt) = ShaftStandards.BallFactors(fa, b.C0);
-                if (fa > 0 && (fr <= 0 || fa / fr > e)) { x = 0.56; y = yt; }
-                if (fa > 0 && b.C0 <= 0) notes.Add("для осевой силы задайте C0");
-            }
-            else if (fa > 1) notes.Add("цилиндрический роликоподшипник не воспринимает осевую силу — сделайте осевой другую опору");
+            var (e, xa, ya, exp, _) = ShaftStandards.Factors(b, fa);
+            double x = 1, y = 0;
+            if (fa > 0 && (fr <= 0 || fa / fr > e)) { x = xa; y = ya; }
+            if (fa > 0 && b.C0 <= 0 && b.Kind is BearingKind.BallRadial or BearingKind.AngularBall12) notes.Add("для осевой силы задайте C0");
+            if (b.Kind == BearingKind.CylindricalRoller && fa > 1) notes.Add("цилиндрический роликоподшипник не воспринимает осевую силу — сделайте осевой другую опору");
+            if (b.IsAngular && !pair) notes.Add("радиально-упорные подшипники ставят парой — осевые составляющие не учтены");
+            if (pair) notes.Add($"S = {induced[r.Index]:0} Н, установка {(d0.Arrangement == BearingArrangement.FaceToFace ? "враспор" : "врастяжку")}");
             bool axialOk = !(b.Kind == BearingKind.CylindricalRoller && fa > 1);
-            double p = (x * fr + y * fa) * d0.BearingLoadFactor;
-            double exp = b.Kind == BearingKind.BallRadial ? 3 : 10.0 / 3;
+            // Эквивалентная нагрузка по режимам: P = P(наибольшего режима) · Kэ.
+            double ke = ShaftAnalysis.EquivalenceFactor(d0, exp);
+            double p = (x * fr + y * fa) * d0.BearingLoadFactor * ke;
+            if (d0.Modes.Count > 0) notes.Add($"по режимам Kэ = {ke:0.###}");
             double l10 = b.C > 0 && p > 0 ? Math.Pow(b.C / p, exp) : b.C > 0 ? double.PositiveInfinity : double.NaN;
             double lh = d0.Speed > 0 && !double.IsNaN(l10) ? l10 * 1e6 / (60 * d0.Speed) : double.NaN;
             if (b.C <= 0) notes.Add("задайте C — ресурс не считается");
             else if (d0.Speed <= 0) notes.Add("задайте частоту вращения — ресурс в часах не считается");
             return new ShaftBearingCheck
             {
-                Index = r.Index, Name = name, Kind = b.Kind, Fr = fr, Fa = fa, E = e, X = x, Y = y, P = p, C = b.C,
+                Index = r.Index, Name = name, Kind = b.Kind, Fr = fr, Fa = fa, Induced = induced[r.Index], E = e, X = x, Y = y, P = p, C = b.C,
                 L10 = l10, Lh = lh, RequiredLh = d0.RequiredLife, AxialOk = axialOk, Slope = r.Slope, AllowableSlope = ShaftStandards.AllowableSlope(b.Kind),
                 Note = string.Join("; ", notes),
             };

@@ -129,7 +129,7 @@ public sealed class BearingRow : ShaftRow
     }
     public string Note { get => B.Note; set => Doc.Edit(s => s.Bearings[Index].Note = value ?? ""); }
 
-    public static readonly string[] Kinds = { "шариковый радиальный", "роликовый цилиндрический" };
+    public static readonly string[] Kinds = Enum.GetValues<BearingKind>().Select(ShaftStandards.KindName).ToArray();
     public string Kind
     {
         get => Kinds[(int)B.Kind];
@@ -139,7 +139,7 @@ public sealed class BearingRow : ShaftRow
     /// <summary>Каталог для выпадающего списка: «209  (d45×D85×B19, C = 33.2 кН)».</summary>
     public static IEnumerable<string> Catalog() =>
         ShaftStandards.Bearings.OrderBy(b => b.D).ThenBy(b => b.Designation)
-            .Select(b => $"{b.Designation}  (d{b.D:0}×D{b.OuterD:0}×B{b.B:0}, C = {b.C / 1e3:0.#} кН)");
+            .Select(b => $"{b.Designation}  (d{b.D:0}×D{b.OuterD:0}×B{b.B:0}, C = {b.C / 1e3:0.#} кН, {ShaftStandards.KindName(b.Kind)})");
 
     /// <summary>Обозначение: выбор из каталога заполняет тип, C и C0; иначе — просто подпись.</summary>
     public string Designation
@@ -153,12 +153,23 @@ public sealed class BearingRow : ShaftRow
             {
                 var b = s.Bearings[Index];
                 b.Designation = code;
-                if (size is not null) { b.Kind = size.Kind; b.C = size.C; b.C0 = size.C0; }
+                if (size is not null) { b.Kind = size.Kind; b.C = size.C; b.C0 = size.C0; b.E = size.E; b.Y = size.Y; }
             });
         }
     }
     public string C { get => B.C > 0 ? N(B.C / 1e3) : ""; set => Num(string.IsNullOrWhiteSpace(value) ? "0" : value, 1e3, (s, v) => s.Bearings[Index].C = v, false); }
     public string C0 { get => B.C0 > 0 ? N(B.C0 / 1e3) : ""; set => Num(string.IsNullOrWhiteSpace(value) ? "0" : value, 1e3, (s, v) => s.Bearings[Index].C0 = v, false); }
+    /// <summary>Конический: e и Y по каталогу (пусто — 0.37 и 1.6).</summary>
+    public string E
+    {
+        get => B.Kind != BearingKind.TaperedRoller ? "—" : B.E > 0 ? N(B.E) : "(0.37)";
+        set => Num(string.IsNullOrWhiteSpace(value) || value.StartsWith('(') ? "0" : value, 1, (s, v) => s.Bearings[Index].E = v, false);
+    }
+    public string Y
+    {
+        get => B.Kind != BearingKind.TaperedRoller ? "—" : B.Y > 0 ? N(B.Y) : "(1.6)";
+        set => Num(string.IsNullOrWhiteSpace(value) || value.StartsWith('(') ? "0" : value, 1, (s, v) => s.Bearings[Index].Y = v, false);
+    }
 }
 
 public sealed class LoadRow : ShaftRow
@@ -184,7 +195,7 @@ public sealed class LoadRow : ShaftRow
 public sealed record SectionCheckRow(double XValue, string X, string Name, string D, string M, string T, string SigmaEq, string StaticSafety,
     string KSigma, string KTau, string KSigmaD, string KTauD, string SSigma, string STau, string S, string Status, bool Bad);
 
-public sealed record BearingCheckRow(string Name, string X, string Rv, string Rh, string Fr, string Fa, string XY, string P,
+public sealed record BearingCheckRow(string Name, string X, string Rv, string Rh, string Fr, string S, string Fa, string XY, string P,
     string C, string Lh, string RequiredLh, string Slope, string AllowSlope, string Status, string Note, bool Bad);
 
 public sealed record JointCheckRow(string Name, string T, string Length, string Crush, string AllowCrush, string Shear, string AllowShear,

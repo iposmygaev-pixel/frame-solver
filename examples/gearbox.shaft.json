@@ -107,19 +107,23 @@
         "x": 0.1325,
         "axial": false,
         "note": "",
-        "kind": "ballRadial",
-        "designation": "211",
-        "c": 43600,
-        "c0": 25000
+        "kind": "taperedRoller",
+        "designation": "7211",
+        "c": 84200,
+        "c0": 61000,
+        "e": 0.41,
+        "y": 1.46
       },
       {
         "x": 0.2275,
         "axial": true,
         "note": "",
-        "kind": "ballRadial",
-        "designation": "211",
-        "c": 43600,
-        "c0": 25000
+        "kind": "taperedRoller",
+        "designation": "7211",
+        "c": 84200,
+        "c0": 61000,
+        "e": 0.41,
+        "y": 1.46
       }
     ],
     "loads": [
@@ -162,6 +166,22 @@
       "speed": 190,
       "requiredLife": 10000,
       "bearingLoadFactor": 1.3,
+      "arrangement": "faceToFace",
+      "modes": [
+        {
+          "share": 30,
+          "factor": 1
+        },
+        {
+          "share": 50,
+          "factor": 0.7
+        },
+        {
+          "share": 20,
+          "factor": 0.3
+        }
+      ],
+      "peakFactor": 2,
       "deflectionRatio": 0.0002,
       "allowableTwist": 0.017453292519943295,
       "poisson": 0.3

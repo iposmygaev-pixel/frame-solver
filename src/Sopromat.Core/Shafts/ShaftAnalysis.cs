@@ -83,6 +83,10 @@ public sealed class ShaftResult
     public required double RequiredFatigueSafety { get; init; }
     public required double SigmaMinus1 { get; init; }
     public required double TauMinus1 { get; init; }
+    /// <summary>Коэффициент наибольшего длительного режима (на него пересчитаны все нагрузки и эпюры).</summary>
+    public double LoadFactor { get; init; } = 1;
+    /// <summary>Коэффициент кратковременной перегрузки Kп для статической проверки.</summary>
+    public double PeakFactor { get; init; } = 1;
     public IReadOnlyList<string> Warnings { get; init; } = Array.Empty<string>();
     /// <summary>Шпонки, шлицы, посадки.</summary>
     public IReadOnlyList<ShaftJointCheck> Joints { get; init; } = Array.Empty<ShaftJointCheck>();
@@ -100,7 +104,8 @@ public sealed class ShaftResult
     public ShaftStation MaxDeflection => Stations.MaxBy(s => s.W);
     /// <summary>Самое нагруженное сечение по выносливости (наименьший S).</summary>
     public ShaftSectionCheck? Critical => Sections.Where(s => double.IsFinite(s.S)).MinBy(s => s.S);
-    public bool StaticOk => Sections.All(s => s.SigmaEq <= AllowableStress * (1 + 1e-9));
+    /// <summary>Статическая прочность — при пиковой нагрузке Kп·σэкв.</summary>
+    public bool StaticOk => Sections.All(s => s.SigmaEq * PeakFactor <= AllowableStress * (1 + 1e-9));
     public bool FatigueOk => Sections.All(s => !(s.S < RequiredFatigueSafety));
 }
 
@@ -130,6 +135,10 @@ public static class ShaftAnalysis
             e.Add($"Опора в x = {b.X * 1e3:0.#} мм — вне вала.");
         if (shaft.Bearings.GroupBy(b => Math.Round(b.X, 9)).Any(g => g.Count() > 1)) e.Add("Две опоры в одном сечении.");
         if (shaft.Bearings.Count(b => b.Axial) > 1) e.Add("Осевую силу воспринимает только одна опора — отметьте одну.");
+        var md = shaft.Design.Modes;
+        if (md.Any(m => !(m.Share >= 0) || !(m.Factor > 0)) || md.Count > 0 && !(md.Sum(m => m.Share) > 0))
+            e.Add("Режимы нагружения: доли времени — неотрицательные (хотя бы одна больше нуля), коэффициенты — положительные.");
+        if (!(shaft.Design.PeakFactor >= 1)) e.Add("Коэффициент перегрузки Kп не может быть меньше 1.");
         foreach (var l in shaft.Loads.Where(l => l.Mass < 0 || l.Module < 0))
             e.Add($"Нагрузка в x = {l.X * 1e3:0.#} мм: масса и модуль не могут быть отрицательными.");
         foreach (var b in shaft.Bearings.Where(b => b.C < 0 || b.C0 < 0))
@@ -161,6 +170,21 @@ public static class ShaftAnalysis
         return e;
     }
 
+    /// <summary>Наибольший коэффициент длительных режимов (1, если режимы не заданы).</summary>
+    public static double LongTermFactor(ShaftDesign d) => d.Modes.Count == 0 ? 1 : d.Modes.Where(m => m.Share > 0).Select(m => m.Factor).DefaultIfEmpty(1).Max();
+
+    /// <summary>
+    /// Коэффициент эквивалентности для подшипника: (Σ tᵢ·kᵢᵖ / Σ tᵢ)^(1/p) / kmax — во сколько раз эквивалентная
+    /// нагрузка меньше нагрузки наибольшего режима.
+    /// </summary>
+    public static double EquivalenceFactor(ShaftDesign d, double p)
+    {
+        if (d.Modes.Count == 0) return 1;
+        double total = d.Modes.Sum(m => m.Share), kMax = LongTermFactor(d);
+        double mean = Math.Pow(d.Modes.Sum(m => m.Share * Math.Pow(m.Factor, p)) / total, 1 / p);
+        return mean / kMax;
+    }
+
     public static string JointName(JointKind k) => k switch
     {
         JointKind.Keyway => "Шпоночный паз",
@@ -174,6 +198,15 @@ public static class ShaftAnalysis
     {
         var errors = Validate(shaft);
         if (errors.Count > 0) throw new ModelValidationException(errors);
+
+        // Режимы нагружения: расчёт — на наибольшую длительную нагрузку (линейная задача — нагрузки умножаются на k).
+        double kMax = LongTermFactor(shaft.Design);
+        if (Math.Abs(kMax - 1) > 1e-12)
+        {
+            var scaled = shaft.Clone();
+            foreach (var l in scaled.Loads) { l.Fv *= kMax; l.Fh *= kMax; l.Fa *= kMax; l.Mv *= kMax; l.Mh *= kMax; l.T *= kMax; }
+            shaft = scaled;
+        }
 
         // Узлы расчётной схемы: границы ступеней, опоры, нагрузки, границы соединений.
         var xs = new List<double> { 0, shaft.Length };
@@ -294,6 +327,7 @@ public static class ShaftAnalysis
             Stiffness = ShaftChecks.Stiffness(shaft, stations, critical),
             Stations = stations, Reactions = reactions, Sections = checkedSections,
             AllowableStress = mat.YieldStrength / shaft.Design.StaticSafety,
+            LoadFactor = kMax, PeakFactor = shaft.Design.PeakFactor,
             RequiredFatigueSafety = shaft.Design.FatigueSafety, SigmaMinus1 = s1, TauMinus1 = t1, Warnings = warnings,
         };
     }
@@ -474,7 +508,7 @@ public static class ShaftAnalysis
         return s with
         {
             Kd = kd, KFSigma = kfs, KFTau = kft, KSigmaD = ksd, KTauD = ktd, SSigma = sS, STau = sT, S = S,
-            StaticSafety = eq > 0 ? mat.YieldStrength / eq : double.PositiveInfinity,
+            StaticSafety = eq > 0 ? mat.YieldStrength / (eq * design.PeakFactor) : double.PositiveInfinity,
         };
     }
 }

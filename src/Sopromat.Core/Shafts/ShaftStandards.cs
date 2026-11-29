@@ -1,7 +1,7 @@
 namespace Sopromat.Core.Shafts;
 
 /// <summary>Типоразмер подшипника: обозначение, d, D, B (мм), C, C0 (Н).</summary>
-public sealed record BearingSize(string Designation, BearingKind Kind, double D, double OuterD, double B, double C, double C0);
+public sealed record BearingSize(string Designation, BearingKind Kind, double D, double OuterD, double B, double C, double C0, double E = 0, double Y = 0);
 
 /// <summary>
 /// Справочные данные для вала: призматические шпонки (ГОСТ 23360-78), число прямобочных шлицев (ГОСТ 1139-80,
@@ -36,7 +36,26 @@ public static class ShaftStandards
         B("307", 35, 80, 21, 33.2, 18.0), B("308", 40, 90, 23, 41.0, 22.4), B("309", 45, 100, 25, 52.7, 30.0),
         B("310", 50, 110, 27, 65.8, 36.0), B("311", 55, 120, 29, 71.5, 41.5), B("312", 60, 130, 31, 81.9, 48.0),
         B("313", 65, 140, 33, 92.3, 56.0), B("314", 70, 150, 35, 104.0, 63.0),
+        // Шариковые радиально-упорные, α = 12° (ГОСТ 831), лёгкая серия.
+        A12("36204", 20, 47, 14, 15.7, 8.31), A12("36205", 25, 52, 15, 16.7, 9.1), A12("36206", 30, 62, 16, 22.0, 12.0),
+        A12("36207", 35, 72, 17, 30.8, 17.8), A12("36208", 40, 80, 18, 38.9, 23.2), A12("36209", 45, 85, 19, 41.2, 25.1),
+        A12("36210", 50, 90, 20, 43.2, 27.0), A12("36211", 55, 100, 21, 58.4, 34.2), A12("36212", 60, 110, 22, 61.5, 39.3),
+        // Шариковые радиально-упорные, α = 26°, лёгкая серия.
+        A26("46204", 20, 47, 14, 15.7, 8.3), A26("46205", 25, 52, 15, 15.7, 8.34), A26("46206", 30, 62, 16, 21.9, 12.0),
+        A26("46207", 35, 72, 17, 29.0, 16.4), A26("46208", 40, 80, 18, 36.8, 21.3), A26("46209", 45, 85, 19, 38.7, 23.1),
+        A26("46210", 50, 90, 20, 40.6, 24.9), A26("46211", 55, 100, 21, 50.3, 31.5), A26("46212", 60, 110, 22, 60.8, 38.8),
+        // Роликовые конические однорядные (ГОСТ 27365), лёгкая серия: e и Y — по каталогу.
+        T("7204", 20, 47, 15.25, 26.0, 16.6, 0.36, 1.67), T("7205", 25, 52, 16.25, 29.2, 21.0, 0.36, 1.67),
+        T("7206", 30, 62, 17.25, 38.0, 25.5, 0.36, 1.64), T("7207", 35, 72, 18.25, 48.4, 32.5, 0.37, 1.62),
+        T("7208", 40, 80, 19.75, 58.3, 40.0, 0.38, 1.56), T("7209", 45, 85, 20.75, 62.7, 50.0, 0.41, 1.45),
+        T("7210", 50, 90, 21.75, 70.4, 55.0, 0.37, 1.60), T("7211", 55, 100, 22.75, 84.2, 61.0, 0.41, 1.46),
+        T("7212", 60, 110, 23.75, 91.3, 75.0, 0.35, 1.71),
     };
+
+    private static BearingSize A12(string n, double d, double o, double b, double c, double c0) => new(n, BearingKind.AngularBall12, d, o, b, c * 1e3, c0 * 1e3);
+    private static BearingSize A26(string n, double d, double o, double b, double c, double c0) => new(n, BearingKind.AngularBall26, d, o, b, c * 1e3, c0 * 1e3);
+    private static BearingSize T(string n, double d, double o, double b, double c, double c0, double e, double y) =>
+        new(n, BearingKind.TaperedRoller, d, o, b, c * 1e3, c0 * 1e3, e, y);
 
     private static BearingSize B(string name, double d, double outer, double b, double cKn, double c0Kn) =>
         new(name, BearingKind.BallRadial, d, outer, b, cKn * 1e3, c0Kn * 1e3);
@@ -59,8 +78,65 @@ public static class ShaftStandards
         return (E[i] + t * (E[i + 1] - E[i]), Y[i] + t * (Y[i + 1] - Y[i]));
     }
 
+    // Шариковый радиально-упорный α = 12°: e и Y по Fa/C0 (X = 0.45 при Fa/Fr > e).
+    private static readonly double[] A12FaC0 = { 0.014, 0.029, 0.057, 0.086, 0.11, 0.17, 0.29, 0.43, 0.57 };
+    private static readonly double[] A12E = { 0.30, 0.34, 0.37, 0.41, 0.45, 0.48, 0.52, 0.54, 0.54 };
+    private static readonly double[] A12Y = { 1.81, 1.62, 1.46, 1.34, 1.22, 1.13, 1.04, 1.01, 1.00 };
+
+    private static (double e, double y) Table(double[] x, double[] e, double[] y, double v)
+    {
+        v = Math.Clamp(v, x[0], x[^1]);
+        int i = 0;
+        while (i < x.Length - 2 && v > x[i + 1]) i++;
+        double t = (v - x[i]) / (x[i + 1] - x[i]);
+        return (e[i] + t * (e[i + 1] - e[i]), y[i] + t * (y[i + 1] - y[i]));
+    }
+
+    /// <summary>
+    /// Коэффициенты подшипника: параметр e, X и Y при Fa/Fr > e, показатель степени ресурса p
+    /// и осевая составляющая S = k·e·Fr (k = 1 для шариковых, 0.83 для конических).
+    /// </summary>
+    public static (double e, double x, double y, double p, double sFactor) Factors(ShaftBearing b, double fa)
+    {
+        switch (b.Kind)
+        {
+            case BearingKind.AngularBall12:
+            {
+                var (e, y) = Table(A12FaC0, A12E, A12Y, b.C0 > 0 ? fa / b.C0 : A12FaC0[0]);
+                return (e, 0.45, y, 3, 1);
+            }
+            case BearingKind.AngularBall26: return (0.68, 0.41, 0.87, 3, 1);
+            case BearingKind.TaperedRoller:
+            {
+                double e = b.E > 0 ? b.E : 0.37, y = b.Y > 0 ? b.Y : 1.6;
+                return (e, 0.4, y, 10.0 / 3, 0.83);
+            }
+            case BearingKind.CylindricalRoller: return (double.PositiveInfinity, 1, 0, 10.0 / 3, 0);
+            default:
+            {
+                var (e, y) = BallFactors(fa, b.C0);
+                return (e, 0.56, y, 3, 0);
+            }
+        }
+    }
+
     /// <summary>Допускаемый угол поворота вала в подшипнике, рад.</summary>
-    public static double AllowableSlope(BearingKind kind) => kind == BearingKind.BallRadial ? 0.005 : 0.0025;
+    public static double AllowableSlope(BearingKind kind) => kind switch
+    {
+        BearingKind.BallRadial => 0.005,
+        BearingKind.AngularBall12 or BearingKind.AngularBall26 => 0.0017,
+        BearingKind.TaperedRoller => 0.0016,
+        _ => 0.0025,
+    };
+
+    public static string KindName(BearingKind k) => k switch
+    {
+        BearingKind.BallRadial => "шариковый радиальный",
+        BearingKind.CylindricalRoller => "роликовый цилиндрический",
+        BearingKind.AngularBall12 => "шариковый радиально-упорный 12°",
+        BearingKind.AngularBall26 => "шариковый радиально-упорный 26°",
+        _ => "роликовый конический",
+    };
 
     /// <summary>Шероховатость Ra, мкм, для вида обработки.</summary>
     public static double Ra(SurfaceFinish f) => f switch
