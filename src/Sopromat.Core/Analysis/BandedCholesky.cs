@@ -34,8 +34,6 @@ internal sealed class BandedCholesky
         _a[Index(i, j)] += v;
     }
 
-    public double Diagonal(int i) => _a[Index(i, i)];
-
     /// <summary>
     /// Разложение на месте. Если матрица вырождена (механизм), вызывается onSingular с номером строки
     /// (вызов должен выбросить исключение).

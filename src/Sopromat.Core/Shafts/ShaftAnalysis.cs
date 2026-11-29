@@ -123,6 +123,15 @@ public static class ShaftAnalysis
             if (j.Start < -Tol || j.End > length + Tol || j.Length < 0) e.Add($"{JointName(j.Kind)} в x = {j.Start * 1e3:0.#} мм выходит за вал.");
             if (j.Kind is JointKind.Keyway or JointKind.RingGroove && !(j.Depth > 0)) e.Add($"{JointName(j.Kind)}: задайте глубину.");
             if (j.Kind == JointKind.Keyway && !(j.Width > 0)) e.Add("Шпоночный паз: задайте ширину.");
+            if (j.Start >= -Tol && j.Start <= length + Tol && shaft.Steps.All(s => s.Diameter > 0))
+            {
+                double d = shaft.DiameterAt(Math.Clamp(j.Start + j.Length / 2, 0, length - 1e-12));
+                // Ослабление не может «съесть» сечение: иначе W ≤ 0 и запасы теряют смысл.
+                if (j.Kind != JointKind.PressFit && j.Depth >= 0.3 * d)
+                    e.Add($"{JointName(j.Kind)} в x = {j.Start * 1e3:0.#} мм: глубина {j.Depth * 1e3:0.#} мм слишком велика для ⌀{d * 1e3:0.#}.");
+                if (j.Kind == JointKind.Keyway && j.Width >= d)
+                    e.Add($"Шпоночный паз в x = {j.Start * 1e3:0.#} мм шире вала.");
+            }
         }
         double tSum = shaft.Loads.Sum(l => l.T), tMax = shaft.Loads.Select(l => Math.Abs(l.T)).DefaultIfEmpty(0).Max();
         if (Math.Abs(tSum) > 1e-6 * Math.Max(tMax, 1))
@@ -210,6 +219,8 @@ public static class ShaftAnalysis
         double s1 = shaft.Design.SigmaMinus1 > 0 ? shaft.Design.SigmaMinus1 : 0.43 * ultimate;
         double t1 = shaft.Design.TauMinus1 > 0 ? shaft.Design.TauMinus1 : 0.58 * s1;
         var warnings = new List<string>();
+        if (!shaft.Bearings.Any(b => b.Axial))
+            warnings.Add("Осевая опора не отмечена: осевую силу воспринимает опора A.");
         if (!(ultimate > 0) && shaft.Design.SigmaMinus1 <= 0) warnings.Add("Не задано σв материала — расчёт на выносливость невозможен.");
         if (!(mat.YieldStrength > 0)) warnings.Add("Не задано σт материала — статическая проверка невозможна.");
         foreach (var (s, i) in shaft.Steps.Select((s, i) => (s, i)).Take(shaft.Steps.Count - 1))

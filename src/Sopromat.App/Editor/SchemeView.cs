@@ -447,7 +447,7 @@ public sealed partial class SchemeView : Control
                 if (NearestNode(p, 10) is not { } sn) { Message?.Invoke("Щёлкните по узлу."); break; }
                 doc.Edit(m =>
                 {
-                    if (s.SupportKind == SupportKind.None) m.Supports.RemoveAll(q => q.NodeId == sn.Id);
+                    if (s.SupportKind == SupportKind.None) m.RemoveSupport(sn.Id);
                     else m.SetSupport(ToolSettings.MakeSupport(s.SupportKind, sn.Id, s.SupportAngle));
                 });
                 break;

@@ -140,6 +140,21 @@ public class ShaftTests
     }
 
     [Fact]
+    public void Validation_RejectsJointsDeeperThanSection_AndWarnsWithoutAxialBearing()
+    {
+        var s = Simple();
+        s.Joints.Add(new ShaftJoint { Kind = JointKind.Keyway, Start = 0.08, Length = 0.04, Width = 0.012, Depth = 0.015 });
+        var ex = Assert.Throws<ModelValidationException>(() => ShaftAnalysis.Run(s));
+        Assert.Contains("слишком велика", ex.Message);
+        s.Joints[0] = s.Joints[0] with { Depth = 0.005, Width = 0.05 };
+        Assert.Contains("шире вала", Assert.Throws<ModelValidationException>(() => ShaftAnalysis.Run(s)).Message);
+
+        var t = Simple();
+        t.Bearings[0].Axial = false;
+        Assert.Contains(ShaftAnalysis.Run(t).Warnings, w => w.Contains("Осевая опора не отмечена"));
+    }
+
+    [Fact]
     public void AxialForce_GoesToAxialBearing()
     {
         var s = Simple();

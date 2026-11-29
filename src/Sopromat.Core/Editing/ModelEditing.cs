@@ -90,9 +90,16 @@ public static class ModelEditing
     {
         foreach (var bar in m.Bars.Where(b => b.StartNodeId == nodeId || b.EndNodeId == nodeId).ToList())
             m.DeleteBar(bar.Id, removeOrphanNodes: false);
-        m.Supports.RemoveAll(s => s.NodeId == nodeId);
-        foreach (var lc in m.LoadCases) lc.Loads.RemoveAll(l => l is NodalLoad n && n.NodeId == nodeId || l is SupportDisplacement d && d.NodeId == nodeId);
+        m.RemoveSupport(nodeId);
+        foreach (var lc in m.LoadCases) lc.Loads.RemoveAll(l => l is NodalLoad n && n.NodeId == nodeId);
         m.Nodes.RemoveAll(n => n.Id == nodeId);
+    }
+
+    /// <summary>Снимает опору с узла вместе с заданными смещениями этой опоры (иначе они остались бы «без опоры»).</summary>
+    public static void RemoveSupport(this StructuralModel m, int nodeId)
+    {
+        m.Supports.RemoveAll(s => s.NodeId == nodeId);
+        foreach (var lc in m.LoadCases) lc.Loads.RemoveAll(l => l is SupportDisplacement d && d.NodeId == nodeId);
     }
 
     /// <summary>Удаляет стержень и его нагрузки; узлы, оставшиеся без стержней, тоже удаляются.</summary>

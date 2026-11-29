@@ -114,6 +114,13 @@ public partial class MainWindow : Window
 
     public void OpenFile(string path)
     {
+        // Файл вала открывается в модуле «Вал».
+        if (path.EndsWith(ShaftFile.Extension, StringComparison.OrdinalIgnoreCase))
+        {
+            try { new Shafts.ShaftWindow(ShaftFile.Load(path), Path.GetFullPath(path)).Show(); }
+            catch (Exception ex) when (ex is ProjectFormatException or IOException or UnauthorizedAccessException) { ShowMessage(ex.Message, error: true); }
+            return;
+        }
         try
         {
             _doc.Open(path);

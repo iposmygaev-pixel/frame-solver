@@ -77,7 +77,7 @@ dotnet run --project src/Sopromat.Cli -- example frame examples/frame.sopromat.j
   - `Results/` — усилия и перемещения в сечениях; `Design/` — проверка прочности и подбор профиля; `Editing/` — операции редактирования.
 - `Sopromat.App` — интерфейс. Главное окно разбито по ответственности:
   `MainWindow.axaml.cs` (состояние, обновление), `.Ribbon.cs` (лента: вкладки и группы команд),
-  `.Tools.cs` (текущий инструмент и его параметры), `.Tables.cs` (таблицы),
+  `.Tools.cs` (текущий инструмент и его параметры), `.Tables.cs` (таблицы ввода), `.Results.cs` (таблицы результатов, прочность, устойчивость),
   `.Workflow.cs` (шаги работы `WorkStep`: вкладки таблиц внизу, «Ход работы» со статусами, подсказка на схеме; ключи таблиц — `PanelKey`), `.Commands.cs` (клавиатура, файлы, меню).
 - `Tables/Rows.cs` — строки редактируемых таблиц. Строка объекта модели наследует `EntityRow<T>`:
   `Locate` находит объект в модели, `Num`/`Optional`/`Ref` разбирают ввод (число в единицах проекта, пустое поле,
@@ -110,3 +110,11 @@ dotnet run --project src/Sopromat.Cli -- example frame examples/frame.sopromat.j
 вкладка Actions → последний запуск → Artifacts (`Sopromat-win-x64`, `Sopromat-osx-arm64`).
 На macOS файл из архива без подписи: при первом запуске — правой кнопкой → «Открыть»
 или `xattr -d com.apple.quarantine Sopromat`.
+
+## Модуль «Вал»
+
+- `Sopromat.Core/Shafts`: `Shaft` (ступени, соединения, опоры, нагрузки, параметры проверки), `ShaftAnalysis`
+  (две плоскости изгиба через `StaticAnalysis`, кручение по равновесию, расчётные сечения, запасы),
+  `StressConcentration` (галтели по Петерсону, табличные коэффициенты соединений, масштаб, шероховатость).
+- `Sopromat.Project/ShaftFile.cs`: формат `*.shaft.json`, пример вала редуктора (`examples/gearbox.shaft.json`).
+- `Sopromat.App/Shafts`: окно модуля, документ с отменой (снимки JSON), отрисовка вала и эпюр, строки таблиц, отчёт PDF.

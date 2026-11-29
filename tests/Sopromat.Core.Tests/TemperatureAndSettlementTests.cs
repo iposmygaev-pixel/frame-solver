@@ -140,3 +140,23 @@ public class TemperatureAndSettlementTests
         foreach (var br in r.Bars.Values) Close(-E * A * Alpha * 30, br.Evaluate(Quantity.N, 0.5));
     }
 }
+
+public class SupportRemovalTests
+{
+    [Fact]
+    public void RemovingSupport_RemovesItsSettlements_SoCalculationStillRuns()
+    {
+        var t = new TestKit();
+        var a = t.N(0); var b = t.N(4); var c = t.N(8);
+        t.B(a, b); t.B(b, c);
+        t.Model.AddSupport(Support.Pinned(a.Id));
+        t.Model.AddSupport(Support.Roller(b.Id));
+        t.Model.AddSupport(Support.Roller(c.Id));
+        t.Case.Add(new SupportDisplacement(b.Id, dy: -0.01));
+        t.Case.Add(BarDistributedLoad.Uniform(1, -1e3));
+        t.Model.RemoveSupport(b.Id);
+        Assert.DoesNotContain(t.Case.Loads, l => l is SupportDisplacement);
+        Assert.Empty(ModelValidator.Check(t.Model));
+        StaticAnalysis.Run(t.Model);
+    }
+}

@@ -157,7 +157,7 @@ public partial class MainWindow
             Choice(p, "Опора", kinds, Math.Max(0, current), i => _doc.Edit(mm =>
             {
                 double angle = mm.Supports.FirstOrDefault(s => s.NodeId == node.Id)?.Angle ?? 0;
-                if (i == 0) mm.Supports.RemoveAll(s => s.NodeId == node.Id);
+                if (i == 0) mm.RemoveSupport(node.Id);
                 else mm.SetSupport(ToolSettings.MakeSupport((SupportKind)(i - 1), node.Id, angle));
             }));
             if (support is not null)

@@ -5,7 +5,7 @@ using Avalonia.Media;
 
 namespace Sopromat.App;
 
-/// <summary>Простые модальные окна: вопрос, ввод строки, сообщение.</summary>
+/// <summary>Простые модальные окна: вопрос, форма параметров, выбор из списка, сообщение.</summary>
 public static class Dialogs
 {
     /// <summary>Возвращает номер нажатой кнопки или −1, если окно закрыто.</summary>
@@ -22,22 +22,6 @@ public static class Dialogs
             panel.Children.Add(b);
         }
         dlg.Content = Body(new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap }, panel);
-        await dlg.ShowDialog(owner);
-        return result;
-    }
-
-    public static async Task<string?> Prompt(Window owner, string title, string text, string initial)
-    {
-        string? result = null;
-        var dlg = Make(title);
-        var box = new TextBox { Text = initial };
-        var ok = new Button { Content = "OK", MinWidth = 80, IsDefault = true, HorizontalContentAlignment = HorizontalAlignment.Center };
-        var cancel = new Button { Content = "Отмена", MinWidth = 80, IsCancel = true, HorizontalContentAlignment = HorizontalAlignment.Center };
-        ok.Click += (_, _) => { result = box.Text; dlg.Close(); };
-        cancel.Click += (_, _) => dlg.Close();
-        dlg.Content = Body(new StackPanel { Spacing = 6, Children = { new TextBlock { Text = text }, box } },
-            new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Spacing = 6, Children = { ok, cancel } });
-        dlg.Opened += (_, _) => { box.Focus(); box.SelectAll(); };
         await dlg.ShowDialog(owner);
         return result;
     }

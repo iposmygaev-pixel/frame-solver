@@ -46,10 +46,13 @@ public sealed class ShaftWindow : Window
 
     public ShaftDocument Document => _doc;
 
+    // Порядок вкладок таблиц внизу.
+    private const int TabSteps = 0, TabJoints = 1, TabBearings = 2, TabLoads = 3, TabChecks = 5;
+
     public ShaftWindow(Shaft? shaft = null, string? path = null)
     {
         _doc = new ShaftDocument(shaft);
-        if (path is not null) _doc.Replace(shaft!, path);
+        if (path is not null && shaft is not null) _doc.Replace(shaft, path);
         Title = "Вал — Sopromat";
         Width = 1400; Height = 880; MinWidth = 900; MinHeight = 560;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
@@ -296,7 +299,7 @@ public sealed class ShaftWindow : Window
     {
         if (Checks.Count == 0) return;
         var row = Checks.MinBy(c => Math.Abs(c.XValue - x));
-        Tables.SelectedIndex = 5;
+        Tables.SelectedIndex = TabChecks;
         ChecksGrid.SelectedItem = row;
         ChecksGrid.ScrollIntoView(row, null);
     }
@@ -360,7 +363,8 @@ public sealed class ShaftWindow : Window
 
     private void RefreshMaterial()
     {
-        if (_material.Children.Count > 0 && (FocusManager?.GetFocusedElement() as Visual)?.FindAncestorOfType<StackPanel>() == _material) return;
+        // Не перестраиваем панель, пока в ней идёт ввод.
+        if (_material.Children.Count > 0 && (FocusManager?.GetFocusedElement() as Visual)?.GetVisualAncestors().Contains(_material) == true) return;
         _material.Children.Clear();
         var s = _doc.Shaft; var m = s.Material; var d = s.Design;
         void Field(string label, string value, string note, Action<double> set)
@@ -411,7 +415,7 @@ public sealed class ShaftWindow : Window
             var last = s.Steps[Math.Max(after, 0)];
             s.Steps.Insert(after + 1, new ShaftStep(Math.Max(20 * mm, last.Length / 2), last.Diameter) { FilletRight = last.FilletRight });
         });
-        Tables.SelectedIndex = 0;
+        Tables.SelectedIndex = TabSteps;
         StepsGrid.SelectedItem = _steps.ElementAtOrDefault(after + 1);
         ShowMessage("Ступень добавлена — задайте длину и диаметр в таблице.");
     }
@@ -467,11 +471,11 @@ public sealed class ShaftWindow : Window
                 break;
             default:
                 j.Width = (d < 30 ? 1.3 : d < 50 ? 1.9 : 2.2) * mm; j.Depth = Math.Max(0.5, Math.Round(d * 0.035 * 10) / 10) * mm;
-                j.Start = a + len - j.Width - 2 * mm;
+                j.Start = Math.Max(a, a + len - j.Width - 2 * mm);   // у правого края ступени, но в её пределах
                 break;
         }
         _doc.Edit(x => x.Joints.Add(j));
-        Tables.SelectedIndex = 1;
+        Tables.SelectedIndex = TabJoints;
         _jointsGrid.SelectedItem = _joints.LastOrDefault();
         ShowMessage($"{ShaftAnalysis.JointName(kind)} добавлен(а) на ступень {k + 1}" +
                     (kind == JointKind.Keyway ? $": {j.Width / mm:0.#}×{j.Depth / mm:0.#} мм по ГОСТ 23360." : ".") + " Размеры и положение — в таблице «Соединения».");
@@ -480,7 +484,7 @@ public sealed class ShaftWindow : Window
     private void AddBearing()
     {
         _doc.Edit(s => s.Bearings.Add(new ShaftBearing { X = s.Length / 2, Axial = s.Bearings.Count == 0 }));
-        Tables.SelectedIndex = 2;
+        Tables.SelectedIndex = TabBearings;
         _bearingsGrid.SelectedItem = _bearings.LastOrDefault();
         ShowMessage("Опора добавлена в середине вала — задайте x в таблице «Опоры».");
     }
@@ -488,7 +492,7 @@ public sealed class ShaftWindow : Window
     private void AddLoad()
     {
         _doc.Edit(s => s.Loads.Add(new ShaftLoad { X = s.Length / 2 }));
-        Tables.SelectedIndex = 3;
+        Tables.SelectedIndex = TabLoads;
         _loadsGrid.SelectedItem = _loads.LastOrDefault();
         ShowMessage("Нагрузка добавлена — задайте x и значения в таблице «Нагрузки».");
     }
@@ -525,7 +529,7 @@ public sealed class ShaftWindow : Window
             Note = $"колесо d = {v[1]:0}",
         };
         _doc.Edit(s => s.Loads.Add(load));
-        Tables.SelectedIndex = 3;
+        Tables.SelectedIndex = TabLoads;
         _loadsGrid.SelectedItem = _loads.LastOrDefault();
         ShowMessage($"Колесо: Ft = {ft:0} Н, Fr = {fr:0} Н, Fa = {fa:0} Н, T = {T:0} Н·м. Не забудьте противоположный момент (муфта, шкив) — сумма T должна быть 0.");
     }
@@ -649,6 +653,11 @@ public sealed class ShaftWindow : Window
             e.Handled = true;
         }
         else if (e.Key == Key.F1) { _ = Help(); e.Handled = true; }
+        else if (e.Key is Key.Delete or Key.Back && !inText && FocusManager?.GetFocusedElement() is Visual v && v.FindAncestorOfType<DataGrid>(includeSelf: true) is not null)
+        {
+            DeleteSelected();
+            e.Handled = true;
+        }
     }
 
     private bool _forceClose;
