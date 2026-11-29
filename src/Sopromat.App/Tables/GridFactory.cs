@@ -1,5 +1,7 @@
 using System.Collections.ObjectModel;
 using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Interactivity;
 using Avalonia.Controls.Templates;
 using Avalonia.Data;
 using Avalonia.Layout;
@@ -11,7 +13,7 @@ public static class GridFactory
 {
     public static DataGrid Grid(System.Collections.IEnumerable items, bool readOnly = false)
     {
-        return new DataGrid
+        var g = new DataGrid
         {
             ItemsSource = items,
             AutoGenerateColumns = false,
@@ -21,6 +23,52 @@ public static class GridFactory
             CanUserResizeColumns = true,
             RowHeight = 24,
         };
+        // Копирование в Excel: Ctrl+C (⌘C) — выделенные строки, меню — вся таблица.
+        g.AddHandler(InputElement.KeyDownEvent, (_, e) =>
+        {
+            if (e.Key == Key.C && e.KeyModifiers.HasFlag(RibbonKit.CommandModifier) && !(g.IsReadOnly == false && IsEditing(g)))
+            {
+                _ = CopyAsync(g, all: false);
+                e.Handled = true;
+            }
+        }, RoutingStrategies.Tunnel);
+        var copySel = new MenuItem { Header = "Копировать выделенные строки (Ctrl+C)" };
+        copySel.Click += (_, _) => _ = CopyAsync(g, all: false);
+        var copyAll = new MenuItem { Header = "Копировать всю таблицу" };
+        copyAll.Click += (_, _) => _ = CopyAsync(g, all: true);
+        g.ContextMenu = new ContextMenu { ItemsSource = new[] { copySel, copyAll } };
+        return g;
+    }
+
+    private static bool IsEditing(DataGrid g) =>
+        TopLevel.GetTopLevel(g)?.FocusManager?.GetFocusedElement() is TextBox;
+
+    /// <summary>
+    /// Таблица как текст для Excel: заголовок и строки через табуляцию, десятичная запятая
+    /// (русская локаль Excel), без строк — вся таблица.
+    /// </summary>
+    public static string ToClipboardText(DataGrid g, bool all)
+    {
+        var columns = g.Columns.Where(c => c.IsVisible && c.Tag is string).OrderBy(c => c.DisplayIndex).ToList();
+        var items = (all || g.SelectedItems.Count == 0 ? g.ItemsSource.Cast<object>() : g.SelectedItems.Cast<object>()).ToList();
+        var sb = new System.Text.StringBuilder();
+        sb.AppendLine(string.Join("\t", columns.Select(c => c.Header?.ToString() ?? "")));
+        foreach (var item in items)
+            sb.AppendLine(string.Join("\t", columns.Select(c => Cell(item, (string)c.Tag!))));
+        return sb.ToString();
+    }
+
+    private static string Cell(object item, string path)
+    {
+        var v = item.GetType().GetProperty(path)?.GetValue(item);
+        string s = v switch { bool b => b ? "да" : "", null => "", _ => v.ToString() ?? "" };
+        // Число — с десятичной запятой, иначе Excel с русской локалью примет «12.5» за дату.
+        return System.Text.RegularExpressions.Regex.IsMatch(s, @"^[-−]?\d+(\.\d+)?([eE][-+]?\d+)?$") ? s.Replace('.', ',').Replace('−', '-') : s;
+    }
+
+    private static async Task CopyAsync(DataGrid g, bool all)
+    {
+        if (TopLevel.GetTopLevel(g)?.Clipboard is { } clip) await clip.SetTextAsync(ToClipboardText(g, all));
     }
 
     /// <summary>Колонки, заголовки которых содержат единицы ({L}, {F}…), — обновляются при смене системы единиц.</summary>
@@ -57,6 +105,7 @@ public static class GridFactory
             UpdateSourceTrigger = UpdateSourceTrigger.LostFocus,
         };
         column.IsReadOnly = readOnly;
+        column.Tag = path;
         Size(column, width);
     }
 
@@ -76,7 +125,7 @@ public static class GridFactory
         {
             Header = header,
             Binding = new Binding(path) { Mode = BindingMode.TwoWay },
-            Width = DataGridLength.Auto, MinWidth = width,
+            Width = DataGridLength.Auto, MinWidth = width, Tag = path,
         });
         return g;
     }
@@ -87,7 +136,7 @@ public static class GridFactory
         g.Columns.Add(new DataGridTemplateColumn
         {
             Header = header,
-            Width = DataGridLength.Auto, MinWidth = width,
+            Width = DataGridLength.Auto, MinWidth = width, Tag = path,
             CellTemplate = new FuncDataTemplate<object>((_, _) => new TextBlock
             {
                 [!TextBlock.TextProperty] = new Binding(path),
@@ -106,7 +155,7 @@ public static class GridFactory
         g.Columns.Add(new DataGridTemplateColumn
         {
             Header = header,
-            Width = DataGridLength.Auto, MinWidth = width,
+            Width = DataGridLength.Auto, MinWidth = width, Tag = path,
             CellTemplate = new FuncDataTemplate<object>((_, _) => new TextBlock
             {
                 [!TextBlock.TextProperty] = new Binding(path),

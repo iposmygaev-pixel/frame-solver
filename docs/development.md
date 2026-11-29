@@ -97,3 +97,16 @@ dotnet run --project src/Sopromat.Cli -- example frame examples/frame.sopromat.j
 Общие формы — Material Design Icons (`@mdi/svg`, Apache 2.0, класс `Mdi`, см. `THIRD-PARTY-NOTICES.md`);
 предметные значки (опоры, шарнир, нагрузки, эпюры) нарисованы в той же сетке.
 Новую форму MDI можно взять с https://pictogrammers.com/library/mdi/ (атрибут `d` из SVG).
+
+## Готовая программа (один файл, без установки .NET)
+
+Профили публикации лежат в `src/Sopromat.App/Properties/PublishProfiles`: `win-x64`, `osx-arm64` (Apple M1…),
+`osx-x64` (Intel Mac). Rider — правой кнопкой по Sopromat.App → Publish; Visual Studio — «Опубликовать».
+Из командной строки:
+
+    dotnet publish src/Sopromat.App -p:PublishProfile=win-x64
+
+Результат — `publish/win-x64/Sopromat.exe` (≈ 90 МБ, всё внутри). CI собирает такие же файлы на каждый коммит:
+вкладка Actions → последний запуск → Artifacts (`Sopromat-win-x64`, `Sopromat-osx-arm64`).
+На macOS файл из архива без подписи: при первом запуске — правой кнопкой → «Открыть»
+или `xattr -d com.apple.quarantine Sopromat`.

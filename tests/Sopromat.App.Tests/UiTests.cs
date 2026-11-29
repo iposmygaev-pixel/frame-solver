@@ -443,6 +443,24 @@ public class UiTests
     }
 
     [AvaloniaFact]
+    public void TableCopy_IsExcelFriendly()
+    {
+        var w = Open();
+        w.Document.LoadModel(Examples.PortalFrame());
+        w.ShowPanel(MainWindow.PanelKey.Forces);
+        Dispatcher.UIThread.RunJobs();
+        var grid = ((Avalonia.Controls.TabItem)w.TableTabs.SelectedItem!).GetLogicalDescendants().OfType<Avalonia.Controls.DataGrid>().First();
+        var text = Sopromat.App.Tables.GridFactory.ToClipboardText(grid, all: true);
+        var lines = text.TrimEnd().Split('\n').Select(l => l.TrimEnd('\r')).ToList();
+        Assert.Equal(4, lines.Count);                                   // заголовок + 3 стержня
+        Assert.StartsWith("Ст.\tL, м\tN н., кН", lines[0]);
+        var cells = lines[1].Split('\t');
+        Assert.Equal("1", cells[0]);
+        Assert.Contains(",", cells[1]);                                 // 5,000 — десятичная запятая
+        Assert.DoesNotContain(".", string.Join("", cells.Skip(1)));
+    }
+
+    [AvaloniaFact]
     public void Examples_RenderAllViews()
     {
         var w = Open();

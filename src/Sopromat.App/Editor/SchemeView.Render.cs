@@ -21,6 +21,25 @@ public sealed partial class SchemeView
         _loadAnchors.Clear();
 
         if (ShowGrid) DrawGrid(ctx);
+        // Подписи не должны ложиться на узлы и их номера.
+        _occupied.Clear(); _valueLabels.Clear();
+        foreach (var n in m.Nodes)
+        {
+            var np = ToScreen(n.X, n.Y);
+            _occupied.Add(new Rect(np.X - 7, np.Y - 7, 14, 14));
+            if (ShowNodeIds) _occupied.Add(new Rect(np.X + 4, np.Y - 17, 8 + 6 * n.Id.ToString(CultureInfo.InvariantCulture).Length, 13));
+        }
+        // Опоры: символ (со стороны опорной поверхности) и дуга реактивного момента у заделки.
+        foreach (var sp in m.Supports)
+        {
+            if (!Ix.Nodes.TryGetValue(sp.NodeId, out var sn)) continue;
+            var p0 = ToScreen(sn.X, sn.Y);
+            double ang = sp.Angle * Math.PI / 180;
+            var down = new Point(Math.Sin(ang), Math.Cos(ang));   // от узла к основанию опоры
+            var c0 = p0 + down * 16;
+            _occupied.Add(new Rect(c0.X - 17, c0.Y - 14, 34, 28));
+            if (sp.FixRz && ReactionsVisible && ActiveResult is not null) _occupied.Add(new Rect(p0.X - 26, p0.Y - 26, 52, 52));
+        }
 
         var result = ActiveResult;
         if (result is not null && View is ResultView.N or ResultView.Q or ResultView.M)

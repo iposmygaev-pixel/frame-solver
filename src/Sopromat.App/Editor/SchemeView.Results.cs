@@ -85,18 +85,26 @@ public sealed partial class SchemeView
                 labels.Add((bx, l));
                 if (Math.Abs(l - r) > 1e-6 * max) labels.Add((bx, r));
             }
-            var placed = new List<Rect>();
             foreach (var (x, v) in labels)
             {
                 if (Math.Abs(v) < 1e-4 * max) continue;
-                var ft = Measure(Units.Short(unit.From(v)), 11, textBrush);
+                string text = Units.Short(unit.From(v));
                 var o = Ord(x, v);
+                // То же значение в той же точке уже подписано соседним стержнем (угол рамы) — не повторяем.
+                if (_valueLabels.Any(q => q.text == text && Dist(q.at, o) < 24)) continue;
+                var ft = Measure(text, 11, textBrush);
                 var dirOut = ey * (Math.Sign(v * sign) == 0 ? 1 : Math.Sign(v * sign));
-                var pos = o + dirOut * 8 - new Point(ft.Width / 2, ft.Height / 2);
-                var rect = new Rect(pos, new Size(ft.Width, ft.Height));
-                if (placed.Any(r => r.Intersects(rect))) continue;
-                placed.Add(rect);
-                ctx.FillRectangle(C.LabelBack, rect);
+                var along1 = along / Math.Max(_scale, 1e-12);
+                // Кандидаты: снаружи эпюры, дальше наружу, со сдвигом вдоль стержня.
+                var candidates = new[]
+                {
+                    o + dirOut * 8, o + dirOut * 22, o + along1 * (ft.Width * 0.6 + 6) + dirOut * 8,
+                    o - along1 * (ft.Width * 0.6 + 6) + dirOut * 8, o + dirOut * 36,
+                    o + along1 * (ft.Width * 0.6 + 34) + dirOut * 8, o - along1 * (ft.Width * 0.6 + 34) + dirOut * 8,
+                };
+                if (PlaceLabel(ft, candidates) is not { } pos) continue;
+                _valueLabels.Add((text, o));
+                ctx.FillRectangle(C.LabelBack, new Rect(pos, new Size(ft.Width, ft.Height)));
                 ctx.DrawText(ft, pos);
             }
         }
@@ -104,6 +112,23 @@ public sealed partial class SchemeView
     }
 
     private string? _legendExtra;
+
+    /// <summary>Занятые подписями и символами области экрана (на один кадр).</summary>
+    private readonly List<Rect> _occupied = new();
+    private readonly List<(string text, Point at)> _valueLabels = new();
+
+    /// <summary>Первое свободное место для подписи из кандидатов (центры) или null; место помечается занятым.</summary>
+    private Point? PlaceLabel(FormattedText ft, IEnumerable<Point> centers)
+    {
+        foreach (var c in centers)
+        {
+            var rect = new Rect(c.X - ft.Width / 2, c.Y - ft.Height / 2, ft.Width, ft.Height);
+            if (_occupied.Any(r => r.Intersects(rect.Inflate(1)))) continue;
+            _occupied.Add(rect);
+            return rect.TopLeft;
+        }
+        return null;
+    }
 
     private static Extremum FromSamples(IReadOnlyList<DiagramPoint> pts)
     {
@@ -279,7 +304,11 @@ public sealed partial class SchemeView
                 var tip = p - d * 24;
                 var tail = tip - d * 34;
                 Arrow(ctx, tail, tip, ReactPen, ReactBrush);
-                Text(ctx, Units.Short(Units.F.From(Math.Abs(v))), tail + labelShift, 11, ReactBrush);
+                var rf = Measure(Units.Short(Units.F.From(Math.Abs(v))), 11, ReactBrush);
+                var c0 = tail + labelShift + new Point(rf.Width / 2, rf.Height / 2);
+                var rp = PlaceLabel(rf, new[] { c0, c0 + new Point(0, rf.Height + 2), c0 - new Point(0, rf.Height + 2), c0 + new Point(rf.Width + 4, 0) })
+                         ?? tail + labelShift;
+                ctx.DrawText(rf, rp);
             }
             Force(r.Rx, new Point(1, 0), new Point(-12, 2));
             Force(r.Ry, new Point(0, -1), new Point(4, -6));
@@ -295,7 +324,11 @@ public sealed partial class SchemeView
                 }).ToArray();
                 ctx.DrawGeometry(null, ReactPen, Poly(false, pts));
                 Arrow(ctx, pts[^2], pts[^1], ReactPen, ReactBrush, 0);
-                Text(ctx, Units.Short(Units.Mo.From(Math.Abs(r.Mz))) + " " + Units.Mo.Label, p + new Point(-rad - 10, rad + 2), 11, ReactBrush);
+                var mf = Measure(Units.Short(Units.Mo.From(Math.Abs(r.Mz))) + " " + Units.Mo.Label, 11, ReactBrush);
+                var m0 = p + new Point(-rad - 10 + mf.Width / 2, rad + 2 + mf.Height / 2);
+                var mp = PlaceLabel(mf, new[] { m0, m0 + new Point(0, mf.Height + 2), m0 - new Point(mf.Width / 2 + rad, 0) })
+                         ?? p + new Point(-rad - 10, rad + 2);
+                ctx.DrawText(mf, mp);
             }
         }
     }
