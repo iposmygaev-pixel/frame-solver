@@ -116,7 +116,7 @@ public class ParsingTests
     [InlineData("1.35 * 1 + 1.5 * 2", new[] { 1, 2 }, new[] { 1.35, 1.5 })]
     public void Formula_IsParsed(string text, int[] ids, double[] factors)
     {
-        var terms = Sopromat.App.Tables.CombinationRow.ParseFormula(text);
+        var terms = Sopromat.App.Tables.CombinationFormula.Parse(text);
         Assert.NotNull(terms);
         Assert.Equal(ids, terms!.Select(t => t.LoadCaseId));
         Assert.Equal(factors, terms.Select(t => Math.Round(t.Factor, 12)));
@@ -132,5 +132,5 @@ public class ParsingTests
     [InlineData("1.1*0")]
     [InlineData("1*1*2")]
     [InlineData("1.1*Снег")]
-    public void BadFormula_IsRejected(string text) => Assert.Null(Sopromat.App.Tables.CombinationRow.ParseFormula(text));
+    public void BadFormula_IsRejected(string text) => Assert.Null(Sopromat.App.Tables.CombinationFormula.Parse(text));
 }

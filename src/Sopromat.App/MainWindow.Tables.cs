@@ -45,57 +45,6 @@ public partial class MainWindow
             .Text("μ", nameof(BarRow.Mu), width: 50);
         Register(_barsGrid, rows => _doc.Edit(m => { foreach (BarRow r in rows) m.DeleteBar(r.Id); }));
 
-        var supportsGrid = _supportsGrid = GridFactory.Grid(_supports).Text("Узел", nameof(SupportRow.Node), true, 54)
-            .Combo("Тип", nameof(SupportRow.Kind), () => SupportRow.Kinds, 170)
-            .Check("X", nameof(SupportRow.FixX), 36).Check("Y", nameof(SupportRow.FixY), 36).Check("φ", nameof(SupportRow.FixRz), 36)
-            .Text("Угол, °", nameof(SupportRow.Angle), width: 60)
-            .Text("kx, {K}", nameof(SupportRow.SpringX)).Text("ky, {K}", nameof(SupportRow.SpringY))
-            .Text("kφ, {KR}", nameof(SupportRow.SpringRz), width: 90);
-        Register(supportsGrid, rows => _doc.Edit(m => { foreach (SupportRow r in rows) m.RemoveSupport(r.Node); }));
-
-        _nodalGrid = GridFactory.Grid(_nodalLoads).Text("Узел", nameof(NodalLoadRow.Node), width: 50)
-            .Text("Fx, {F}", nameof(NodalLoadRow.Fx)).Text("Fy, {F}", nameof(NodalLoadRow.Fy)).Text("M, {M}", nameof(NodalLoadRow.Mz));
-        _pointGrid = GridFactory.Grid(_pointLoads).Text("Стерж.", nameof(PointLoadRow.Bar), width: 50)
-            .Text("a, {L}", nameof(PointLoadRow.Position), width: 60)
-            .Text("Fx, {F}", nameof(PointLoadRow.Fx)).Text("Fy, {F}", nameof(PointLoadRow.Fy)).Text("M, {M}", nameof(PointLoadRow.Mz))
-            .Check("Местн. оси", nameof(PointLoadRow.Local), 80);
-        _distGrid = GridFactory.Grid(_distLoads).Text("Стерж.", nameof(DistributedLoadRow.Bar), width: 50)
-            .Text("от, {L}", nameof(DistributedLoadRow.Start), width: 55).Text("до, {L}", nameof(DistributedLoadRow.End), width: 55)
-            .Text("q1, {Q}", nameof(DistributedLoadRow.Q1)).Text("q2, {Q}", nameof(DistributedLoadRow.Q2))
-            .Combo("Направл.", nameof(DistributedLoadRow.Direction), () => DistributedLoadRow.Directions, 90)
-            .Check("Проекц.", nameof(DistributedLoadRow.Projected), 65);
-        _tempGrid = GridFactory.Grid(_tempLoads).Text("Стерж.", nameof(TemperatureRow.Bar), width: 50)
-            .Text("ΔT, °C", nameof(TemperatureRow.DeltaT), width: 60).Text("ΔTy = T(+y) − T(−y), °C", nameof(TemperatureRow.Gradient), width: 150);
-        _settleGrid = GridFactory.Grid(_settlements).Text("Узел", nameof(SettlementRow.Node), width: 50)
-            .Text("Δx, мм", nameof(SettlementRow.Dx), width: 60).Text("Δy, мм", nameof(SettlementRow.Dy), width: 60)
-            .Text("φ, мрад", nameof(SettlementRow.Rz), width: 60);
-        foreach (var g in new[] { _nodalGrid, _pointGrid, _distGrid, _tempGrid, _settleGrid })
-            Register(g, rows => DeleteLoads(rows.Cast<object>()));
-
-        var sectionsGrid = _sectionsGrid = GridFactory.Grid(_sections).Text("№", nameof(SectionRow.Id), true, 48)
-            .Text("Название", nameof(SectionRow.Name), width: 200)
-            .Text("A, {A}", nameof(SectionRow.A)).Text("I, {I}", nameof(SectionRow.I), width: 80)
-            .Text("W, {W}", nameof(SectionRow.W), width: 76)
-            .Text("Imin, {I}", nameof(SectionRow.IMin), width: 80)
-            .Text("Стержней", nameof(SectionRow.Used), true, 70);
-        Register(sectionsGrid, rows => DeleteUsed(rows.Cast<SectionRow>().Select(r => r.Id), isSection: true));
-
-        var materialsGrid = GridFactory.Grid(_materials).Text("№", nameof(MaterialRow.Id), true, 48)
-            .Text("Название", nameof(MaterialRow.Name), width: 220).Text("E, МПа", nameof(MaterialRow.E), width: 90)
-            .Text("σт, МПа", nameof(MaterialRow.Yield), width: 76).Text("σв, МПа", nameof(MaterialRow.Ultimate), width: 76)
-            .Text("ρ, кг/м³", nameof(MaterialRow.Density), width: 80)
-            .Text("σпц, МПа", nameof(MaterialRow.ProportionalLimit), width: 80)
-            .Text("α·10⁶, 1/°C", nameof(MaterialRow.Alpha), width: 80);
-        Register(materialsGrid, rows => DeleteUsed(rows.Cast<MaterialRow>().Select(r => r.Id), isSection: false));
-
-        var casesGrid = GridFactory.Grid(_cases).Text("№", nameof(LoadCaseRow.Id), true, 48)
-            .Text("Загружение", nameof(LoadCaseRow.Name), width: 240).Text("Нагрузок", nameof(LoadCaseRow.Count), true, 70)
-            .Check("Собств. вес", nameof(LoadCaseRow.SelfWeight), 90);
-        Register(casesGrid, rows => _doc.Edit(m => { foreach (LoadCaseRow r in rows) m.DeleteLoadCase(r.Id); }));
-        var combosGrid = GridFactory.Grid(_combos).Text("№", nameof(CombinationRow.Id), true, 48)
-            .Text("Сочетание", nameof(CombinationRow.Name), width: 170).Text("Формула (k*№ + …)", nameof(CombinationRow.Formula), width: 230);
-        Register(combosGrid, rows => _doc.Edit(m => { foreach (CombinationRow r in rows) m.Combinations.RemoveAll(c => c.Id == r.Id); }));
-
         var reactionsGrid = GridFactory.Grid(_reactions, readOnly: true).Text("Узел", "Node", true, 60)
             .Text("Rx, {F}", "Rx", true, 90).Text("Ry, {F}", "Ry", true, 90).Text("M, {M}", "Mz", true, 90);
         var dispGrid = GridFactory.Grid(_displacements, readOnly: true).Text("Узел", "Node", true, 60)
@@ -145,17 +94,8 @@ public partial class MainWindow
         };
         DockPanel.SetDock(strengthHeader, Dock.Top);
 
-        _loadsCaption = new TextBlock { Foreground = Palette.Error, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(2, 0) };
         _panels[PanelKey.Nodes] = ("Узлы", Panel(_nodesGrid, ("Добавить узел", () => _doc.Edit(m => m.AddNode(0, 0)))));
         _panels[PanelKey.Bars] = ("Стержни", Panel(_barsGrid));
-        _panels[PanelKey.Supports] = ("Опоры", Panel(supportsGrid));
-        // Под таблицами — только действия, которых нет на ленте (добавление — на ленте шага, экспорт — «Файл»).
-        _panels[PanelKey.Sections] = ("Сечения: добавляются на ленте «Сечения», назначаются стержням в таблице «Стержни»", Panel(sectionsGrid));
-        _panels[PanelKey.Materials] = ("Материалы", Panel(materialsGrid,
-            ("Новый материал (сталь, правьте значения)", () => _doc.Edit(m => m.AddMaterial(Material.Steel())))));
-        _panels[PanelKey.Cases] = ("Загружения", Panel(casesGrid));
-        _panels[PanelKey.Loads] = ("Нагрузки", LoadsPanel());
-        _panels[PanelKey.Combos] = ("Сочетания: формула «k*№ + k*№», например 1.1*1 + 1.2*2", Panel(combosGrid));
         _panels[PanelKey.Reactions] = ("Реакции опор, {F} / {M}", Panel(reactionsGrid));
         _panels[PanelKey.Displacements] = ("Перемещения узлов", Panel(dispGrid));
         _panels[PanelKey.Forces] = ("Усилия в стержнях: начало / конец, экстремумы M", Panel(forcesGrid));
@@ -166,11 +106,6 @@ public partial class MainWindow
                  {
                      (_nodesGrid, o => new Selection.NodeSel(((NodeRow)o).Id)),
                      (_barsGrid, o => new Selection.BarSel(((BarRow)o).Id)),
-                     (_nodalGrid, o => new Selection.LoadSel(((NodalLoadRow)o).CaseId, ((NodalLoadRow)o).Index)),
-                     (_pointGrid, o => new Selection.LoadSel(((PointLoadRow)o).CaseId, ((PointLoadRow)o).Index)),
-                     (_distGrid, o => new Selection.LoadSel(((DistributedLoadRow)o).CaseId, ((DistributedLoadRow)o).Index)),
-                     (_tempGrid, o => new Selection.LoadSel(((TemperatureRow)o).CaseId, ((TemperatureRow)o).Index)),
-                     (_settleGrid, o => new Selection.LoadSel(((SettlementRow)o).CaseId, ((SettlementRow)o).Index)),
                  })
         {
             grid.SelectionChanged += (_, _) =>
@@ -180,47 +115,6 @@ public partial class MainWindow
                 try { _doc.Select(sel(grid.SelectedItem)); } finally { _updating = false; }
             };
         }
-    }
-
-    private Control LoadsPanel()
-    {
-        // Три таблицы рядом: узловые, сосредоточенные на стержнях, распределённые.
-        var g = new Grid { ColumnDefinitions = new ColumnDefinitions("4*,6*,8*"), RowDefinitions = new RowDefinitions("Auto,*") };
-        void Add(int col, string caption, DataGrid grid)
-        {
-            var t = new TextBlock { Text = caption, Margin = new Thickness(2, 2, 2, 2), Foreground = Palette.TextDim };
-            grid.Margin = new Thickness(0, 0, col < 2 ? 4 : 0, 0);
-            Grid.SetColumn(t, col); Grid.SetColumn(grid, col); Grid.SetRow(grid, 1);
-            g.Children.Add(t); g.Children.Add(grid);
-        }
-        Add(0, "В узлах (глобальные оси)", _nodalGrid);
-        Add(1, "Сосредоточенные на стержнях (a — от начала)", _pointGrid);
-        Add(2, "Распределённые (пустое «до» — до конца стержня)", _distGrid);
-        // Воздействия — на второй вкладке: температура стержней и смещения опор.
-        var g2 = new Grid { ColumnDefinitions = new ColumnDefinitions("*,*"), RowDefinitions = new RowDefinitions("Auto,*") };
-        void Add2(int col, string caption, DataGrid grid)
-        {
-            var t = new TextBlock { Text = caption, Margin = new Thickness(2), Foreground = Palette.TextDim };
-            grid.Margin = new Thickness(0, 0, col == 0 ? 4 : 0, 0);
-            Grid.SetColumn(t, col); Grid.SetColumn(grid, col); Grid.SetRow(grid, 1);
-            g2.Children.Add(t); g2.Children.Add(grid);
-        }
-        Add2(0, "Температура стержней (α — в таблице материалов, h = 2I/W)", _tempGrid);
-        Add2(1, "Смещения опор (только по закреплённым направлениям)", _settleGrid);
-        var top = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10 };
-        top.Children.Add(_loadsCaption);   // видна, только если выбрано сочетание
-        top.Children.Add(Buttons(("Удалить выбранные", () => DeleteLoads(
-            new[] { _nodalGrid, _pointGrid, _distGrid, _tempGrid, _settleGrid }.SelectMany(x => x.SelectedItems.Cast<object>())))));
-        DockPanel.SetDock(top, Dock.Top);
-        _actionsTab = new TabItem { Header = "Температура и смещения опор", Content = g2 };
-        _loadsInner = new TabControl
-        {
-            Classes = { "tables" },
-            ItemsSource = new[] { new TabItem { Header = "Силы", Content = g }, _actionsTab },
-            SelectedIndex = 0,
-        };
-        var inner = _loadsInner;
-        return new DockPanel { Children = { top, inner } };
     }
 
     private void Register(DataGrid grid, Action<IList<object>> delete) => _deleteRows[grid] = delete;
@@ -247,24 +141,6 @@ public partial class MainWindow
         }
         DockPanel.SetDock(sp, Dock.Top);
         return sp;
-    }
-
-    private void DeleteLoads(IEnumerable<object> rows)
-    {
-        var keys = rows.Select(r => r switch
-        {
-            NodalLoadRow n => (n.CaseId, n.Index),
-            PointLoadRow p => (p.CaseId, p.Index),
-            DistributedLoadRow d => (d.CaseId, d.Index),
-            TemperatureRow t => (t.CaseId, t.Index),
-            SettlementRow s => (s.CaseId, s.Index),
-            _ => (-1, -1),
-        }).Where(k => k.Item1 >= 0).OrderByDescending(k => k.Item2).ToList();
-        if (keys.Count == 0) return;
-        _doc.Edit(m =>
-        {
-            foreach (var (caseId, index) in keys) m.LoadCases.First(c => c.Id == caseId).Loads.RemoveAt(index);
-        });
     }
 
     private void DeleteUsed(IEnumerable<int> ids, bool isSection)
@@ -380,7 +256,6 @@ public partial class MainWindow
         var m = _doc.Model;
         int? SectionOfBar(int barId) => _doc.Index.Bars.GetValueOrDefault(barId)?.SectionId;
         if (CurrentPanel == PanelKey.Strength && _strengthGrid.SelectedItem is StrengthRow sr) return SectionOfBar(sr.Bar);
-        if (CurrentPanel == PanelKey.Sections && _sectionsGrid.SelectedItem is SectionRow row) return row.Id;
         if (_doc.Selected is Selection.BarSel bs) return SectionOfBar(bs.Id);
         var worst = _doc.Strength.Where(s => s.Status != StrengthStatus.NoData).MaxBy(s => s.Utilization);
         return worst?.SectionId ?? m.Bars.FirstOrDefault()?.SectionId;
@@ -432,20 +307,9 @@ public partial class MainWindow
                     Open(PanelKey.Nodes);
                     SelectRow(_nodesGrid, _nodes.FirstOrDefault(r => r.Id == n.Id));
                     break;
-                case Selection.NodeSel n when _tableTabs.ContainsKey(PanelKey.Supports):
-                    SelectRow(_supportsGrid, _supports.FirstOrDefault(r => r.Node == n.Id));
-                    break;
                 case Selection.BarSel b when _tableTabs.ContainsKey(PanelKey.Bars):
                     Open(PanelKey.Bars);
                     SelectRow(_barsGrid, _bars.FirstOrDefault(r => r.Id == b.Id));
-                    break;
-                case Selection.LoadSel l when _tableTabs.ContainsKey(PanelKey.Loads):
-                    Open(PanelKey.Loads);
-                    SelectRow(_nodalGrid, _nodalLoads.FirstOrDefault(r => r.Index == l.Index));
-                    SelectRow(_pointGrid, _pointLoads.FirstOrDefault(r => r.Index == l.Index));
-                    SelectRow(_distGrid, _distLoads.FirstOrDefault(r => r.Index == l.Index));
-                    SelectRow(_tempGrid, _tempLoads.FirstOrDefault(r => r.Index == l.Index));
-                    SelectRow(_settleGrid, _settlements.FirstOrDefault(r => r.Index == l.Index));
                     break;
             }
         }

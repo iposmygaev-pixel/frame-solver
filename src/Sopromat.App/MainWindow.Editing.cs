@@ -168,7 +168,7 @@ public partial class MainWindow
             Field(p, $"Y, {L.Label}", N(L.From(node.Y)), v => { if (TryParse(v, out var y)) _doc.Edit(mm => mm.Nodes.First(n => n.Id == node.Id).Y = L.To(y)); });
             var support = _doc.Index.SupportsByNode.GetValueOrDefault(node.Id);
             var kinds = new[] { "Нет", "Шарнирно-неподвижная", "Шарнирно-подвижная", "Заделка", "Скользящая заделка" };
-            int current = support is null ? 0 : Array.IndexOf(Tables.SupportRow.Kinds, Tables.SupportRow.KindName(support)) + 1;
+            int current = support is null ? 0 : Array.IndexOf(Tables.SupportNames.Kinds, Tables.SupportNames.KindName(support)) + 1;
             Choice(p, "Опора", kinds, Math.Max(0, current), i => _doc.Edit(mm =>
             {
                 double angle = mm.Supports.FirstOrDefault(s => s.NodeId == node.Id)?.Angle ?? 0;

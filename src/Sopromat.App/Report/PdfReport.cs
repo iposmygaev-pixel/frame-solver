@@ -79,7 +79,7 @@ public sealed class PdfReport : PdfWriter
             m.Nodes.Select(n =>
             {
                 var s = _doc.Index.SupportsByNode.GetValueOrDefault(n.Id);
-                return new[] { $"{n.Id}", F(Lu.From(n.X), Ld), F(Lu.From(n.Y), Ld), s is null ? "" : Tables.SupportRow.KindName(s), s is null || s.Angle == 0 ? "" : F(s.Angle, 1) };
+                return new[] { $"{n.Id}", F(Lu.From(n.X), Ld), F(Lu.From(n.Y), Ld), s is null ? "" : Tables.SupportNames.KindName(s), s is null || s.Angle == 0 ? "" : F(s.Angle, 1) };
             }));
         SubHeading("Стержни");
         Table(new[] { "№", "Узлы", $"L, {Lu.Label}", "Сечение", "Материал", "Шарниры", "μ" }, new float[] { 30, 55, 50, 145, 125, 70, 40 },

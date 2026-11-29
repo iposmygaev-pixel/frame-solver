@@ -26,7 +26,10 @@ public enum WorkStep
 /// </summary>
 public partial class MainWindow
 {
-    /// <summary>Ключи таблиц нижней панели и пунктов «Хода работы».</summary>
+    /// <summary>
+    /// Ключи таблиц нижней панели и пунктов дерева. Сечения, материалы, опоры, загружения, нагрузки и сочетания
+    /// таблиц не имеют (правятся в дереве и окнах параметров) — их ключи ведут на свой шаг.
+    /// </summary>
     internal static class PanelKey
     {
         public const string Nodes = "nodes";
@@ -67,9 +70,7 @@ public partial class MainWindow
 
     private static readonly Dictionary<string, string> TableTitles = new()
     {
-        [PanelKey.Nodes] = "Узлы", [PanelKey.Bars] = "Стержни", [PanelKey.Sections] = "Сечения",
-        [PanelKey.Materials] = "Материалы", [PanelKey.Supports] = "Опоры", [PanelKey.Loads] = "Нагрузки загружения",
-        [PanelKey.Cases] = "Загружения", [PanelKey.Combos] = "Сочетания", [PanelKey.Forces] = "Усилия",
+        [PanelKey.Nodes] = "Узлы", [PanelKey.Bars] = "Стержни", [PanelKey.Forces] = "Усилия",
         [PanelKey.Reactions] = "Реакции", [PanelKey.Displacements] = "Перемещения",
         [PanelKey.Strength] = "Прочность", [PanelKey.Stability] = "Устойчивость",
     };
@@ -125,8 +126,10 @@ public partial class MainWindow
             var tab = Ribbon.Items.OfType<TabItem>().FirstOrDefault(t => (t.Tag as WorkStep?) == step);
             if (tab is not null) Ribbon.SelectedItem = tab;
             // В «Ходе работы» подсвечен текущий шаг (или его пункт — загружение, таблица).
+            // Пункт остаётся выделенным, только если ближайшая к нему папка шага — этот шаг
+            // («Проверка» вложена в «Решение», но это другой шаг).
             var stepItem = _treeItems[PanelKey.StepPrefix + step];
-            if (ModelTree.SelectedItem is not TreeViewItem sel || !IsUnder(sel, stepItem))
+            if (ModelTree.SelectedItem is not TreeViewItem sel || !ReferenceEquals(StepFolderOf(sel), stepItem))
                 ModelTree.SelectedItem = stepItem;
         }
         finally { _updating = was; }
@@ -161,6 +164,7 @@ public partial class MainWindow
         TableTabs.SelectedItem = table is not null && _tableTabs.TryGetValue(table, out var selected) ? selected : items.FirstOrDefault();
         UpdateTableHeaders();
         UpdateWorkflow();
+        if (_doc.SelectionCount == 0) RefreshProperties();   // «Подробности» — о новом пункте дерева
     }
 
     /// <summary>Открыть таблицу (шаг, которому она принадлежит, становится текущим).</summary>
@@ -179,7 +183,6 @@ public partial class MainWindow
         {
             string title = TableTitles[key];
             if (key is PanelKey.Forces or PanelKey.Reactions or PanelKey.Displacements && r is not null) title += $" — «{r.Name}»";
-            if (key == PanelKey.Loads && _doc.ActiveLoadCase is { } lc) title = $"Нагрузки — «{lc.Name}»";
             tab.Header = title;
         }
     }

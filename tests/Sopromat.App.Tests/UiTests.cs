@@ -387,14 +387,10 @@ public class UiTests
             new Sopromat.App.Tables.NodeRow(doc, doc.Model.Nodes[1].Id).X = bad;
         Assert.Equal(x, doc.Model.Nodes[1].X);
 
-        // Нагрузка на несуществующий узел/стержень и сочетание с несуществующим загружением не принимаются.
-        doc.Edit(m => m.LoadCases[0].Loads.Insert(0, new Sopromat.Core.Model.NodalLoad(2, 1000, 0, 0)));
-        new Sopromat.App.Tables.NodalLoadRow(doc, doc.Model.LoadCases[0].Id, 0).Node = "99";
-        Assert.Equal(2, ((Sopromat.Core.Model.NodalLoad)doc.Model.LoadCases[0].Loads[0]).NodeId);
-        var combo = doc.Model.Combinations[0];
-        string formula = new Sopromat.App.Tables.CombinationRow(doc, combo.Id).Formula;
-        new Sopromat.App.Tables.CombinationRow(doc, combo.Id).Formula = "1.2*1 + 1*77";
-        Assert.Equal(formula, new Sopromat.App.Tables.CombinationRow(doc, combo.Id).Formula);
+        // Стержень с несуществующим узлом таблица не принимает.
+        int start = doc.Model.Bars[0].StartNodeId;
+        new Sopromat.App.Tables.BarRow(doc, doc.Model.Bars[0].Id).Start = "99";
+        Assert.Equal(start, doc.Model.Bars[0].StartNodeId);
         Assert.Null(doc.Error);
     }
 
@@ -486,13 +482,9 @@ public class UiTests
         Click(w, 0, 5);
         Assert.Equal(before + 2, doc.ActiveLoadCase!.Loads.Count);
 
-        // В таблице: α материала и строки воздействий.
-        new Sopromat.App.Tables.TemperatureRow(doc, doc.ActiveLoadCase.Id, doc.ActiveLoadCase.Loads.Count - 2).DeltaT = "50";
-        Assert.Equal(50, ((Sopromat.Core.Model.BarTemperatureLoad)doc.ActiveLoadCase.Loads[^2]).DeltaT);
-        new Sopromat.App.Tables.MaterialRow(doc, doc.Model.Materials[0].Id).Alpha = "11";
-        Assert.Equal(11e-6, doc.Model.Materials[0].ThermalExpansion, 12);
-        w.ShowPanel(MainWindow.PanelKey.Loads);
-        Shot(w, "temperature-table");
+        // Воздействия — пункты дерева загружения с иконками температуры и осадки.
+        Assert.Contains("t +", w.TreeText($"load:{doc.ActiveLoadCase.Id}/{doc.ActiveLoadCase.Loads.Count - 2}"));
+        Assert.Contains("смещение", w.TreeText($"load:{doc.ActiveLoadCase.Id}/{doc.ActiveLoadCase.Loads.Count - 1}"));
     }
 
     [AvaloniaFact]

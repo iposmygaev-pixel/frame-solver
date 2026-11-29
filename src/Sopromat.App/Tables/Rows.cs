@@ -96,7 +96,7 @@ public sealed class NodeRow : EntityRow<Node>
     public int Id => _id;
     public string X { get => F(Current.X, SiLen); set => Num(value, SiLen, (n, v) => n.X = v); }
     public string Y { get => F(Current.Y, SiLen); set => Num(value, SiLen, (n, v) => n.Y = v); }
-    public string Support => Ix.SupportsByNode.GetValueOrDefault(_id) is { } s ? SupportRow.KindName(s) : "";
+    public string Support => Ix.SupportsByNode.GetValueOrDefault(_id) is { } s ? SupportNames.KindName(s) : "";
 }
 
 public sealed class BarRow : EntityRow<Bar>
@@ -128,15 +128,9 @@ public sealed class BarRow : EntityRow<Bar>
     public bool EndHinge { get => B.EndHinge; set => Do(b => b.EndHinge = value); }
 }
 
-public sealed class SupportRow : EntityRow<Support>
+/// <summary>Названия типов опор (по набору связей).</summary>
+public static class SupportNames
 {
-    private readonly int _node;
-    public SupportRow(EditorDocument doc, int node) : base(doc) => _node = node;
-    protected override Support Locate(StructuralModel m) => m.Supports.First(s => s.NodeId == _node);
-    protected override Support Current => Ix.SupportsByNode[_node];
-    private Support S => Current;
-    public override string Key => _node.ToString();
-
     public static readonly string[] Kinds = { "Шарнирно-неподвижная", "Шарнирно-подвижная", "Заделка", "Скользящая заделка" };
 
     public static string KindName(Support s) => (s.FixX, s.FixY, s.FixRz) switch
@@ -147,185 +141,23 @@ public sealed class SupportRow : EntityRow<Support>
         (false, true, true) => Kinds[3],
         _ => "Особая",
     };
-
-    public int Node => _node;
-    public string Kind
-    {
-        get => KindName(S);
-        set
-        {
-            int k = Array.IndexOf(Kinds, value);
-            if (k < 0) return;
-            Do(s => { s.FixX = k is 0 or 2; s.FixY = true; s.FixRz = k >= 2; });
-        }
-    }
-    public bool FixX { get => S.FixX; set => Do(s => s.FixX = value); }
-    public bool FixY { get => S.FixY; set => Do(s => s.FixY = value); }
-    public bool FixRz { get => S.FixRz; set => Do(s => s.FixRz = value); }
-    public string Angle { get => F(S.Angle); set => Num(value, 1, (s, v) => s.Angle = v); }
-    public string SpringX { get => F(S.SpringX, SiSpring); set => Num(value, SiSpring, (s, v) => s.SpringX = v); }
-    public string SpringY { get => F(S.SpringY, SiSpring); set => Num(value, SiSpring, (s, v) => s.SpringY = v); }
-    public string SpringRz { get => F(S.SpringRz, SiRotSpring); set => Num(value, SiRotSpring, (s, v) => s.SpringRz = v); }
 }
 
-/// <summary>Строка нагрузки: загружение + индекс в списке нагрузок.</summary>
-public abstract class LoadRow<T> : EntityRow<T> where T : Load
+/// <summary>Короткие подписи направлений распределённой нагрузки (строка параметров инструмента).</summary>
+public static class LoadDirections
 {
-    protected LoadRow(EditorDocument doc, int caseId, int index) : base(doc) { CaseId = caseId; Index = index; }
-    public int CaseId { get; }
-    public int Index { get; }
-    public override string Key => $"{CaseId}/{Index}";
-    protected override T Locate(StructuralModel m) => (T)m.LoadCases.First(c => c.Id == CaseId).Loads[Index];
-    protected override T Current => (T)Ix.LoadCases[CaseId].Loads[Index];
-    protected T L => Current;
-    protected bool NodeExists(int id) => Ix.Nodes.ContainsKey(id);
-    protected bool BarExists(int id) => Ix.Bars.ContainsKey(id);
+    public static readonly string[] Short = { "Y глоб.", "X глоб.", "y мест.", "x мест." };
+    public static readonly LoadDirection[] Values = { LoadDirection.GlobalY, LoadDirection.GlobalX, LoadDirection.LocalY, LoadDirection.LocalX };
 }
 
-public sealed class NodalLoadRow : LoadRow<NodalLoad>
+/// <summary>Формула сочетания загружений.</summary>
+public static class CombinationFormula
 {
-    public NodalLoadRow(EditorDocument d, int c, int i) : base(d, c, i) { }
-    public string Node { get => L.NodeId.ToString(); set => Ref(value, NodeExists, (l, id) => l.NodeId = id); }
-    public string Fx { get => F(L.Fx, SiForce); set => Num(value, SiForce, (l, v) => l.Fx = v); }
-    public string Fy { get => F(L.Fy, SiForce); set => Num(value, SiForce, (l, v) => l.Fy = v); }
-    public string Mz { get => F(L.Mz, SiMoment); set => Num(value, SiMoment, (l, v) => l.Mz = v); }
-}
-
-public sealed class PointLoadRow : LoadRow<BarPointLoad>
-{
-    public PointLoadRow(EditorDocument d, int c, int i) : base(d, c, i) { }
-    public string Bar { get => L.BarId.ToString(); set => Ref(value, BarExists, (l, id) => l.BarId = id); }
-    public string Position { get => F(L.Position, SiLen); set => Num(value, SiLen, (l, v) => l.Position = v); }
-    public string Fx { get => F(L.Fx, SiForce); set => Num(value, SiForce, (l, v) => l.Fx = v); }
-    public string Fy { get => F(L.Fy, SiForce); set => Num(value, SiForce, (l, v) => l.Fy = v); }
-    public string Mz { get => F(L.Mz, SiMoment); set => Num(value, SiMoment, (l, v) => l.Mz = v); }
-    public bool Local { get => L.Axes == LoadAxes.Local; set => Do(l => l.Axes = value ? LoadAxes.Local : LoadAxes.Global); }
-}
-
-public sealed class DistributedLoadRow : LoadRow<BarDistributedLoad>
-{
-    public DistributedLoadRow(EditorDocument d, int c, int i) : base(d, c, i) { }
-
-    public static readonly string[] Directions = { "Y глоб.", "X глоб.", "y мест.", "x мест." };
-    private static readonly LoadDirection[] DirValues = { LoadDirection.GlobalY, LoadDirection.GlobalX, LoadDirection.LocalY, LoadDirection.LocalX };
-
-    public string Bar { get => L.BarId.ToString(); set => Ref(value, BarExists, (l, id) => l.BarId = id); }
-    public string Start { get => F(L.Start, SiLen); set => Num(value, SiLen, (l, v) => l.Start = v); }
-    /// <summary>Пусто — до конца стержня.</summary>
-    public string End
-    {
-        get => L.End is { } e ? F(e, SiLen) : "";
-        set
-        {
-            if (string.IsNullOrWhiteSpace(value)) Do(l => l.End = null);
-            else Num(value, SiLen, (l, v) => l.End = v);
-        }
-    }
-    public string Q1 { get => F(L.Q1, SiLine); set => Num(value, SiLine, (l, v) => l.Q1 = v); }
-    public string Q2 { get => F(L.Q2, SiLine); set => Num(value, SiLine, (l, v) => l.Q2 = v); }
-    public string Direction
-    {
-        get => Directions[Array.IndexOf(DirValues, L.Direction)];
-        set { int k = Array.IndexOf(Directions, value); if (k >= 0) Do(l => l.Direction = DirValues[k]); }
-    }
-    public bool Projected { get => L.Projected; set => Do(l => l.Projected = value); }
-}
-
-public sealed class TemperatureRow : LoadRow<BarTemperatureLoad>
-{
-    public TemperatureRow(EditorDocument d, int c, int i) : base(d, c, i) { }
-    public string Bar { get => L.BarId.ToString(); set => Ref(value, BarExists, (l, id) => l.BarId = id); }
-    public string DeltaT { get => F(L.DeltaT); set => Num(value, 1, (l, v) => l.DeltaT = v); }
-    public string Gradient { get => F(L.Gradient); set => Num(value, 1, (l, v) => l.Gradient = v); }
-}
-
-public sealed class SettlementRow : LoadRow<SupportDisplacement>
-{
-    public SettlementRow(EditorDocument d, int c, int i) : base(d, c, i) { }
-    public string Node { get => L.NodeId.ToString(); set => Ref(value, id => Ix.SupportsByNode.ContainsKey(id), (l, id) => l.NodeId = id); }
-    public string Dx { get => F(L.Dx, mm); set => Num(value, mm, (l, v) => l.Dx = v); }
-    public string Dy { get => F(L.Dy, mm); set => Num(value, mm, (l, v) => l.Dy = v); }
-    public string Rz { get => F(L.Rz, 1e-3); set => Num(value, 1e-3, (l, v) => l.Rz = v); }
-}
-
-public sealed class SectionRow : EntityRow<Section>
-{
-    private readonly int _id;
-    public SectionRow(EditorDocument doc, int id) : base(doc) => _id = id;
-    protected override Section Locate(StructuralModel m) => m.Sections.First(s => s.Id == _id);
-    protected override Section Current => Ix.Sections[_id];
-    private Section S => Current;
-    public override string Key => _id.ToString();
-    public int Id => _id;
-    public string Name { get => S.Name; set => Do(s => s.Name = value ?? ""); }
-    public string A { get => F(S.A, SiArea); set => Num(value, SiArea, (s, v) => s.A = v); }
-    public string I { get => F(S.I, SiInertia); set => Num(value, SiInertia, (s, v) => s.I = v); }
-    public string IMin { get => S.IMin > 0 ? F(S.IMin, SiInertia) : ""; set => Optional(value, SiInertia, (s, v) => s.IMin = v); }
-    public string W { get => F(S.W, SiW); set => Num(value, SiW, (s, v) => s.W = v); }
-    public int Used => M.Bars.Count(b => b.SectionId == _id);   // только для таблицы сечений (их мало)
-}
-
-public sealed class MaterialRow : EntityRow<Material>
-{
-    private readonly int _id;
-    public MaterialRow(EditorDocument doc, int id) : base(doc) => _id = id;
-    protected override Material Locate(StructuralModel m) => m.Materials.First(x => x.Id == _id);
-    protected override Material Current => Ix.Materials[_id];
-    private Material Mt => Current;
-    public override string Key => _id.ToString();
-    public int Id => _id;
-    public string Name { get => Mt.Name; set => Do(x => x.Name = value ?? ""); }
-    public string E { get => F(Mt.E, MPa); set => Num(value, MPa, (x, v) => x.E = v); }
-    public string Yield { get => F(Mt.YieldStrength, MPa); set => Num(value, MPa, (x, v) => x.YieldStrength = v); }
-    public string ProportionalLimit { get => Mt.ProportionalLimit > 0 ? F(Mt.ProportionalLimit, MPa) : ""; set => Optional(value, MPa, (x, v) => x.ProportionalLimit = v); }
-    public string Density { get => F(Mt.Density); set => Num(value, 1, (x, v) => x.Density = v); }
-    public string Ultimate { get => F(Mt.UltimateStrength, MPa); set => Num(value, MPa, (x, v) => x.UltimateStrength = v); }
-    /// <summary>α·10⁶, 1/°C.</summary>
-    public string Alpha { get => F(Mt.ThermalExpansion, 1e-6); set => Num(value, 1e-6, (x, v) => x.ThermalExpansion = v); }
-}
-
-public sealed class LoadCaseRow : EntityRow<LoadCase>
-{
-    private readonly int _id;
-    public LoadCaseRow(EditorDocument doc, int id) : base(doc) => _id = id;
-    protected override LoadCase Locate(StructuralModel m) => m.LoadCases.First(c => c.Id == _id);
-    protected override LoadCase Current => Ix.LoadCases[_id];
-    public override string Key => _id.ToString();
-    public int Id => _id;
-    public string Name { get => Current.Name; set => Do(c => c.Name = value ?? ""); }
-    public int Count => Current.Loads.Count;
-    public bool SelfWeight { get => Current.SelfWeight; set => Do(c => c.SelfWeight = value); }
-}
-
-public sealed class CombinationRow : EntityRow<LoadCombination>
-{
-    private readonly int _id;
-    public CombinationRow(EditorDocument doc, int id) : base(doc) => _id = id;
-    protected override LoadCombination Locate(StructuralModel m) => m.Combinations.First(c => c.Id == _id);
-    protected override LoadCombination Current => Ix.Combinations[_id];
-    private LoadCombination C => Current;
-    public override string Key => _id.ToString();
-    public int Id => _id;
-    public string Name { get => C.Name; set => Do(c => c.Name = value ?? ""); }
-
-    /// <summary>Формула вида «1.1*1 + 1.2*2» (коэффициент * номер загружения).</summary>
-    public string Formula
-    {
-        get => string.Join(" + ", C.Terms.Select(t => $"{t.Factor.ToString("0.###", Culture)}*{t.LoadCaseId}"));
-        set
-        {
-            var terms = ParseFormula(value);
-            // Только существующие загружения: иначе расчёт перестал бы выполняться.
-            if (terms is null || terms.Any(t => !Ix.LoadCases.ContainsKey(t.LoadCaseId))) { Refresh(); return; }
-            Do(c => c.Terms = terms);
-        }
-    }
-
     /// <summary>
     /// Формула сочетания: «k*номер» через «+» или «−», например «1.1*1 + 1.2*2 − 0.5*3»; «2» — то же, что «1*2».
     /// Знаки умножения: *, ×, ·. Повторы одного загружения складываются. null — формула неверна.
     /// </summary>
-    public static List<CombinationTerm>? ParseFormula(string? text)
+    public static List<CombinationTerm>? Parse(string? text)
     {
         var src = (text ?? "").Replace('−', '-').Replace('–', '-').Replace('×', '*').Replace('·', '*').Replace(" ", "");
         if (src.Length == 0) return null;
@@ -357,6 +189,10 @@ public sealed class CombinationRow : EntityRow<LoadCombination>
         }
         return result.Count > 0 ? result : null;
     }
+
+    /// <summary>Формула для показа: «1.1*1 + 1.2*2 − 0.9*3».</summary>
+    public static string Format(LoadCombination c) => string.Join("", c.Terms.Select((t, i) =>
+        (i == 0 ? (t.Factor < 0 ? "−" : "") : t.Factor < 0 ? " − " : " + ") + $"{Math.Abs(t.Factor).ToString("0.###", Culture)}*{t.LoadCaseId}"));
 }
 
 /// <summary>Строка проверки устойчивости стержня; μ редактируется прямо в таблице.</summary>

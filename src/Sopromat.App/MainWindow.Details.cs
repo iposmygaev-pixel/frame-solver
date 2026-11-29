@@ -96,7 +96,7 @@ public partial class MainWindow
             Field(p, "Название", combo.Name, v => { if (!string.IsNullOrWhiteSpace(v)) _doc.Edit(mm => mm.Combinations.First(c => c.Id == comboId).Name = v.Trim()); });
             Field(p, "Формула", Formula(combo), v =>
             {
-                var terms = CombinationRow.ParseFormula(v);
+                var terms = CombinationFormula.Parse(v);
                 if (terms is null || terms.Count == 0 || terms.Any(t => !_doc.Index.LoadCases.ContainsKey(t.LoadCaseId)))
                     ShowMessage("Неверная формула: коэффициент*номер загружения через «+», например 1.1*1 + 1.2*2.", error: true);
                 else _doc.Edit(mm => mm.Combinations.First(c => c.Id == comboId).Terms = terms);
@@ -107,7 +107,12 @@ public partial class MainWindow
         }
 
         if (!key.StartsWith(PanelKey.StepPrefix) || !Enum.TryParse<WorkStep>(key[PanelKey.StepPrefix.Length..], out var step)) return false;
-        Caption(Info(step).Title.ToLowerInvariant());
+        // Как называется папка в дереве (не вкладка ленты): «Решение», «Загружения»…
+        Caption(step switch
+        {
+            WorkStep.Geometry => "геометрия", WorkStep.Sections => "сечения", WorkStep.Supports => "опоры",
+            WorkStep.Loads => "загружения", WorkStep.Results => "решение", _ => "проверка",
+        });
         Status(step);
         switch (step)
         {
@@ -165,8 +170,7 @@ public partial class MainWindow
         SetTool(Tool.Support);
     }
 
-    private static string Formula(LoadCombination c) =>
-        string.Join(" + ", c.Terms.Select(t => $"{t.Factor.ToString("0.###", Culture)}*{t.LoadCaseId}"));
+    private static string Formula(LoadCombination c) => CombinationFormula.Format(c);
 
     private static TextBlock Dim(string text) => new() { Text = text, TextWrapping = TextWrapping.Wrap, Foreground = Palette.TextDim };
 }

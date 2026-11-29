@@ -29,11 +29,12 @@ public partial class MainWindow
     private const string GroupNodes = "grp:nodes", GroupBars = "grp:bars", GroupMaterials = "grp:materials", GroupCombos = "grp:combos",
         RootModel = "model", RootAnalysis = "analysis";
 
-    private static bool IsUnder(TreeViewItem item, TreeViewItem ancestor)
+    /// <summary>Ближайшая папка шага, содержащая пункт (или сам пункт); null — пункт вне шагов (модель, статический расчёт).</summary>
+    private static TreeViewItem? StepFolderOf(TreeViewItem item)
     {
         for (ILogical? x = item; x is not null; x = x.LogicalParent)
-            if (ReferenceEquals(x, ancestor)) return true;
-        return false;
+            if (x is TreeViewItem { Tag: string k } t && k.StartsWith(PanelKey.StepPrefix)) return t;
+        return null;
     }
 
     /// <summary>Шаг, к которому относится пункт дерева.</summary>
@@ -132,7 +133,7 @@ public partial class MainWindow
 
     private string SupportText(Support s)
     {
-        string kind = SupportRow.KindName(s).ToLowerInvariant();
+        string kind = SupportNames.KindName(s).ToLowerInvariant();
         if (s.Angle != 0) kind += $", {s.Angle:0.#}°";
         if (s.SpringX > 0 || s.SpringY > 0 || s.SpringRz > 0) kind += ", пружины";
         return kind;
@@ -210,7 +211,7 @@ public partial class MainWindow
 
         var supports = Folder(WorkStep.Supports, $"Опоры ({m.Supports.Count})", Icons.SupportPinned,
             m.Supports.OrderBy(s => s.NodeId).Select(s => new TreeSpec(ObjectKey.Support + s.NodeId,
-                $"{SupportRow.KindName(s)} — узел {s.NodeId}", SupportIcon(s), Tip: SupportText(s))).ToList());
+                $"{SupportNames.KindName(s)} — узел {s.NodeId}", SupportIcon(s), Tip: SupportText(s))).ToList());
 
         string active = _doc.ActiveKey > 0 ? $"{PanelKey.CasePrefix}{_doc.ActiveKey}" : $"{PanelKey.ComboPrefix}{-_doc.ActiveKey}";
         var cases = Folder(WorkStep.Loads, $"Загружения ({m.LoadCases.Count})", Icons.TreeCase,

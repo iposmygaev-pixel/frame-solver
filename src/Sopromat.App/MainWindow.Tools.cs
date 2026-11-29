@@ -52,8 +52,6 @@ public partial class MainWindow
         }
         _settings.Tool = tool;
         // Таблица того вида нагрузки, который сейчас добавляется.
-        if (tool is Tool.Temperature or Tool.Settlement) _loadsInner.SelectedIndex = 1;
-        else if (tool is Tool.NodalLoad or Tool.PointLoad or Tool.DistributedLoad) _loadsInner.SelectedIndex = 0;
         SyncRibbon();
         Scheme.CancelOperation();
         HintText.Text = ToolSettings.Hint(tool);
@@ -140,12 +138,9 @@ public partial class MainWindow
                 AddNumber($"q1, {Q.Label}", Q.From(s.Q1), v => s.Q1 = Q.To(v));
                 AddNumber($"q2, {Q.Label}", Q.From(s.Q2), v => s.Q2 = Q.To(v));
                 AddLabel("Направление");
-                var dirBox = new ComboBox { ItemsSource = DistributedLoadRow.Directions, Width = 100 };
-                dirBox.SelectedIndex = s.Direction switch { LoadDirection.GlobalY => 0, LoadDirection.GlobalX => 1, LoadDirection.LocalY => 2, _ => 3 };
-                dirBox.SelectionChanged += (_, _) => s.Direction = dirBox.SelectedIndex switch
-                {
-                    0 => LoadDirection.GlobalY, 1 => LoadDirection.GlobalX, 2 => LoadDirection.LocalY, _ => LoadDirection.LocalX,
-                };
+                var dirBox = new ComboBox { ItemsSource = Tables.LoadDirections.Short, Width = 100 };
+                dirBox.SelectedIndex = Math.Max(0, Array.IndexOf(Tables.LoadDirections.Values, s.Direction));
+                dirBox.SelectionChanged += (_, _) => s.Direction = Tables.LoadDirections.Values[Math.Max(0, dirBox.SelectedIndex)];
                 p.Add(dirBox);
                 var proj = new CheckBox { Content = "на проекцию", IsChecked = s.Projected, Margin = new Thickness(10, 0) };
                 proj.IsCheckedChanged += (_, _) => s.Projected = proj.IsChecked == true;

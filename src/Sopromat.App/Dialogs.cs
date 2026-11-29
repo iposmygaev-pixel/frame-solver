@@ -31,12 +31,19 @@ public static class Dialogs
     public sealed record FormCheck(string Label, bool Value);
     public sealed record FormResult(string[] Values, int[] Choices, bool[] Checks);
 
+    /// <summary>
+    /// Для тестов: ответ вместо показа окна. Получает заголовок и начальные значения формы, возвращает результат (null — «Отмена»).
+    /// </summary>
+    internal static Func<string, FormResult, FormResult?>? TestAnswer { get; set; }
+
     /// <summary>Форма параметров: числовые поля, выпадающие списки, флажки. null — отмена.</summary>
     public static async Task<FormResult?> Form(Window owner, string title, string? note,
         FormField[] fields, FormChoice[]? choices = null, FormCheck[]? checks = null)
     {
         choices ??= System.Array.Empty<FormChoice>();
         checks ??= System.Array.Empty<FormCheck>();
+        if (TestAnswer is { } answer)
+            return answer(title, new FormResult(fields.Select(f => f.Value).ToArray(), choices.Select(c => c.Index).ToArray(), checks.Select(c => c.Value).ToArray()));
         FormResult? result = null;
         var dlg = Make(title);
         var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,160"), RowSpacing = 6, ColumnSpacing = 10 };
