@@ -36,8 +36,8 @@ public sealed partial class SchemeView
             var p0 = ToScreen(sn.X, sn.Y);
             double ang = sp.Angle * Math.PI / 180;
             var down = new Point(Math.Sin(ang), Math.Cos(ang));   // от узла к основанию опоры
-            var c0 = p0 + down * 16;
-            _occupied.Add(new Rect(c0.X - 17, c0.Y - 14, 34, 28));
+            var c0 = p0 + down * 18;
+            _occupied.Add(new Rect(c0.X - 17, c0.Y - 16, 34, 32));
             if (sp.FixRz && ReactionsVisible && ActiveResult is not null) _occupied.Add(new Rect(p0.X - 26, p0.Y - 26, 52, 52));
         }
 
@@ -227,10 +227,18 @@ public sealed partial class SchemeView
 
         if (pinned || roller)
         {
-            var tri = Poly(true, P(0, 0), P(-8, 14), P(8, 14));
+            // Шарнир опоры — кружок под стержнем: стержень проходит над ним сплошным (не разрезан) и может поворачиваться.
+            var tri = Poly(true, P(0, 7), P(-8, 19), P(8, 19));
             ctx.DrawGeometry(C.SymbolFill, ThinPen, tri);
-            if (roller) { ctx.DrawLine(ThinPen, P(-11, 17), P(11, 17)); Ground(20, 11); }
-            else Ground(14, 11);
+            ctx.DrawEllipse(C.SymbolFill, ThinPen, P(0, 4), 3.5, 3.5);
+            if (roller)
+            {
+                // Подвижная — на двух катках по опорной плоскости.
+                ctx.DrawEllipse(C.SymbolFill, ThinPen, P(-4.5, 21.5), 2.5, 2.5);
+                ctx.DrawEllipse(C.SymbolFill, ThinPen, P(4.5, 21.5), 2.5, 2.5);
+                Ground(24, 11);
+            }
+            else Ground(19, 11);
         }
         else if (fixedSup)
         {
