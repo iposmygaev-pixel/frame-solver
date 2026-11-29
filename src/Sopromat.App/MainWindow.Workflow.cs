@@ -188,22 +188,7 @@ public partial class MainWindow
 
     private void BuildTree()
     {
-        TreeViewItem Item(string key, bool expanded = false)
-        {
-            var t = new TreeViewItem { Tag = key, IsExpanded = expanded };
-            _treeItems[key] = t;
-            return t;
-        }
-
-        foreach (var s in Steps)
-        {
-            var step = Item(PanelKey.StepPrefix + s.Step, expanded: s.Step is WorkStep.Loads or WorkStep.Results or WorkStep.Check);
-            if (s.Step == WorkStep.Results)
-                foreach (var key in s.Tables) step.Items.Add(Item(key));
-            if (s.Step == WorkStep.Check)
-                foreach (var key in s.Tables) step.Items.Add(Item(key));
-            ModelTree.Items.Add(step);
-        }
+        SyncObjectTree(EvaluateSteps());
         ModelTree.SelectionChanged += (_, _) =>
         {
             if (_updating || ModelTree.SelectedItem is not TreeViewItem { Tag: string key }) return;
@@ -214,6 +199,15 @@ public partial class MainWindow
 
     private void OnTreeSelected(string key)
     {
+        try { OnTreeSelectedCore(key); }
+        finally { RefreshProperties(); }   // «Подробности» — о выбранном пункте
+    }
+
+    private void OnTreeSelectedCore(string key)
+    {
+        // Папка или загружение — снять выделение на схеме, чтобы «Подробности» показали сам пункт.
+        if (!Editable(key) || key.StartsWith(PanelKey.CasePrefix) || key.StartsWith(PanelKey.ComboPrefix))
+            if (_doc.SelectionCount > 0) { _updating = true; try { _doc.Select(null); } finally { _updating = false; } }
         if (OnObjectSelected(key)) return;
         if (key.StartsWith(PanelKey.StepPrefix) && Enum.TryParse<WorkStep>(key[PanelKey.StepPrefix.Length..], out var step))
             ShowStep(step);
@@ -237,9 +231,9 @@ public partial class MainWindow
         }
     }
 
-    private enum Mark { Done, Warning, Error, Todo, Busy }
+    internal enum Mark { Done, Warning, Error, Todo, Busy }
 
-    private sealed record StepStatus(Mark Mark, string Text);
+    internal sealed record StepStatus(Mark Mark, string Text);
 
     /// <summary>Статусы шагов и подсказка «что дальше».</summary>
     private Dictionary<WorkStep, StepStatus> EvaluateSteps()
@@ -292,52 +286,7 @@ public partial class MainWindow
     private void UpdateWorkflow()
     {
         var status = EvaluateSteps();
-        int n = 1;
-        foreach (var s in Steps)
-        {
-            var item = _treeItems[PanelKey.StepPrefix + s.Step];
-            var (mark, text) = (status[s.Step].Mark, status[s.Step].Text);
-            var (glyph, brush) = mark switch
-            {
-                Mark.Done => ("✓", Palette.Ok),
-                Mark.Warning => ("!", (IBrush)new SolidColorBrush(Palette.StressHigh)),
-                Mark.Error => ("✗", Palette.Error),
-                Mark.Busy => ("…", Palette.Info),
-                _ => ("○", Palette.TextDim),
-            };
-            item.Header = new StackPanel
-            {
-                Margin = new Thickness(0, 2),
-                Children =
-                {
-                    new StackPanel
-                    {
-                        Orientation = Orientation.Horizontal, Spacing = 6,
-                        Children =
-                        {
-                            new TextBlock { Text = glyph, Foreground = brush, FontWeight = FontWeight.Bold, Width = 12 },
-                            new TextBlock
-                            {
-                                Text = $"{n}. {s.Title}",
-                                FontWeight = s.Step == _step ? FontWeight.Bold : FontWeight.SemiBold,
-                            },
-                        },
-                    },
-                    new TextBlock
-                    {
-                        Text = text, Foreground = mark is Mark.Error ? Palette.Error : Palette.TextDim, FontSize = 11,
-                        Margin = new Thickness(18, 0, 0, 0), TextWrapping = TextWrapping.Wrap, MaxWidth = 210,
-                    },
-                },
-            };
-            n++;
-        }
-
-        // Объекты модели — внутри своих шагов: узлы и стержни, сечения и материалы, опоры, загружения с нагрузками.
-        SyncObjectTree();
-        foreach (var key in new[] { PanelKey.Forces, PanelKey.Reactions, PanelKey.Displacements, PanelKey.Strength, PanelKey.Stability })
-            _treeItems[key].Header = TableTitles[key];
-
+        SyncObjectTree(status);
         ShowHint(NextStepHint(status));
         UpdateTableHeaders();
     }

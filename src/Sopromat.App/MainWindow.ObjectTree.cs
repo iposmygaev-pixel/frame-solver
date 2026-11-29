@@ -16,12 +16,18 @@ namespace Sopromat.App;
 /// </summary>
 public partial class MainWindow
 {
-    private sealed record TreeSpec(string Key, string Header, IReadOnlyList<TreeSpec>? Children = null, bool Bold = false, bool Expanded = false);
+    /// <summary>Пункт дерева: ключ, текст, иконка, состояние (значок слева от иконки), подсказка, дочерние пункты.</summary>
+    private sealed record TreeSpec(string Key, string Header, IconLayer[] Icon, IReadOnlyList<TreeSpec>? Children = null,
+        bool Bold = false, bool Expanded = false, Mark? Status = null, string? Tip = null);
+
+    /// <summary>Что сейчас нарисовано в заголовке пункта — чтобы не пересоздавать его при каждом изменении модели.</summary>
+    private readonly Dictionary<string, (string Header, IconLayer[] Icon, bool Bold, Mark? Status, string? Tip)> _treeHeaders = new();
 
     /// <summary>Сколько узлов и стержней показывать поштучно (больше — только в таблицах).</summary>
     private const int TreeLimit = 300;
 
-    private const string GroupNodes = "grp:nodes", GroupBars = "grp:bars", GroupSections = "grp:sections", GroupMaterials = "grp:materials";
+    private const string GroupNodes = "grp:nodes", GroupBars = "grp:bars", GroupMaterials = "grp:materials", GroupCombos = "grp:combos",
+        RootModel = "model", RootAnalysis = "analysis";
 
     private static bool IsUnder(TreeViewItem item, TreeViewItem ancestor)
     {
@@ -34,9 +40,9 @@ public partial class MainWindow
     private static WorkStep? StepOfKey(string key) => key switch
     {
         _ when key.StartsWith(ObjectKey.Node) || key.StartsWith(ObjectKey.Bar) || key is GroupNodes or GroupBars => WorkStep.Geometry,
-        _ when key.StartsWith(ObjectKey.Section) || key.StartsWith(ObjectKey.Material) || key is GroupSections or GroupMaterials => WorkStep.Sections,
+        _ when key.StartsWith(ObjectKey.Section) || key.StartsWith(ObjectKey.Material) || key is GroupMaterials => WorkStep.Sections,
         _ when key.StartsWith(ObjectKey.Support) => WorkStep.Supports,
-        _ when key.StartsWith(ObjectKey.Load) => WorkStep.Loads,
+        _ when key.StartsWith(ObjectKey.Load) || key is GroupCombos => WorkStep.Loads,
         _ => null,
     };
 
@@ -148,77 +154,159 @@ public partial class MainWindow
         return used.Count == 0 ? "0" : string.Join(", ", used);
     }
 
-    /// <summary>Пересобрать объекты в дереве (переиспользуя пункты — раскрытые ветки остаются раскрытыми).</summary>
-    private void SyncObjectTree()
+    private static IconLayer[] SupportIcon(Support s) => (s.FixX, s.FixY, s.FixRz) switch
+    {
+        (true, true, true) => Icons.SupportFixed,
+        (true, true, false) => Icons.SupportPinned,
+        (_, _, true) => Icons.SupportSlider,
+        _ => Icons.SupportRoller,
+    };
+
+    private static IconLayer[] LoadIcon(Load l) => l switch
+    {
+        NodalLoad => Icons.NodalLoad,
+        BarPointLoad => Icons.PointLoad,
+        BarDistributedLoad => Icons.DistributedLoad,
+        BarTemperatureLoad => Icons.Temperature,
+        SupportDisplacement => Icons.Settlement,
+        _ => Icons.Loads,
+    };
+
+    /// <summary>
+    /// Дерево модели в духе Ansys Mechanical: Модель → Геометрия, Сечения, Материалы, Статический расчёт
+    /// (Опоры, Загружения, Сочетания, Решение → результаты и проверка). Пункты переиспользуются — раскрытые ветки остаются раскрытыми.
+    /// </summary>
+    private void SyncObjectTree(Dictionary<WorkStep, StepStatus> status)
     {
         var m = _doc.Model;
         var ix = _doc.Index;
+        TreeSpec Folder(WorkStep step, string title, IconLayer[] icon, IReadOnlyList<TreeSpec>? children, bool expanded = false) =>
+            new(PanelKey.StepPrefix + step, title, icon, children, Bold: step == _step, Expanded: expanded,
+                Status: status[step].Mark, Tip: status[step].Text);
 
         var nodes = m.Nodes.Count <= TreeLimit
-            ? m.Nodes.Select(n => new TreeSpec(ObjectKey.Node + n.Id, $"Узел {n.Id}  ({Short(L.From(n.X))}; {Short(L.From(n.Y))})" +
-                (ix.SupportsByNode.GetValueOrDefault(n.Id) is { } s ? " — опора" : ""))).ToList()
+            ? m.Nodes.Select(n => new TreeSpec(ObjectKey.Node + n.Id, $"Узел {n.Id}  ({Short(L.From(n.X))}; {Short(L.From(n.Y))})", Icons.Node)).ToList()
             : new List<TreeSpec>();
         var bars = m.Bars.Count <= TreeLimit
-            ? m.Bars.Select(b => new TreeSpec(ObjectKey.Bar + b.Id, $"Стержень {b.Id}: {b.StartNodeId}–{b.EndNodeId}, " +
-                (ix.Sections.GetValueOrDefault(b.SectionId)?.Name ?? "?") + (b.StartHinge || b.EndHinge ? (b.IsTruss ? ", ферменный" : ", шарнир") : ""))).ToList()
+            ? m.Bars.Select(b => new TreeSpec(ObjectKey.Bar + b.Id, $"Стержень {b.Id}  ({b.StartNodeId}–{b.EndNodeId})", Icons.Bar,
+                Tip: (ix.Sections.GetValueOrDefault(b.SectionId)?.Name ?? "?") + (b.StartHinge || b.EndHinge ? (b.IsTruss ? ", ферменный" : ", шарнир") : ""))).ToList()
             : new List<TreeSpec>();
-        Sync(StepItem(WorkStep.Geometry), new[]
+        string more = " — в таблице";
+        var geometry = Folder(WorkStep.Geometry, "Геометрия", Icons.TreeFolder, new[]
         {
-            new TreeSpec(GroupNodes, $"Узлы ({m.Nodes.Count})" + (m.Nodes.Count > TreeLimit ? " — в таблице" : ""), nodes),
-            new TreeSpec(GroupBars, $"Стержни ({m.Bars.Count})" + (m.Bars.Count > TreeLimit ? " — в таблице" : ""), bars),
-        });
+            new TreeSpec(GroupNodes, $"Узлы ({m.Nodes.Count})" + (m.Nodes.Count > TreeLimit ? more : ""), Icons.Node, nodes),
+            new TreeSpec(GroupBars, $"Стержни ({m.Bars.Count})" + (m.Bars.Count > TreeLimit ? more : ""), Icons.Bar, bars),
+        }, expanded: true);
 
-        Sync(StepItem(WorkStep.Sections), new[]
-        {
-            new TreeSpec(GroupSections, $"Сечения ({m.Sections.Count})",
-                m.Sections.Select(s => new TreeSpec(ObjectKey.Section + s.Id, $"{s.Id}. {s.Name} — стержней {m.Bars.Count(b => b.SectionId == s.Id)}")).ToList(), Expanded: true),
-            new TreeSpec(GroupMaterials, $"Материалы ({m.Materials.Count})",
-                m.Materials.Select(x => new TreeSpec(ObjectKey.Material + x.Id, $"{x.Id}. {x.Name}")).ToList(), Expanded: true),
-        });
+        var sections = Folder(WorkStep.Sections, $"Сечения ({m.Sections.Count})", Icons.Rectangle,
+            m.Sections.Select(s => new TreeSpec(ObjectKey.Section + s.Id, s.Name, Icons.Rectangle,
+                Status: s.W <= 0 && m.Bars.Any(b => b.SectionId == s.Id) ? Mark.Warning : null,
+                Tip: $"Стержней: {m.Bars.Count(b => b.SectionId == s.Id)}" + (s.W <= 0 ? "; нет W — прочность не проверить" : ""))).ToList());
 
-        Sync(StepItem(WorkStep.Supports), m.Supports.OrderBy(s => s.NodeId)
-            .Select(s => new TreeSpec(ObjectKey.Support + s.NodeId, $"Узел {s.NodeId} — {SupportText(s)}")).ToList());
+        var materials = new TreeSpec(GroupMaterials, $"Материалы ({m.Materials.Count})", Icons.Material,
+            m.Materials.Select(x => new TreeSpec(ObjectKey.Material + x.Id, x.Name, Icons.Material,
+                Status: x.YieldStrength <= 0 && m.Bars.Any(b => b.MaterialId == x.Id) ? Mark.Warning : null,
+                Tip: x.YieldStrength <= 0 ? "Нет σт — прочность не проверить" : null)).ToList());
+
+        var supports = Folder(WorkStep.Supports, $"Опоры ({m.Supports.Count})", Icons.SupportPinned,
+            m.Supports.OrderBy(s => s.NodeId).Select(s => new TreeSpec(ObjectKey.Support + s.NodeId,
+                $"{SupportRow.KindName(s)} — узел {s.NodeId}", SupportIcon(s), Tip: SupportText(s))).ToList());
 
         string active = _doc.ActiveKey > 0 ? $"{PanelKey.CasePrefix}{_doc.ActiveKey}" : $"{PanelKey.ComboPrefix}{-_doc.ActiveKey}";
-        var loads = m.LoadCases.Select(c => new TreeSpec($"{PanelKey.CasePrefix}{c.Id}",
-                $"{c.Name}  ({c.Loads.Count}{(c.SelfWeight ? " + собств. вес" : "")})",
-                c.Loads.Select((l, i) => new TreeSpec($"{ObjectKey.Load}{c.Id}/{i}", LoadText(l))).ToList(),
-                Bold: active == $"{PanelKey.CasePrefix}{c.Id}", Expanded: true))
-            .Concat(m.Combinations.Select(c => new TreeSpec($"{PanelKey.ComboPrefix}{c.Id}", $"Σ {c.Name}", Bold: active == $"{PanelKey.ComboPrefix}{c.Id}")))
-            .ToList();
-        Sync(StepItem(WorkStep.Loads), loads);
+        var cases = Folder(WorkStep.Loads, $"Загружения ({m.LoadCases.Count})", Icons.TreeCase,
+            m.LoadCases.Select(c => new TreeSpec($"{PanelKey.CasePrefix}{c.Id}",
+                c.Name + (c.SelfWeight ? "  + собств. вес" : ""), Icons.TreeCase,
+                c.Loads.Select((l, i) => new TreeSpec($"{ObjectKey.Load}{c.Id}/{i}", LoadText(l), LoadIcon(l))).ToList(),
+                Bold: active == $"{PanelKey.CasePrefix}{c.Id}", Expanded: true,
+                Tip: active == $"{PanelKey.CasePrefix}{c.Id}" ? "Активное загружение: новые нагрузки ставятся в него" : "Щелчок — сделать активным")).ToList(),
+            expanded: true);
+        var combos = new TreeSpec(GroupCombos, $"Сочетания ({m.Combinations.Count})", Icons.TreeCombo,
+            m.Combinations.Select(c => new TreeSpec($"{PanelKey.ComboPrefix}{c.Id}", c.Name, Icons.TreeCombo,
+                Bold: active == $"{PanelKey.ComboPrefix}{c.Id}")).ToList());
+
+        var check = Folder(WorkStep.Check, "Проверка", Icons.TreeCheck, new[]
+        {
+            new TreeSpec(PanelKey.Strength, "Прочность", Icons.Strength),
+            new TreeSpec(PanelKey.Stability, "Устойчивость", Icons.Buckling),
+        }, expanded: true);
+        var solution = Folder(WorkStep.Results, "Решение", Icons.TreeSolution, new[]
+        {
+            new TreeSpec(PanelKey.Forces, "Усилия N, Q, M", Icons.DiagramM),
+            new TreeSpec(PanelKey.Reactions, "Реакции", Icons.Reactions),
+            new TreeSpec(PanelKey.Displacements, "Перемещения", Icons.Deformed),
+            check,
+        }, expanded: true);
+
+        var analysis = new TreeSpec(RootAnalysis, "Статический расчёт", Icons.TreeAnalysis, new[] { supports, cases, combos, solution }, Expanded: true,
+            Status: status[WorkStep.Results].Mark, Tip: status[WorkStep.Results].Text);
+        var model = new TreeSpec(RootModel, "Модель — " + _doc.Title, Icons.TreeModel, new[] { geometry, sections, materials, analysis }, Expanded: true);
+        Sync(ModelTree.Items, new[] { model });
     }
 
     private TreeViewItem StepItem(WorkStep step) => _treeItems[PanelKey.StepPrefix + step];
 
-    private void Sync(TreeViewItem parent, IReadOnlyList<TreeSpec> specs)
+    private void Sync(ItemCollection items, IReadOnlyList<TreeSpec> specs)
     {
-        var current = parent.Items.OfType<TreeViewItem>().ToList();
+        var current = items.OfType<TreeViewItem>().ToList();
         if (!current.Select(i => (string)i.Tag!).SequenceEqual(specs.Select(s => s.Key)))
         {
             var keep = specs.Select(s => s.Key).ToHashSet();
             foreach (var old in current.Where(i => !keep.Contains((string)i.Tag!))) Forget(old);
-            parent.Items.Clear();
+            items.Clear();
             foreach (var spec in specs)
             {
                 if (!_treeItems.TryGetValue(spec.Key, out var item))
                     _treeItems[spec.Key] = item = new TreeViewItem { Tag = spec.Key, IsExpanded = spec.Expanded };
-                parent.Items.Add(item);
+                items.Add(item);
             }
         }
         foreach (var spec in specs)
         {
             var item = _treeItems[spec.Key];
-            item.Header = spec.Header;
-            item.FontWeight = spec.Bold ? FontWeight.Bold : FontWeight.Normal;
-            if (spec.Children is not null) Sync(item, spec.Children);
+            var look = (spec.Header, spec.Icon, spec.Bold, spec.Status, spec.Tip);
+            if (!_treeHeaders.TryGetValue(spec.Key, out var was) || was != look)
+            {
+                _treeHeaders[spec.Key] = look;
+                item.Header = TreeHeader(spec);
+                ToolTip.SetTip(item, spec.Tip);
+            }
+            if (spec.Children is not null) Sync(item.Items, spec.Children);
         }
     }
 
-    /// <summary>Убрать пункт и его потомков из словаря ключей.</summary>
+    /// <summary>Заголовок пункта: значок состояния, иконка 16 px, текст в одну строку.</summary>
+    private static Control TreeHeader(TreeSpec spec)
+    {
+        var (glyph, brush) = spec.Status switch
+        {
+            Mark.Done => ("✓", Palette.Ok),
+            Mark.Warning => ("!", (IBrush)new SolidColorBrush(Palette.StressHigh)),
+            Mark.Error => ("✗", Palette.Error),
+            Mark.Busy => ("⚡", Palette.Info),
+            Mark.Todo => ("?", Palette.TextDim),
+            _ => ("", Palette.TextDim),
+        };
+        return new StackPanel
+        {
+            Orientation = Avalonia.Layout.Orientation.Horizontal, Spacing = 4,
+            Children =
+            {
+                new TextBlock { Text = glyph, Foreground = brush, FontWeight = FontWeight.Bold, Width = 10, TextAlignment = TextAlignment.Center,
+                    VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center },
+                Icons.Make(spec.Icon, 16),
+                new TextBlock { Text = spec.Header, FontWeight = spec.Bold ? FontWeight.SemiBold : FontWeight.Normal,
+                    VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center },
+            },
+        };
+    }
+
+    /// <summary>Текст заголовка пункта (для тестов и поиска).</summary>
+    internal string TreeText(string key) => _treeHeaders.TryGetValue(key, out var h) ? h.Header : "";
+
+    /// <summary>Убрать пункт и его потомков из словарей.</summary>
     private void Forget(TreeViewItem item)
     {
-        if (item.Tag is string k) _treeItems.Remove(k);
+        if (item.Tag is string k) { _treeItems.Remove(k); _treeHeaders.Remove(k); }
         foreach (var child in item.Items.OfType<TreeViewItem>()) Forget(child);
     }
 }

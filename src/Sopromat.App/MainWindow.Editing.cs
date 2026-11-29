@@ -119,6 +119,16 @@ public partial class MainWindow
         PropertiesPanel.Content = p;
         var m = _doc.Model;
 
+        if (_doc.SelectionCount == 0 && SelectedTreeKey is { } treeKey && FolderDetails(p, treeKey)) return;
+        DetailsCaption.Text = _doc.SelectionCount switch
+        {
+            0 => "Подробности",
+            1 => "Подробности: " + _doc.Selected switch
+            {
+                Selection.NodeSel n => $"узел {n.Id}", Selection.BarSel b => $"стержень {b.Id}", Selection.LoadSel => "нагрузка", _ => "",
+            },
+            _ => "Подробности: группа",
+        };
         if (_doc.Selected is Selection.LoadSel ls && m.LoadCases.FirstOrDefault(c => c.Id == ls.CaseId) is { } lc && ls.Index < lc.Loads.Count)
         {
             Header(p, "Нагрузка");

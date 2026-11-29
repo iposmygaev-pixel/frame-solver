@@ -214,6 +214,15 @@ public static class Icons
     public static readonly IconLayer[] ShaftLoad = { L("M2,15 H22 V19 H2 Z", Tone.Base), L("M11,2 H13 V9 H11 Z M7.5,9 H16.5 L12,14 Z", Tone.Load) };
 
     /// <summary>Последние файлы.</summary>
+    // ---- Дерево модели (16 px, без бейджей) ----
+    public static readonly IconLayer[] TreeModel = { L(Mdi.VectorPolyline, Tone.Accent) };
+    public static readonly IconLayer[] TreeFolder = { L("M10,4 H4 C2.9,4 2,4.9 2,6 V18 C2,19.1 2.9,20 4,20 H20 C21.1,20 22,19.1 22,18 V8 C22,6.9 21.1,6 20,6 H12 Z", Tone.Load) };
+    public static readonly IconLayer[] TreeAnalysis = { L("M3,19 H21 V21 H3 Z", Tone.Base), L("M5,17 L9,7 L13,13 L17,4 L19,5 L13.4,17.2 L9.4,11.2 L6.8,17.8 Z", Tone.Accent) };
+    public static readonly IconLayer[] TreeCase = { L(Mdi.LayersOutline, Tone.Load) };
+    public static readonly IconLayer[] TreeCombo = { L(Mdi.LayersTripleOutline, Tone.Accent) };
+    public static readonly IconLayer[] TreeSolution = { L("M4,3 H20 V21 H4 Z M6,5 V19 H18 V5 Z", Tone.Base), L("M7.5,12.5 L9,11 L11,13 L15.5,8.5 L17,10 L11,16 Z", Tone.Ok) };
+    public static readonly IconLayer[] TreeCheck = { L(Mdi.Gauge, Tone.Ok) };
+
     public static readonly IconLayer[] Recent = { L(Mdi.FileOutline, Tone.Base), Badge("M12,2A10,10 0 1,0 22,12A10,10 0 0,0 12,2M16.2,16.2L11,13V7H12.5V12.2L17,14.9L16.2,16.2Z", Tone.Accent) };
 
     /// <summary>Справка.</summary>

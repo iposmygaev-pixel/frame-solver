@@ -45,6 +45,14 @@ public class UiTests
         }
     }
 
+    /// <summary>Пункт дерева модели по ключу (на любой глубине).</summary>
+    internal static Avalonia.Controls.TreeViewItem TreeItem(MainWindow w, string key)
+    {
+        static IEnumerable<Avalonia.Controls.TreeViewItem> All(IEnumerable<object?> items) =>
+            items.OfType<Avalonia.Controls.TreeViewItem>().SelectMany(i => All(i.Items).Prepend(i));
+        return All(w.ModelTree.Items).Single(i => (string)i.Tag! == key);
+    }
+
     private static void Click(MainWindow w, double x, double y, MouseButton button = MouseButton.Left)
     {
         Dispatcher.UIThread.RunJobs();
@@ -267,11 +275,11 @@ public class UiTests
         var doc = w.Document;
         doc.LoadModel(Examples.PortalFrame());
         Dispatcher.UIThread.RunJobs();
-        Avalonia.Controls.TreeViewItem Step(string k) => w.ModelTree.Items.OfType<Avalonia.Controls.TreeViewItem>().Single(i => (string)i.Tag! == k);
+        Avalonia.Controls.TreeViewItem Step(string k) => TreeItem(w, k);
 
         var supports = Step("step:Supports").Items.OfType<Avalonia.Controls.TreeViewItem>().ToList();
         Assert.Equal(doc.Model.Supports.Count, supports.Count);
-        Assert.Contains("заделка", (string)supports[0].Header!);
+        Assert.Contains("аделка", w.TreeText((string)supports[0].Tag!));
 
         var case1 = Step("step:Loads").Items.OfType<Avalonia.Controls.TreeViewItem>().Single(i => (string)i.Tag! == "case:1");
         int loads = doc.Model.LoadCases[0].Loads.Count;
@@ -301,9 +309,9 @@ public class UiTests
         w.Document.LoadModel(Examples.PortalFrame());
         Dispatcher.UIThread.RunJobs();
         var tree = w.ModelTree;
-        var loads = tree.Items.OfType<Avalonia.Controls.TreeViewItem>().Single(i => (string)i.Tag! == "step:Loads");
+        var loads = TreeItem(w, "step:Loads");
         var wind = loads.Items.OfType<Avalonia.Controls.TreeViewItem>().Single(i => (string)i.Tag! == "case:2");
-        Assert.Contains("Ветер", (string)wind.Header!);
+        Assert.Contains("Ветер", w.TreeText("case:2"));
 
         tree.SelectedItem = wind;
         Dispatcher.UIThread.RunJobs();
@@ -328,7 +336,7 @@ public class UiTests
         Assert.Equal(WorkStep.Loads, w.CurrentStep);
 
         // Шаг «Геометрия»: узлы и стержни, выделенный узел подсвечен в таблице
-        var geometry = tree.Items.OfType<Avalonia.Controls.TreeViewItem>().Single(i => (string)i.Tag! == "step:Geometry");
+        var geometry = TreeItem(w, "step:Geometry");
         tree.SelectedItem = geometry;
         Dispatcher.UIThread.RunJobs();
         Assert.Equal(MainWindow.PanelKey.Nodes, w.CurrentPanel);

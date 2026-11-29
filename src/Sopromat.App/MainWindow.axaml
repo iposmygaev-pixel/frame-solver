@@ -32,19 +32,19 @@
       </Grid>
     </Border>
 
-    <Grid ColumnDefinitions="270,5,*">
+    <Grid ColumnDefinitions="300,5,*">
       <!-- Дерево модели -->
       <Grid Grid.Column="0" RowDefinitions="*,5,260" Background="{StaticResource PanelBackground}">
         <DockPanel Grid.Row="0">
           <Border DockPanel.Dock="Top" Classes="caption">
-            <TextBlock Text="Ход работы" />
+            <TextBlock Text="Дерево модели" />
           </Border>
           <TreeView x:Name="ModelTree" />
         </DockPanel>
         <GridSplitter Grid.Row="1" ResizeDirection="Rows" Background="{StaticResource FrameBorder}" />
         <DockPanel Grid.Row="2">
           <Border DockPanel.Dock="Top" Classes="caption">
-            <TextBlock Text="Свойства" />
+            <TextBlock x:Name="DetailsCaption" Text="Подробности" TextTrimming="CharacterEllipsis" />
           </Border>
           <ScrollViewer x:Name="PropertiesPanel" HorizontalScrollBarVisibility="Disabled" />
         </DockPanel>
