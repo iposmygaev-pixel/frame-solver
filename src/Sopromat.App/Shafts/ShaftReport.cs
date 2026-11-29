@@ -124,16 +124,18 @@ public sealed class ShaftReport : PdfWriter
         }
 
         w.Heading($"{n}6. Подшипники", level);
-        w.Paragraph($"P = (X·Fr + Y·Fa)·Kб·Kэ, Kб = {s.Design.BearingLoadFactor:0.##}; L10 = (C/P)^p; Lh = 10⁶·L10/(60·n), n = {s.Design.Speed:0} об/мин; требуемый ресурс {s.Design.RequiredLife:0} ч." +
+        w.Paragraph($"P = (X·Fr + Y·Fa)·Kб·Kэ, Kб = {s.Design.BearingLoadFactor:0.##}; L10 = (C/P)^p; Lh = 10⁶·L10/(60·n), n = {s.Design.Speed:0} об/мин; требуемый ресурс {s.Design.RequiredLife:0} ч; скорректированный Lnah = a1·a23·Lh (ГОСТ 18855, надёжность {s.Design.BearingReliability:0} %); " +
+                  $"статика: P0 = max(Fr, X0·Fr + Y0·Fa) при Kп = {s.Design.PeakFactor:0.##}, s0 = C0/P0 ≥ {s.Design.BearingStaticSafety:0.##}; посадки колец — ГОСТ 3325." +
                   (r.Bearings.Any(b => b.Induced > 0)
                       ? $" Радиально-упорные — установка {(s.Design.Arrangement == BearingArrangement.FaceToFace ? "враспор" : "врастяжку")}, осевые составляющие S = k·e·Fr."
                       : ""));
-        w.Table(new[] { "Опора", "Fr, Н", "S, Н", "Fa, Н", "X / Y", "P, Н", "C, кН", "Lh, ч", "θ / [θ], мрад", "Итог" },
-            new float[] { 60, 42, 38, 40, 42, 42, 38, 52, 60, 42 },
+        w.Table(new[] { "Опора", "Fr, Н", "S, Н", "Fa, Н", "X / Y", "P, Н", "C, кН", "Lnah, ч", "s0", "Посадки", "θ / [θ], мрад", "Итог" },
+            new float[] { 56, 38, 34, 36, 40, 38, 34, 46, 28, 46, 54, 40 },
             r.Bearings.Select(b => new[]
             {
                 b.Name, F(b.Fr, "0"), b.Induced > 0 ? F(b.Induced, "0") : "—", F(b.Fa, "0"), $"{b.X:0.##} / {b.Y:0.##}", F(b.P, "0"), b.C > 0 ? F(b.C / 1e3, "0.#") : "—",
-                double.IsNaN(b.Lh) ? "—" : F(b.Lh, "0"), $"{b.Slope * 1e3:0.00} / {b.AllowableSlope * 1e3:0.0}",
+                double.IsNaN(b.LhAdjusted) ? "—" : F(b.LhAdjusted, "0"), double.IsInfinity(b.S0) ? "—" : F(b.S0, "0.0"), $"{b.ShaftFit}/{b.HousingFit}",
+                $"{b.Slope * 1e3:0.00} / {b.AllowableSlope * 1e3:0.0}",
                 b.LifeOk && b.SlopeOk ? "OK" : "не проходит",
             }), row => row[^1] != "OK");
 

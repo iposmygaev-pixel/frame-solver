@@ -61,7 +61,19 @@ public sealed record ShaftBearingCheck
     public string Note { get; init; } = "";
     /// <summary>Подшипник воспринимает приходящуюся на него осевую силу (цилиндрический роликовый — нет).</summary>
     public bool AxialOk { get; init; } = true;
-    public bool LifeOk => AxialOk && (double.IsNaN(Lh) || Lh >= RequiredLh);
+    /// <summary>Скорректированный ресурс Lnah = a1·a23·Lh, ч (ГОСТ 18855), и коэффициенты.</summary>
+    public double LhAdjusted { get; init; } = double.NaN;
+    public double A1 { get; init; } = 1;
+    public double A23 { get; init; } = 1;
+    /// <summary>Статическая проверка: эквивалентная нагрузка при перегрузке Kп, Н; запас s0 = C0/P0 и требуемый.</summary>
+    public double P0 { get; init; }
+    public double S0 { get; init; } = double.PositiveInfinity;
+    public double RequiredS0 { get; init; } = 1;
+    /// <summary>Рекомендуемые посадки колец: вала (внутреннее) и корпуса (наружное).</summary>
+    public string ShaftFit { get; init; } = "";
+    public string HousingFit { get; init; } = "";
+    public bool StaticOk => S0 >= RequiredS0 * (1 - 1e-9);
+    public bool LifeOk => AxialOk && StaticOk && (double.IsNaN(LhAdjusted) || LhAdjusted >= RequiredLh);
     public bool SlopeOk => Slope <= AllowableSlope;
 }
 
@@ -267,12 +279,23 @@ internal static class ShaftChecks
             if (d0.Modes.Count > 0) notes.Add($"по режимам Kэ = {ke:0.###}");
             double l10 = b.C > 0 && p > 0 ? Math.Pow(b.C / p, exp) : b.C > 0 ? double.PositiveInfinity : double.NaN;
             double lh = d0.Speed > 0 && !double.IsNaN(l10) ? l10 * 1e6 / (60 * d0.Speed) : double.NaN;
+            double a1 = ShaftStandards.A1(d0.BearingReliability), a23 = ShaftStandards.A23(b.Kind, d0.BearingConditions);
+            double lhAdj = double.IsNaN(lh) ? double.NaN : a1 * a23 * lh;
+            // Статика: при перегрузке Kп (пуск, удар) — P0 = max(Fr, X0·Fr + Y0·Fa), s0 = C0/P0.
+            double peak = d0.PeakFactor;
+            var (x0, y0) = ShaftStandards.StaticFactors(b);
+            double p0 = peak * Math.Max(fr, x0 * fr + y0 * fa);
+            double s0 = b.C0 > 0 && p0 > 0 ? b.C0 / p0 : double.PositiveInfinity;
+            if (s0 < d0.BearingStaticSafety) notes.Add($"статическая грузоподъёмность мала: s0 = {s0:0.##} < {d0.BearingStaticSafety:0.##}");
+            if (a1 != 1 || a23 != 1) notes.Add($"Lnah = a1·a23·Lh, a1 = {a1:0.##}, a23 = {a23:0.##}");
+            var fits = ShaftStandards.RingFits(p, b.C, s.DiameterAt(Math.Clamp(s.Bearings[r.Index].X, 0, s.Length - 1e-12)) * 1e3);
             if (b.C <= 0) notes.Add("задайте C — ресурс не считается");
             else if (d0.Speed <= 0) notes.Add("задайте частоту вращения — ресурс в часах не считается");
             return new ShaftBearingCheck
             {
                 Index = r.Index, Name = name, Kind = b.Kind, Fr = fr, Fa = fa, Induced = induced[r.Index], E = e, X = x, Y = y, P = p, C = b.C,
                 L10 = l10, Lh = lh, RequiredLh = d0.RequiredLife, AxialOk = axialOk, Slope = r.Slope, AllowableSlope = ShaftStandards.AllowableSlope(b.Kind),
+                LhAdjusted = lhAdj, A1 = a1, A23 = a23, P0 = p0, S0 = s0, RequiredS0 = d0.BearingStaticSafety, ShaftFit = fits.shaft, HousingFit = fits.housing,
                 Note = string.Join("; ", notes),
             };
         }).ToList();

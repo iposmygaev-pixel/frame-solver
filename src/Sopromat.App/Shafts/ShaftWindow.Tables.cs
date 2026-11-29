@@ -47,7 +47,7 @@ public sealed partial class ShaftWindow
             .Text("Rв, Н", "Rv", true, 60).Text("Rг, Н", "Rh", true, 60).Text("Fr, Н", "Fr", true, 60)
             .Text("S, Н", "S", true, 54).Text("Fa, Н", "Fa", true, 54)
             .Text("X / Y", "XY", true, 70).Text("P, Н", "P", true, 60).Text("C, кН", "C", true, 54)
-            .Text("Lh, ч", "Lh", true, 70).Text("[Lh], ч", "RequiredLh", true, 60)
+            .Text("Lh (Lnah), ч", "Lh", true, 80).Text("[Lh], ч", "RequiredLh", true, 60).Text("s0", "S0", true, 44).Text("Посадки", "Fits", true, 80)
             .Text("θ, мрад", "Slope", true, 60).Text("[θ], мрад", "AllowSlope", true, 66).Text("Итог", "Status", true, 70)
             .Text("Примечание", "Note", true, 200);
         var stiffnessGrid = GridFactory.Grid(_stiffness, readOnly: true).Text("Проверка", "Name", true, 300)
@@ -65,7 +65,7 @@ public sealed partial class ShaftWindow
             TableTab("Шпонки и посадки", jointsCheckGrid,
                 "Шпонка: σсм = 2T/(d·lp·(h − t1)) ≤ [σ]см, τср = 2T/(d·b·lp) ≤ [τ]ср. Шлицы: σсм = 2T/(ψ·z·h·l·dср), износ. Посадка: давление и натяг (Ляме)."),
             TableTab("Подшипники", bearingsCheckGrid,
-                "P = (X·Fr + Y·Fa)·Kб, L10 = (C/P)^p (p = 3 — шарики, 10/3 — ролики), Lh = 10⁶·L10/(60·n). Угол поворота ≤ [θ]."),
+                "P = (X·Fr + Y·Fa)·Kб, L10 = (C/P)^p (p = 3 — шарики, 10/3 — ролики), Lh = 10⁶·L10/(60·n), Lnah = a1·a23·Lh (ГОСТ 18855). Статика: s0 = C0/P0 при Kп. Посадки — ГОСТ 3325. Угол поворота ≤ [θ]."),
             TableTab("Жёсткость", stiffnessGrid,
                 "Прогиб в пролёте ≤ [f]/l·l, под колесом ≤ 0.01·m; закручивание φ0 ≤ [φ0]; рабочая частота вне 0.7…1.3 критической (Рэлей, с податливостью опор)."),
         };
@@ -147,8 +147,9 @@ public sealed partial class ShaftWindow
             _bearingChecks.Add(new BearingCheckRow(b.Name, (re.X / mm).ToString("0.#", Culture), F(re.Rv, "0"), F(re.Rh, "0"), F(b.Fr, "0"),
                 b.Induced > 0 ? F(b.Induced, "0") : "—", F(b.Fa, "0"),
                 $"{b.X:0.##} / {b.Y:0.##}", F(b.P, "0"), b.C > 0 ? F(b.C / 1e3, "0.#") : "—",
-                double.IsNaN(b.Lh) ? "—" : F(b.Lh, "0"), F(b.RequiredLh, "0"), F(b.Slope * 1e3, "0.00"), F(b.AllowableSlope * 1e3, "0.0"),
-                !b.AxialOk ? "осевая сила!" : !b.LifeOk ? "ресурс!" : !b.SlopeOk ? "перекос!" : "OK", b.Note, bad));
+                double.IsNaN(b.LhAdjusted) ? "—" : F(b.LhAdjusted, "0"), F(b.RequiredLh, "0"), double.IsInfinity(b.S0) ? "—" : F(b.S0, "0.0"),
+                $"{b.ShaftFit}/{b.HousingFit}", F(b.Slope * 1e3, "0.00"), F(b.AllowableSlope * 1e3, "0.0"),
+                !b.AxialOk ? "осевая сила!" : !b.StaticOk ? "статика!" : !b.LifeOk ? "ресурс!" : !b.SlopeOk ? "перекос!" : "OK", b.Note, bad));
         }
         if (r.Stiffness is { } st)
         {

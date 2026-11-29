@@ -221,4 +221,63 @@ public class BearingsAndJointsTests
             prev = p;
         }
     }
+
+    // ---------- ГОСТ 18855: скорректированный ресурс, статика, посадки ----------
+
+    [Theory]
+    [InlineData(90, 1.0)] [InlineData(95, 0.64)] [InlineData(97, 0.47)] [InlineData(99, 0.25)] [InlineData(92.5, 0.82)]
+    public void A1_ByReliability(double r, double a1) => Assert.Equal(a1, ShaftStandards.A1(r), 6);
+
+    [Fact]
+    public void A23_DependsOnKindAndConditions()
+    {
+        Assert.Equal(1, ShaftStandards.A23(BearingKind.BallRadial, BearingConditions.Basic));
+        Assert.True(ShaftStandards.A23(BearingKind.BallRadial, BearingConditions.Normal) > ShaftStandards.A23(BearingKind.TaperedRoller, BearingConditions.Normal));
+        Assert.True(ShaftStandards.A23(BearingKind.BallRadial, BearingConditions.Poor) < ShaftStandards.A23(BearingKind.BallRadial, BearingConditions.Good));
+    }
+
+    [Fact]
+    public void AdjustedLife_IsA1A23TimesBasic_AndDecidesLifeOk()
+    {
+        var s = Simple();
+        s.Design.BearingReliability = 95;
+        s.Design.BearingConditions = BearingConditions.Normal;
+        var b = ShaftAnalysis.Run(s).Bearings[0];
+        Assert.Equal(0.64 * 0.75 * b.Lh, b.LhAdjusted, 6);
+        s.Design.RequiredLife = (b.Lh + b.LhAdjusted) / 2;   // базовый проходит, скорректированный — нет
+        Assert.False(ShaftAnalysis.Run(s).Bearings[0].LifeOk);
+    }
+
+    [Fact]
+    public void Static_UsesPeakFactor()
+    {
+        var s = Simple();
+        var b0 = ShaftAnalysis.Run(s).Bearings[0];
+        Assert.Equal(18600 / b0.P0, b0.S0, 9);
+        Assert.Equal(b0.Fr, b0.P0, 6);                       // без осевой: P0 = Fr
+        s.Design.PeakFactor = 2.5;
+        var b1 = ShaftAnalysis.Run(s).Bearings[0];
+        Assert.Equal(2.5 * b0.P0, b1.P0, 6);
+        s.Design.BearingStaticSafety = 10;
+        Assert.False(ShaftAnalysis.Run(s).Bearings[0].StaticOk);
+        Assert.False(ShaftAnalysis.Run(s).BearingsOk);
+    }
+
+    [Fact]
+    public void Static_AxialForceIncreasesP0ForBall()
+    {
+        var s = Simple();
+        s.Loads[0].Fa = 4000;
+        var b = ShaftAnalysis.Run(s).Bearings[0];
+        Assert.Equal(Math.Max(b.Fr, 0.6 * b.Fr + 0.5 * b.Fa), b.P0, 6);
+    }
+
+    [Theory]
+    [InlineData(1000, 40000, 35, "js6")] [InlineData(1000, 40000, 50, "k6")] [InlineData(4000, 40000, 50, "k6")]
+    [InlineData(8000, 40000, 50, "m6")] [InlineData(8000, 40000, 80, "n6")]
+    public void RingFits_ByLoadIntensity(double p, double c, double d, string fit) =>
+        Assert.Equal(fit, ShaftStandards.RingFits(p, c, d).shaft);
+
+    [Fact]
+    public void HeavyLoad_TightHousingFit() => Assert.Equal("N7", ShaftStandards.RingFits(8000, 40000, 50).housing);
 }

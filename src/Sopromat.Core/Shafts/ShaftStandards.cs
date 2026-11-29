@@ -177,6 +177,53 @@ public static class ShaftStandards
     /// </summary>
     public static double SplineWearPressure(double hrc) => (80 + (Math.Clamp(hrc, 20, 65) - 30) * 100.0 / 30) * 1e6;
 
+    /// <summary>Коэффициент надёжности a1 по ГОСТ 18855 (ISO 281): 90 % — 1, 95 — 0.64, 96 — 0.55, 97 — 0.47, 98 — 0.37, 99 — 0.25.</summary>
+    public static double A1(double reliability)
+    {
+        double[] r = { 90, 95, 96, 97, 98, 99 }, a = { 1, 0.64, 0.55, 0.47, 0.37, 0.25 };
+        reliability = Math.Clamp(reliability, 90, 99);
+        int k = 0;
+        while (k < r.Length - 2 && reliability > r[k + 1]) k++;
+        return a[k] + (reliability - r[k]) / (r[k + 1] - r[k]) * (a[k + 1] - a[k]);
+    }
+
+    /// <summary>Коэффициент a23 (материал и условия смазки) по типу подшипника.</summary>
+    public static double A23(BearingKind kind, BearingConditions c)
+    {
+        bool ball = kind is BearingKind.BallRadial or BearingKind.AngularBall12 or BearingKind.AngularBall26;
+        return c switch
+        {
+            BearingConditions.Normal => ball ? 0.75 : kind == BearingKind.SphericalRoller ? 0.5 : 0.65,
+            BearingConditions.Good => ball ? 1.0 : 0.9,
+            BearingConditions.Poor => ball ? 0.4 : 0.3,
+            _ => 1,
+        };
+    }
+
+    /// <summary>Коэффициенты статической эквивалентной нагрузки X0, Y0 (ГОСТ 18854): P0 = max(Fr, X0·Fr + Y0·Fa).</summary>
+    public static (double x0, double y0) StaticFactors(ShaftBearing b) => b.Kind switch
+    {
+        BearingKind.BallRadial => (0.6, 0.5),
+        BearingKind.AngularBall12 => (0.5, 0.47),
+        BearingKind.AngularBall26 => (0.5, 0.37),
+        BearingKind.TaperedRoller => (0.5, 0.22 * 1.5 / (b.E > 0 ? b.E : 0.37)),
+        BearingKind.SphericalRoller => (1, 0.44 * 1.5 / (b.E > 0 ? b.E : 0.3)),
+        _ => (1, 0),
+    };
+
+    /// <summary>
+    /// Посадка вращающегося вместе с валом внутреннего кольца (циркуляционное нагружение) по интенсивности P/C
+    /// и неподвижного наружного (местное нагружение) — ГОСТ 3325: лёгкий режим P ≤ 0.07·C — js6/k6,
+    /// нормальный до 0.15·C — k6/m6, тяжёлый — n6/p6; корпус H7.
+    /// </summary>
+    public static (string shaft, string housing) RingFits(double p, double c, double dmm)
+    {
+        if (!(c > 0)) return ("k6", "H7");
+        double r = p / c;
+        string shaft = r <= 0.07 ? (dmm <= 40 ? "js6" : "k6") : r <= 0.15 ? (dmm <= 100 ? "k6" : "m6") : (dmm <= 65 ? "m6" : "n6");
+        return (shaft, r > 0.15 ? "N7" : "H7");
+    }
+
     /// <summary>Сферический роликовый при Fa/Fr ≤ e: X = 1, Y1 = 0.675/e (e = 1.5·tg α).</summary>
     public static double SphericalY1(double e) => 0.675 / e;
 

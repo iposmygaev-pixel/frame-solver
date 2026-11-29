@@ -161,6 +161,19 @@ public sealed record ShaftBearing
     [JsonIgnore] public bool IsAngular => Kind is BearingKind.AngularBall12 or BearingKind.AngularBall26 or BearingKind.TaperedRoller;
 }
 
+/// <summary>Условия работы подшипника для коэффициента a23 (ГОСТ 18855, ISO 281).</summary>
+public enum BearingConditions
+{
+    /// <summary>Без поправки: a23 = 1 (базовый ресурс).</summary>
+    Basic,
+    /// <summary>Обычные: шарики 0.75, ролики 0.65.</summary>
+    Normal,
+    /// <summary>Хорошие: чистое масло, гидродинамическая плёнка — шарики 1.0, ролики 0.9.</summary>
+    Good,
+    /// <summary>Плохие: загрязнение, недостаточная смазка, высокая температура — шарики 0.4, ролики 0.3.</summary>
+    Poor,
+}
+
 /// <summary>Схема установки пары радиально-упорных подшипников.</summary>
 public enum BearingArrangement
 {
@@ -259,6 +272,12 @@ public sealed record ShaftDesign
     public double RequiredLife { get; set; } = 10000;
     /// <summary>Коэффициент безопасности (динамичности) нагрузки на подшипник Kб.</summary>
     public double BearingLoadFactor { get; set; } = 1.3;
+    /// <summary>Требуемая надёжность подшипников, % (90 — базовый ресурс L10; 95…99 — a1 по ГОСТ 18855).</summary>
+    public double BearingReliability { get; set; } = 90;
+    /// <summary>Условия работы подшипников: материал, смазка, чистота — коэффициент a23.</summary>
+    public BearingConditions BearingConditions { get; set; } = BearingConditions.Basic;
+    /// <summary>Требуемый запас статической грузоподъёмности [s0] (1 — плавная работа, 1.5…2 — удары).</summary>
+    public double BearingStaticSafety { get; set; } = 1;
     /// <summary>Установка пары радиально-упорных подшипников.</summary>
     public BearingArrangement Arrangement { get; set; } = BearingArrangement.FaceToFace;
 

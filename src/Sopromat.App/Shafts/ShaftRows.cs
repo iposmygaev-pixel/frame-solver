@@ -25,7 +25,7 @@ public sealed record SectionCheckRow(double XValue, string X, string Name, strin
     string KSigma, string KTau, string KSigmaD, string KTauD, string SSigma, string STau, string S, string Status, bool Bad);
 
 public sealed record BearingCheckRow(string Name, string X, string Rv, string Rh, string Fr, string S, string Fa, string XY, string P,
-    string C, string Lh, string RequiredLh, string Slope, string AllowSlope, string Status, string Note, bool Bad);
+    string C, string Lh, string RequiredLh, string S0, string Fits, string Slope, string AllowSlope, string Status, string Note, bool Bad);
 
 public sealed record JointCheckRow(string Name, string T, string Length, string Crush, string AllowCrush, string Shear, string AllowShear,
     string Pressure, string Interference, string Fit, string Status, string Detail, bool Bad);

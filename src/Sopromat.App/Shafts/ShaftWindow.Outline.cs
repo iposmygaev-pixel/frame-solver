@@ -375,6 +375,12 @@ public sealed partial class ShaftWindow
                 Num(d, "Частота вращения n, об/мин", ds.Speed, 1, NonNegative, (x, v) => x.Design.Speed = v, tip: "Для ресурса подшипников и резонанса");
                 Num(d, "Требуемый ресурс [Lh], ч", ds.RequiredLife, 1, Positive, (x, v) => x.Design.RequiredLife = v);
                 Num(d, "Коэффициент нагрузки Kб", ds.BearingLoadFactor, 1, Positive, (x, v) => x.Design.BearingLoadFactor = v, tip: "Спокойная 1.0…1.2, толчки 1.3…1.8");
+                Num(d, "Надёжность подшипников, %", ds.BearingReliability, 1, v => v >= 90 && v <= 99 ? null : "от 90 до 99.", (x, v) => x.Design.BearingReliability = v,
+                    tip: "90 % — базовый ресурс L10; выше — коэффициент a1 по ГОСТ 18855");
+                d.Choice("Условия работы (a23)", new[] { "без поправки (a23 = 1)", "обычные", "хорошие: чистое масло", "плохие: загрязнение, нагрев" },
+                    (int)ds.BearingConditions, k => _doc.Edit(x => x.Design.BearingConditions = (BearingConditions)k));
+                Num(d, "Запас статической грузоподъёмности [s0]", ds.BearingStaticSafety, 1, Positive, (x, v) => x.Design.BearingStaticSafety = v,
+                    tip: "1 — плавная работа, 1.5…2 — удары; P0 считается при перегрузке Kп");
                 d.YesNo("Податливость опор", ds.BearingCompliance, v => _doc.Edit(x => x.Design.BearingCompliance = v));
                 d.Category("Соединения");
                 Num(d, "[σ]см, МПа", ds.AllowableCrush, 1e6, Positive, (x, v) => x.Design.AllowableCrush = v, tip: "Стальная ступица 100…150, чугунная 60…80");
@@ -404,7 +410,7 @@ public sealed partial class ShaftWindow
                 d.Category("Подшипники");
                 if (r is null) { d.Note(_doc.Error ?? "Расчёт не выполнен.", error: true); return "Подшипники"; }
                 foreach (var b in r.Bearings)
-                    d.Info(b.Name, (double.IsNaN(b.Lh) ? "" : $"Lh = {b.Lh:0} ч, ") + $"θ = {b.Slope * 1e3:0.00} мрад", !(b.LifeOk && b.SlopeOk));
+                    d.Info(b.Name, (double.IsNaN(b.LhAdjusted) ? "" : $"Lh = {b.LhAdjusted:0} ч, ") + (double.IsInfinity(b.S0) ? "" : $"s0 = {b.S0:0.#}, ") + $"θ = {b.Slope * 1e3:0.00} мрад", !(b.LifeOk && b.SlopeOk));
                 return "Подшипники";
             case KeyStiffness:
                 d.Category("Жёсткость и колебания");
@@ -544,6 +550,9 @@ public sealed partial class ShaftWindow
             d.Info("Fr / Fa, Н", $"{c.Fr:0} / {c.Fa:0}");
             d.Info("P, Н", c.P.ToString("0", Culture));
             d.Info("Lh / [Lh], ч", double.IsNaN(c.Lh) ? "— (нет C или n)" : $"{c.Lh:0} / {c.RequiredLh:0}", !c.LifeOk);
+            if (c.A1 != 1 || c.A23 != 1) d.Info("Lnah = a1·a23·Lh, ч", double.IsNaN(c.LhAdjusted) ? "—" : $"{c.LhAdjusted:0} (a1 = {c.A1:0.##}, a23 = {c.A23:0.##})", !c.LifeOk);
+            d.Info("P0 / s0 = C0/P0", double.IsInfinity(c.S0) ? "— (нет C0)" : $"{c.P0:0} Н / {c.S0:0.##} (≥ {c.RequiredS0:0.##})", !c.StaticOk);
+            d.Info("Посадки колец", $"вал {c.ShaftFit}, корпус {c.HousingFit}");
             d.Info("θ / [θ], мрад", $"{c.Slope * 1e3:0.00} / {c.AllowableSlope * 1e3:0.0}", !c.SlopeOk);
             if (c.Note.Length > 0) d.Note(c.Note);
         }
