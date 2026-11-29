@@ -21,7 +21,7 @@ public enum WorkStep
 }
 
 /// <summary>
-/// Главное окно: работа по шагам. Каждый шаг — вкладка ленты, свои таблицы внизу (явными вкладками)
+/// Главное окно: работа по шагам. Каждый шаг — вкладка ленты, объекты в дереве слева (параметры — в отдельном окне), таблицы внизу — только у геометрии и результатов
 /// и свой вид схемы. Слева — «Ход работы»: шаги со статусом и подсказкой, что сделать дальше.
 /// </summary>
 public partial class MainWindow
@@ -53,11 +53,11 @@ public partial class MainWindow
     {
         new(WorkStep.Geometry, "Геометрия", new[] { PanelKey.Nodes, PanelKey.Bars }, ResultView.None,
             new[] { Tool.Select, Tool.Bar, Tool.Node, Tool.Hinge, Tool.Delete }),
-        new(WorkStep.Sections, "Сечения и материалы", new[] { PanelKey.Sections, PanelKey.Materials }, ResultView.Sections,
+        new(WorkStep.Sections, "Сечения и материалы", Array.Empty<string>(), ResultView.Sections,
             new[] { Tool.Select, Tool.Delete }),
-        new(WorkStep.Supports, "Опоры", new[] { PanelKey.Supports }, ResultView.None,
+        new(WorkStep.Supports, "Опоры", Array.Empty<string>(), ResultView.None,
             new[] { Tool.Select, Tool.Support, Tool.Delete }),
-        new(WorkStep.Loads, "Нагрузки", new[] { PanelKey.Loads, PanelKey.Cases, PanelKey.Combos }, ResultView.None,
+        new(WorkStep.Loads, "Нагрузки", Array.Empty<string>(), ResultView.None,
             new[] { Tool.Select, Tool.NodalLoad, Tool.PointLoad, Tool.DistributedLoad, Tool.Temperature, Tool.Settlement, Tool.Delete }),
         new(WorkStep.Results, "Результаты", new[] { PanelKey.Forces, PanelKey.Reactions, PanelKey.Displacements }, ResultView.M,
             new[] { Tool.Select }),
@@ -75,16 +75,23 @@ public partial class MainWindow
     };
 
     private WorkStep _step = WorkStep.Geometry;
+    private GridLength _tablesHeight = new(280);
     private readonly Dictionary<WorkStep, ResultView> _stepView = Steps.ToDictionary(s => s.Step, s => s.View);
     private readonly Dictionary<string, TabItem> _tableTabs = new();
     private readonly Dictionary<string, TreeViewItem> _treeItems = new();
-    private TreeViewItem _loadsStepItem = null!;
 
     internal WorkStep CurrentStep => _step;
     internal string CurrentPanel => (TableTabs.SelectedItem as TabItem)?.Tag as string ?? "";
 
     private static StepInfo Info(WorkStep step) => Steps.First(s => s.Step == step);
-    private static WorkStep? StepOfTable(string key) => Steps.FirstOrDefault(s => s.Tables.Contains(key))?.Step;
+    private static WorkStep? StepOfTable(string key) => Steps.FirstOrDefault(s => s.Tables.Contains(key))?.Step ?? key switch
+    {
+        // Эти данные теперь в дереве и окнах параметров — ключ ведёт на шаг.
+        PanelKey.Sections or PanelKey.Materials => WorkStep.Sections,
+        PanelKey.Supports => WorkStep.Supports,
+        PanelKey.Loads or PanelKey.Cases or PanelKey.Combos => WorkStep.Loads,
+        _ => null,
+    };
 
     /// <summary>Инструмент относится к шагу: «Стержень» — геометрия, «Опора» — опоры и т. д.</summary>
     private static WorkStep? StepOfTool(Tool tool) => tool switch
@@ -119,7 +126,7 @@ public partial class MainWindow
             if (tab is not null) Ribbon.SelectedItem = tab;
             // В «Ходе работы» подсвечен текущий шаг (или его пункт — загружение, таблица).
             var stepItem = _treeItems[PanelKey.StepPrefix + step];
-            if (ModelTree.SelectedItem is not TreeViewItem sel || (sel != stepItem && !stepItem.Items.Contains(sel)))
+            if (ModelTree.SelectedItem is not TreeViewItem sel || !IsUnder(sel, stepItem))
                 ModelTree.SelectedItem = stepItem;
         }
         finally { _updating = was; }
@@ -142,6 +149,15 @@ public partial class MainWindow
             return t;
         }).ToList();
         TableTabs.ItemsSource = items;
+        // Шаги без таблиц (сечения, опоры, нагрузки — правка в окнах параметров): нижняя панель свёрнута, схема крупнее.
+        var row = WorkArea.RowDefinitions[2];
+        if (items.Count == 0)
+        {
+            if (row.Height.Value > 0) _tablesHeight = row.Height;
+            row.Height = new GridLength(0);
+        }
+        else if (row.Height.Value == 0) row.Height = _tablesHeight;
+        TableSplitter.IsVisible = TableTabs.IsVisible = items.Count > 0;
         TableTabs.SelectedItem = table is not null && _tableTabs.TryGetValue(table, out var selected) ? selected : items.FirstOrDefault();
         UpdateTableHeaders();
         UpdateWorkflow();
@@ -150,7 +166,7 @@ public partial class MainWindow
     /// <summary>Открыть таблицу (шаг, которому она принадлежит, становится текущим).</summary>
     internal void ShowPanel(string key)
     {
-        if (StepOfTable(key) is { } step) ShowStep(step, key);
+        if (StepOfTable(key) is { } step) ShowStep(step, Steps.First(s => s.Step == step).Tables.Contains(key) ? key : null);
     }
 
     internal void ShowNodesTable() => ShowPanel(PanelKey.Nodes);
@@ -182,7 +198,6 @@ public partial class MainWindow
         foreach (var s in Steps)
         {
             var step = Item(PanelKey.StepPrefix + s.Step, expanded: s.Step is WorkStep.Loads or WorkStep.Results or WorkStep.Check);
-            if (s.Step == WorkStep.Loads) _loadsStepItem = step;
             if (s.Step == WorkStep.Results)
                 foreach (var key in s.Tables) step.Items.Add(Item(key));
             if (s.Step == WorkStep.Check)
@@ -194,10 +209,12 @@ public partial class MainWindow
             if (_updating || ModelTree.SelectedItem is not TreeViewItem { Tag: string key }) return;
             OnTreeSelected(key);
         };
+        WireObjectTree();
     }
 
     private void OnTreeSelected(string key)
     {
+        if (OnObjectSelected(key)) return;
         if (key.StartsWith(PanelKey.StepPrefix) && Enum.TryParse<WorkStep>(key[PanelKey.StepPrefix.Length..], out var step))
             ShowStep(step);
         else if (key.StartsWith(PanelKey.CasePrefix) && int.TryParse(key[PanelKey.CasePrefix.Length..], out int caseId))
@@ -316,14 +333,8 @@ public partial class MainWindow
             n++;
         }
 
-        // Загружения и сочетания — внутри шага «Нагрузки».
-        var m = _doc.Model;
-        SyncChildren(_loadsStepItem, m.LoadCases.Select(c => ($"{PanelKey.CasePrefix}{c.Id}", $"{c.Name}  ({c.Loads.Count}{(c.SelfWeight ? " + СВ" : "")})"))
-            .Concat(m.Combinations.Select(c => ($"{PanelKey.ComboPrefix}{c.Id}", $"Σ {c.Name}"))).ToList());
-        string activeKey = _doc.ActiveKey > 0 ? $"{PanelKey.CasePrefix}{_doc.ActiveKey}" : $"{PanelKey.ComboPrefix}{-_doc.ActiveKey}";
-        foreach (var (key, item) in _treeItems)
-            if (key.StartsWith(PanelKey.CasePrefix) || key.StartsWith(PanelKey.ComboPrefix))
-                item.FontWeight = key == activeKey ? FontWeight.Bold : FontWeight.Normal;
+        // Объекты модели — внутри своих шагов: узлы и стержни, сечения и материалы, опоры, загружения с нагрузками.
+        SyncObjectTree();
         foreach (var key in new[] { PanelKey.Forces, PanelKey.Reactions, PanelKey.Displacements, PanelKey.Strength, PanelKey.Stability })
             _treeItems[key].Header = TableTitles[key];
 
@@ -370,20 +381,4 @@ public partial class MainWindow
 
     private WorkStep _hintTarget;
 
-    private void SyncChildren(TreeViewItem parent, List<(string key, string header)> children)
-    {
-        var current = parent.Items.OfType<TreeViewItem>().Select(i => (string)i.Tag!).ToList();
-        if (!current.SequenceEqual(children.Select(c => c.key)))
-        {
-            foreach (var k in current) _treeItems.Remove(k);
-            parent.Items.Clear();
-            foreach (var (key, _) in children)
-            {
-                var item = new TreeViewItem { Tag = key };
-                _treeItems[key] = item;
-                parent.Items.Add(item);
-            }
-        }
-        foreach (var (key, header) in children) _treeItems[key].Header = header;
-    }
 }

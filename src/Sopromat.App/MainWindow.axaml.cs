@@ -80,6 +80,7 @@ public partial class MainWindow : Window
         Scheme.Settings = _settings;
         Scheme.CursorMoved += (x, y) => CoordText.Text = $"X {Current.FormatLength(x)}  Y {Current.FormatLength(y)} {L.Label}";
         Scheme.Message += msg => ShowMessage(msg);
+        Scheme.Activated += sel => _ = EditSelection(sel);
 
         BuildRibbon();
         BuildPanels();
@@ -96,6 +97,7 @@ public partial class MainWindow : Window
         _doc.Failed += msg => ShowMessage(msg, error: true);
         _doc.SelectionChanged += SyncSelectionToTables;
         _doc.SelectionChanged += RefreshProperties;
+        _doc.SelectionChanged += SyncSelectionToTree;
 
         SetTool(Tool.Select);
         RefreshAll();

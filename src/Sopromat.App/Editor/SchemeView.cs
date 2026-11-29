@@ -98,11 +98,14 @@ public sealed partial class SchemeView : Control
     public event Action<double, double>? CursorMoved;
     /// <summary>Сообщение пользователю (например, «выберите загружение»).</summary>
     public event Action<string>? Message;
+    /// <summary>Двойной щелчок по объекту в режиме «Выбор» — открыть его параметры.</summary>
+    public event Action<Selection>? Activated;
 
     public SchemeView()
     {
         Focusable = true;
         ClipToBounds = true;
+        DoubleTapped += OnDoubleTapped;
     }
 
     public EditorDocument? Document
@@ -235,6 +238,13 @@ public sealed partial class SchemeView : Control
         return null;
     }
 
+    /// <summary>Выделить только что добавленную нагрузку — её параметры сразу видны в свойствах.</summary>
+    private void SelectLastLoad()
+    {
+        if (_doc?.ActiveLoadCase is { } lc && _doc.Model.LoadCases.FirstOrDefault(c => c.Id == lc.Id) is { Loads.Count: > 0 } c2)
+            _doc.Select(new Selection.LoadSel(c2.Id, c2.Loads.Count - 1));
+    }
+
     private Selection? HitTest(Point screen)
     {
         if (NearestLoad(screen) is { } l) return new Selection.LoadSel(l.caseId, l.index);
@@ -288,6 +298,12 @@ public sealed partial class SchemeView : Control
     }
 
     // ================= Мышь и клавиатура =================
+
+    private void OnDoubleTapped(object? sender, TappedEventArgs e)
+    {
+        if (_doc is null || Settings.Tool != Tool.Select) return;
+        if (HitTest(e.GetPosition(this)) is { } hit) { _doc.Select(hit); Activated?.Invoke(hit); e.Handled = true; }
+    }
 
     protected override void OnPointerPressed(PointerPressedEventArgs e)
     {
@@ -450,6 +466,7 @@ public sealed partial class SchemeView : Control
                     if (s.SupportKind == SupportKind.None) m.RemoveSupport(sn.Id);
                     else m.SetSupport(ToolSettings.MakeSupport(s.SupportKind, sn.Id, s.SupportAngle));
                 });
+                doc.Select(new Selection.NodeSel(sn.Id));
                 break;
 
             case Tool.Hinge:
@@ -467,6 +484,7 @@ public sealed partial class SchemeView : Control
                 if (NearestNode(p, 10) is not { } ln) { Message?.Invoke("Щёлкните по узлу."); break; }
                 doc.Edit(m => m.LoadCases.First(c => c.Id == activeCase!.Id).Loads
                     .Add(new NodalLoad(ln.Id, s.Fx, s.Fy, s.Mz)));
+                SelectLastLoad();
                 break;
 
             case Tool.PointLoad:
@@ -477,6 +495,7 @@ public sealed partial class SchemeView : Control
                 double pos = Math.Clamp(Math.Round(pb.pos / step) * step, 0, len);
                 doc.Edit(m => m.LoadCases.First(c => c.Id == activeCase!.Id).Loads
                     .Add(new BarPointLoad(pb.bar.Id, pos, s.Fx, s.Fy, s.Mz)));
+                SelectLastLoad();
                 break;
 
             case Tool.DistributedLoad:
@@ -484,18 +503,21 @@ public sealed partial class SchemeView : Control
                 if (NearestBar(p, 8) is not { } db) { Message?.Invoke("Щёлкните по стержню."); break; }
                 doc.Edit(m => m.LoadCases.First(c => c.Id == activeCase!.Id).Loads
                     .Add(new BarDistributedLoad(db.bar.Id, s.Q1, s.Q2, s.Direction, projected: s.Projected)));
+                SelectLastLoad();
                 break;
 
             case Tool.Temperature:
                 if (!NeedCase()) break;
                 if (NearestBar(p, 8) is not { } tb) { Message?.Invoke("Щёлкните по стержню."); break; }
                 doc.Edit(m => m.LoadCases.First(c => c.Id == activeCase!.Id).Loads.Add(new BarTemperatureLoad(tb.bar.Id, s.DeltaT, s.Gradient)));
+                SelectLastLoad();
                 break;
 
             case Tool.Settlement:
                 if (!NeedCase()) break;
                 if (NearestNode(p, 10) is not { } sn2 || !Ix.SupportsByNode.ContainsKey(sn2.Id)) { Message?.Invoke("Щёлкните по узлу с опорой."); break; }
                 doc.Edit(m => m.LoadCases.First(c => c.Id == activeCase!.Id).Loads.Add(new SupportDisplacement(sn2.Id, s.SettleDx, s.SettleDy, s.SettleRz)));
+                SelectLastLoad();
                 break;
 
             case Tool.Delete:

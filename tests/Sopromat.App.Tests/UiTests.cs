@@ -47,6 +47,8 @@ public class UiTests
 
     private static void Click(MainWindow w, double x, double y, MouseButton button = MouseButton.Left)
     {
+        Dispatcher.UIThread.RunJobs();
+        w.UpdateLayout();   // смена шага сворачивает панель таблиц — схема меняет размер до щелчка
         var p = w.SchemeControl.TranslatePoint(w.SchemeControl.WorldToView(x, y), w)!.Value;
         w.MouseMove(p);
         w.MouseDown(p, button);
@@ -259,6 +261,38 @@ public class UiTests
     }
 
     [AvaloniaFact]
+    public void ObjectTree_ListsSupportsAndLoads_DeleteFromTree()
+    {
+        var w = Open();
+        var doc = w.Document;
+        doc.LoadModel(Examples.PortalFrame());
+        Dispatcher.UIThread.RunJobs();
+        Avalonia.Controls.TreeViewItem Step(string k) => w.ModelTree.Items.OfType<Avalonia.Controls.TreeViewItem>().Single(i => (string)i.Tag! == k);
+
+        var supports = Step("step:Supports").Items.OfType<Avalonia.Controls.TreeViewItem>().ToList();
+        Assert.Equal(doc.Model.Supports.Count, supports.Count);
+        Assert.Contains("заделка", (string)supports[0].Header!);
+
+        var case1 = Step("step:Loads").Items.OfType<Avalonia.Controls.TreeViewItem>().Single(i => (string)i.Tag! == "case:1");
+        int loads = doc.Model.LoadCases[0].Loads.Count;
+        Assert.Equal(loads, case1.Items.Count);
+
+        w.DeleteObject("load:1/0");
+        Dispatcher.UIThread.RunJobs();
+        Assert.Equal(loads - 1, doc.Model.LoadCases[0].Loads.Count);
+        Assert.Equal(loads - 1, case1.Items.Count);                 // пункт тот же, дочерние пересобраны
+
+        w.DeleteObject("support:" + doc.Model.Supports[0].NodeId);
+        Dispatcher.UIThread.RunJobs();
+        Assert.Equal(supports.Count - 1, Step("step:Supports").Items.Count);
+        doc.Undo();
+        Assert.Equal(supports.Count, doc.Model.Supports.Count);
+
+        w.ShowStep(WorkStep.Loads);
+        Shot(w, "tree-loads");
+    }
+
+    [AvaloniaFact]
     public void Workflow_StepsOpenTheirTablesAndLoadCases()
     {
         var w = Open();
@@ -275,8 +309,19 @@ public class UiTests
         Dispatcher.UIThread.RunJobs();
         Assert.Equal(2, w.Document.ActiveKey);
         Assert.Equal(WorkStep.Loads, w.CurrentStep);
-        Assert.Equal(MainWindow.PanelKey.Loads, w.CurrentPanel);
-        Assert.Equal(new[] { "loads", "cases", "combos" }, w.TableTabs.Items.OfType<Avalonia.Controls.TabItem>().Select(t => (string)t.Tag!));
+        Assert.False(w.TableTabs.IsVisible);                  // нагрузки — в дереве, без таблицы внизу
+
+        // Нагрузки загружения — пункты дерева; выбор пункта выделяет нагрузку на схеме
+        var load = wind.Items.OfType<Avalonia.Controls.TreeViewItem>().First();
+        Assert.StartsWith("load:2/", (string)load.Tag!);
+        tree.SelectedItem = load;
+        Dispatcher.UIThread.RunJobs();
+        Assert.IsType<Selection.LoadSel>(w.Document.Selected);
+        Assert.Equal(2, ((Selection.LoadSel)w.Document.Selected!).CaseId);
+
+        // Выделение на схеме — пункт дерева
+        w.Document.Select(new Selection.BarSel(2));
+        Dispatcher.UIThread.RunJobs();
 
         // Щелчок по узлу на схеме не перескакивает на другой шаг
         w.Document.Select(new Selection.NodeSel(2));

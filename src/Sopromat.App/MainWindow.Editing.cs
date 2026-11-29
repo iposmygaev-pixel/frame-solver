@@ -132,7 +132,12 @@ public partial class MainWindow
                 SupportDisplacement sd => $"смещение опоры {sd.NodeId}: Δx {Short(sd.Dx / mm)}, Δy {Short(sd.Dy / mm)} мм, φ {Short(sd.Rz * 1e3)} мрад",
                 _ => "",
             });
-            p.Children.Add(Small("Изменить значения — в таблице нагрузок", () => ShowPanel(PanelKey.Loads)));
+            var sel = _doc.Selected;
+            p.Children.Add(new WrapPanel
+            {
+                Children = { Small("Изменить…", () => _ = EditSelection(sel)), Small("Удалить", _doc.DeleteSelected) },
+            });
+            p.Children.Add(new TextBlock { Text = "Двойной щелчок по нагрузке на схеме или в дереве слева — окно параметров.", TextWrapping = TextWrapping.Wrap, Foreground = Palette.TextDim });
             return;
         }
 
@@ -229,10 +234,12 @@ public partial class MainWindow
     private void Commands(StackPanel p)
     {
         p.Children.Add(new Border { Height = 1, Background = Palette.Separator, Margin = new Thickness(0, 4) });
+        var sel = _doc.SelectionCount == 1 ? _doc.Selected : null;
         p.Children.Add(new WrapPanel
         {
             Children =
             {
+                Small("Параметры…", () => { if (sel is not null) _ = EditSelection(sel); }),
                 Small("Массив…", ArrayCommand), Small("Зеркало…", MirrorCommand),
                 Small("Переместить…", MoveCommand), Small("Удалить", _doc.DeleteSelected),
             },

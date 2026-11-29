@@ -52,7 +52,7 @@
       <GridSplitter Grid.Column="1" ResizeDirection="Columns" Background="{StaticResource FrameBorder}" />
 
       <!-- Рабочая область: схема и таблица выбранного раздела -->
-      <Grid Grid.Column="2" RowDefinitions="*,5,280">
+      <Grid x:Name="WorkArea" Grid.Column="2" RowDefinitions="*,5,280">
         <DockPanel Grid.Row="0">
           <!-- Подсказка «что дальше»: над схемой, не закрывает чертёж -->
           <Border x:Name="HintBar" DockPanel.Dock="Top" Classes="hintbar" IsVisible="False">
@@ -65,7 +65,7 @@
             <ed:SchemeView x:Name="Scheme" />
           </Border>
         </DockPanel>
-        <GridSplitter Grid.Row="1" ResizeDirection="Rows" Background="{StaticResource FrameBorder}" />
+        <GridSplitter x:Name="TableSplitter" Grid.Row="1" ResizeDirection="Rows" Background="{StaticResource FrameBorder}" />
         <!-- Таблицы текущего шага: явные вкладки -->
         <TabControl Grid.Row="2" x:Name="TableTabs" Classes="tables" Background="{StaticResource PanelBackground}" />
       </Grid>
