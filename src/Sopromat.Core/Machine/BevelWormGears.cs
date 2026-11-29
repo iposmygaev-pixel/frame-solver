@@ -157,6 +157,8 @@ public sealed record WormInput
     public double Module { get; init; }
     public int Z1 { get; init; }
     public int Z2 { get; init; }
+    /// <summary>Смещение червячного колеса x (проверочный расчёт; |x| ≤ 1): aw = 0.5·m·(q + z2 + 2x).</summary>
+    public double X { get; init; }
 }
 
 public sealed record WormResult
@@ -268,7 +270,11 @@ public static class WormGears
         if (!(i.U >= 8 && i.U <= 80)) throw new ArgumentException("Передаточное число червячной передачи — от 8 до 80.");
         if (!Qs.Contains(i.Q)) throw new ArgumentException("q — из ряда ГОСТ 19672: 8, 10, 12.5, 16, 20.");
         if (!(i.Life > 0)) throw new ArgumentException("Ресурс > 0.");
-        if (i.Module > 0 && i.Z1 > 0 && i.Z2 > 0) return Check(i, i.Module, i.Z1, i.Z2, 0, designed: false);
+        if (i.Module > 0 && i.Z1 > 0 && i.Z2 > 0)
+        {
+            if (!(Math.Abs(i.X) <= 1)) throw new ArgumentException("Смещение червячного колеса x — от −1 до +1.");
+            return Check(i, i.Module, i.Z1, i.Z2, i.X, designed: false);
+        }
 
         int z1 = Starts(i.U), z2 = (int)Math.Round(z1 * i.U);
         if (z2 < 28) { z2 = 28; }

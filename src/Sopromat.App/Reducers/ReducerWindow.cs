@@ -369,6 +369,8 @@ public sealed class ReducerWindow : Window
             Num(d, "Смещение x1", st.X1, _ => null, (r, v) => S(r).X1 = v);
             Num(d, "Смещение x2", st.X2, _ => null, (r, v) => S(r).X2 = v);
         }
+        if (st.Kind == StageKind.Worm)
+            Num(d, "Смещение колеса x", st.X2, v => Math.Abs(v) <= 1 ? null : "от −1 до 1.", (r, v) => S(r).X2 = v, tip: "aw = 0.5·m·(q + z2 + 2x); при подборе — до стандартного aw по ГОСТ 2144");
         d.Category("Размещение на валах");
         Num(d, $"{(st.Kind == StageKind.Worm ? "Червяк" : "Шестерня")} на валу {k + 1}, x, мм", st.PinionX, v => v >= 0 ? null : "не отрицательно.", (r, v) => S(r).PinionX = v, scale: mm);
         Num(d, $"Колесо на валу {k + 2}, x, мм", st.WheelX, v => v >= 0 ? null : "не отрицательно.", (r, v) => S(r).WheelX = v, scale: mm);
@@ -381,6 +383,7 @@ public sealed class ReducerWindow : Window
                 {
                     S(r).Module = gg.Module; S(r).Z1 = gg.Z1; S(r).Z2 = gg.Z2;
                     if (gg.Kind == StageKind.Cylindrical) { S(r).Width = gg.B2; S(r).X1 = gg.X1; S(r).X2 = gg.X2; S(r).Beta = gg.Beta; }
+                    if (gg.Kind == StageKind.Worm) S(r).X2 = gg.X2;   // смещение даёт стандартное aw — без него aw изменится
                 });
             }));
         return $"Ступень {k + 1}";

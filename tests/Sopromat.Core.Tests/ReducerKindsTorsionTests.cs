@@ -1,4 +1,5 @@
 using Sopromat.Core.Analysis;
+using Sopromat.Core.Machine;
 using Sopromat.Core.Reducers;
 using Sopromat.Core.Shafts;
 using Sopromat.Project;
@@ -165,5 +166,21 @@ public class ReducerKindsTorsionTests
         // Либо понятный отказ (ArgumentException), либо результат с непрошедшими проверками — но не InvalidOperationException.
         Assert.True(ex is null or ArgumentException or Sopromat.Core.Analysis.ModelValidationException, ex?.GetType().Name + ": " + ex?.Message);
         if (ex is ArgumentException) Assert.Contains("слишком", ex.Message);
+    }
+
+    [Fact]
+    public void Worm_FixedDesign_KeepsStandardCentreDistance()
+    {
+        var r = ReducerAnalysis.Example(StageKind.Worm);
+        var designed = ReducerAnalysis.Run(r).Gears[0];
+        Assert.Contains(designed.Aw, WormGears.CentreDistances);
+        var st = r.Stages[0];
+        st.Module = designed.Module; st.Z1 = designed.Z1; st.Z2 = designed.Z2; st.X2 = designed.X2;
+        var fixedRes = ReducerAnalysis.Run(r).Gears[0];
+        Assert.False(fixedRes.Designed);
+        Assert.Equal(designed.Aw, fixedRes.Aw, 6);
+        Assert.Equal(designed.Worm!.SigmaH, fixedRes.Worm!.SigmaH, 6);
+        st.X2 = 1.5;
+        Assert.Throws<ArgumentException>(() => ReducerAnalysis.Run(r));
     }
 }

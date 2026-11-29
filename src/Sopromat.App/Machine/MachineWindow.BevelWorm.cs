@@ -93,6 +93,7 @@ public sealed partial class MachineWindow
         var m = Field(p, "Проверка: модуль m", "5", "мм");
         var z1 = Field(p, "Проверка: заходность z1", "2", "1, 2, 4");
         var z2 = Field(p, "Проверка: z2", "40");
+        var xw = Field(p, "Проверка: смещение колеса x", "0", "−1…1");
         var results = new StackPanel();
         List<ReportBlock> report = new();
         p.Children.Add(Btn("Отчёт PDF…", () => _ = SaveReport("Расчёт червячной передачи", "Червячная передача с архимедовым червяком (ГОСТ 19672-74, 2144-93).", report)));
@@ -108,7 +109,7 @@ public sealed partial class MachineWindow
                 {
                     T1 = V(t1), N1 = V(n1), U = V(u), Life = V(life), Material = (WormWheelMaterial)Math.Max(0, mat.SelectedIndex),
                     Q = WormGears.Qs[Math.Max(0, q.SelectedIndex)],
-                    Module = check ? V(m) : 0, Z1 = check ? Int(z1) : 0, Z2 = check ? Int(z2) : 0,
+                    Module = check ? V(m) : 0, Z1 = check ? Int(z1) : 0, Z2 = check ? Int(z2) : 0, X = check ? V(xw) : 0,
                 });
                 var lines = new List<string>
                 {

@@ -57,7 +57,7 @@ public sealed record ReducerStage
 
     public WormInput WormInput(double t1, double n1, double life) => new()
     {
-        T1 = t1, N1 = n1, U = U, Life = life, Q = Q, Material = WormMaterial, Module = Module, Z1 = Z1, Z2 = Z2,
+        T1 = t1, N1 = n1, U = U, Life = life, Q = Q, Material = WormMaterial, Module = Module, Z1 = Z1, Z2 = Z2, X = X2,
     };
 }
 

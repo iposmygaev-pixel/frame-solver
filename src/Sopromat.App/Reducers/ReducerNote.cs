@@ -83,12 +83,14 @@ public sealed class ReducerNote : PdfWriter
         }
 
         Heading("4 Подшипники качения (сводка)");
-        Table(new[] { "Вал", "Опора", "Подшипник", "Fr, Н", "Fa, Н", "P, Н", "C, кН", "Lh, ч", "[Lh], ч", "Итог" },
-            new float[] { 30, 34, 60, 46, 40, 46, 40, 56, 46, 50 },
+        // Ресурс — скорректированный Lnah = a1·a23·Lh (по нему и итог), s0 — статический запас; итог учитывает и угол поворота.
+        Table(new[] { "Вал", "Опора", "Подшипник", "Fr, Н", "Fa, Н", "P, Н", "C, кН", "Lnah, ч", "[Lh], ч", "s0", "Итог" },
+            new float[] { 26, 32, 56, 42, 38, 42, 36, 50, 42, 30, 50 },
             res.Shafts.SelectMany((sr, i) => sr is null ? Enumerable.Empty<string[]>() : sr.Bearings.Select(b => new[]
             {
                 (i + 1).ToString(), b.Name.Split(' ')[0], r.Shafts[i].Bearings[b.Index].Designation, F(b.Fr, "0"), F(b.Fa, "0"), F(b.P, "0"),
-                b.C > 0 ? F(b.C / 1e3, "0.#") : "—", double.IsNaN(b.Lh) ? "—" : F(b.Lh, "0"), F(b.RequiredLh, "0"), b.LifeOk && b.SlopeOk ? "OK" : "не проходит",
+                b.C > 0 ? F(b.C / 1e3, "0.#") : "—", double.IsNaN(b.LhAdjusted) ? "—" : double.IsInfinity(b.LhAdjusted) ? "∞" : F(b.LhAdjusted, "0"), F(b.RequiredLh, "0"),
+                double.IsInfinity(b.S0) ? "—" : F(b.S0, "0.0"), b.LifeOk && b.SlopeOk ? "OK" : "не проходит",
             })), row => row[^1] != "OK");
 
         Heading("5 Соединения вал — ступица (сводка)");
