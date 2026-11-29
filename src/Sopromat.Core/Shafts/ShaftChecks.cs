@@ -5,6 +5,8 @@ public sealed record ShaftJointCheck
 {
     public required string Name { get; init; }
     public required JointKind Kind { get; init; }
+    /// <summary>Номер соединения в <see cref="Shaft.Joints"/>.</summary>
+    public int Index { get; init; }
     public required double X { get; init; }
     /// <summary>Передаваемый крутящий момент, Н·м, и осевая сила, Н.</summary>
     public required double Torque { get; init; }
@@ -17,6 +19,9 @@ public sealed record ShaftJointCheck
     /// <summary>Напряжение среза шпонки и допускаемое, Па.</summary>
     public double Shear { get; init; }
     public double AllowableShear { get; init; }
+    /// <summary>Шлицы: среднее давление и допускаемое по износу (ГОСТ 21425, упрощённо), Па; 0 — не проверялось.</summary>
+    public double WearPressure { get; init; }
+    public double AllowableWear { get; init; }
     /// <summary>Посадка: требуемое давление, Па; расчётный натяг и с поправкой на шероховатость, м; допускаемое давление по ступице, Па.</summary>
     public double Pressure { get; init; }
     public double Interference { get; init; }
@@ -101,8 +106,9 @@ internal static class ShaftChecks
     {
         var list = new List<ShaftJointCheck>();
         var d0 = s.Design;
-        foreach (var j in s.Joints)
+        for (int ji = 0; ji < s.Joints.Count; ji++)
         {
+            var j = s.Joints[ji];
             var step = s.Steps[s.StepAt(Math.Clamp(j.Start + j.Length / 2, 0, s.Length - 1e-12))];
             double d = step.Diameter, T = JointTorque(s, j, stations);
             string name = ShaftAnalysis.JointName(j.Kind) + (j.Note.Length > 0 ? $" ({j.Note})" : "");
@@ -113,17 +119,23 @@ internal static class ShaftChecks
                     double h = j.KeyHeight > 0 ? j.KeyHeight : ShaftStandards.Key(d / Mm).h * Mm;
                     double lp = j.Cutter == KeywayCutter.EndMill ? j.Length - j.Width : j.Length;
                     double contact = h - j.Depth;
+                    int count = Math.Clamp(j.Count, 1, 2);
+                    // Две шпонки под 180° из-за неточности пазов передают ≈ 1.5 момента одной.
+                    double share = count == 2 ? 1.5 : 1;
                     bool geom = lp > 0 && contact > 0;
-                    double crush = geom ? 2 * T / (d * lp * contact) : double.PositiveInfinity;
-                    double shear = geom ? 2 * T / (d * j.Width * lp) : double.PositiveInfinity;
+                    double crush = geom ? 2 * T / (d * lp * contact * share) : double.PositiveInfinity;
+                    double shear = geom ? 2 * T / (d * j.Width * lp * share) : double.PositiveInfinity;
                     bool ok = crush <= d0.AllowableCrush && shear <= d0.AllowableKeyShear;
+                    string notes = j.Length > 1.5 * d ? $" Шпонка длиннее 1.5·d ({1.5 * d / Mm:0} мм): нагрузка по длине неравномерна — лучше две шпонки или шлицы." : "";
                     list.Add(new ShaftJointCheck
                     {
-                        Name = $"{name}, {j.Width / Mm:0.#}×{h / Mm:0.#}×{j.Length / Mm:0.#}", Kind = j.Kind, X = j.Start, Torque = T,
+                        Name = $"{name}, {j.Width / Mm:0.#}×{h / Mm:0.#}×{j.Length / Mm:0.#}" + (count == 2 ? " ×2" : ""), Kind = j.Kind, Index = ji, X = j.Start, Torque = T,
                         WorkingLength = lp, Crush = crush, AllowableCrush = d0.AllowableCrush, Shear = shear, AllowableShear = d0.AllowableKeyShear, Ok = ok,
                         Detail = !geom ? "Рабочая длина или выступ шпонки (h − t1) не положительны — проверьте размеры."
-                            : $"σсм = 2T/(d·lp·(h − t1)), lp = {(j.Cutter == KeywayCutter.EndMill ? "l − b" : "l")} = {lp / Mm:0.#} мм; τср = 2T/(d·b·lp)." +
-                              (ok ? "" : $" Нужна рабочая длина ≥ {2 * T / (d * Math.Min(d0.AllowableCrush * contact, d0.AllowableKeyShear * j.Width)) / Mm:0} мм или две шпонки / шлицы."),
+                            : $"σсм = 2T/(d·lp·(h − t1){(count == 2 ? "·1.5" : "")}), lp = {(j.Cutter == KeywayCutter.EndMill ? "l − b" : "l")} = {lp / Mm:0.#} мм; τср = 2T/(d·b·lp{(count == 2 ? "·1.5" : "")})." +
+                              (ok ? "" : count == 1
+                                  ? $" Нужна рабочая длина ≥ {2 * T / (d * Math.Min(d0.AllowableCrush * contact, d0.AllowableKeyShear * j.Width)) / Mm:0} мм, две шпонки или шлицы."
+                                  : " Перейдите на шлицевое соединение или посадку с натягом.") + notes,
                     });
                     break;
                 }
@@ -134,11 +146,26 @@ internal static class ShaftChecks
                     double h = Math.Max(j.Depth * 0.5, j.Depth - 2 * 0.3 * Mm);   // минус фаски зубьев
                     const double psi = 0.75;                                       // неравномерность распределения нагрузки по зубьям
                     double crush = j.Length > 0 && h > 0 ? 2 * T / (psi * z * h * j.Length * dm) : double.PositiveInfinity;
+                    // [σ]см: неподвижное — полное, подвижное без нагрузки ≈ 0.35, под нагрузкой ≈ 0.1 (Дунаев, Иванов).
+                    double mobility = j.Mobility switch { SplineMobility.SlidingUnloaded => 0.35, SplineMobility.SlidingLoaded => 0.1, _ => 1 };
+                    double allowCrush = d0.AllowableCrush * mobility;
+                    // Износ (ГОСТ 21425, упрощённо): σ = 2T/(z·h·l·dср) ≤ [σ]изн = σусл(HRC)/(Kизн·Kдолг),
+                    // Kизн = 1.4 (неравномерность и смещение), Kдолг = ∛(Nц / 10⁸) по ресурсу, не меньше 0.6.
+                    double wear = j.Length > 0 && h > 0 ? 2 * T / (z * h * j.Length * dm) : double.PositiveInfinity;
+                    double cycles = d0.Speed > 0 ? d0.RequiredLife * d0.Speed * 60 : 1e8;
+                    double kLife = Math.Max(0.6, Math.Cbrt(cycles / 1e8));
+                    double kWear = 1.4 * (j.Mobility == SplineMobility.SlidingLoaded ? 1.5 : 1);
+                    double allowWear = ShaftStandards.SplineWearPressure(d0.SplineHardness) / (kWear * kLife);
+                    bool ok = crush <= allowCrush && wear <= allowWear;
+                    string mob = j.Mobility switch { SplineMobility.SlidingUnloaded => "подвижное без нагрузки", SplineMobility.SlidingLoaded => "подвижное под нагрузкой", _ => "неподвижное" };
                     list.Add(new ShaftJointCheck
                     {
-                        Name = $"{name}, z = {z}", Kind = j.Kind, X = j.Start, Torque = T, WorkingLength = j.Length,
-                        Crush = crush, AllowableCrush = d0.AllowableCrush, Ok = crush <= d0.AllowableCrush,
-                        Detail = $"σсм = 2T/(ψ·z·h·l·dср), ψ = 0.75, h = {h / Mm:0.##} мм, dср = {dm / Mm:0.#} мм.",
+                        Name = $"{name}, z = {z}", Kind = j.Kind, Index = ji, X = j.Start, Torque = T, WorkingLength = j.Length,
+                        Crush = crush, AllowableCrush = allowCrush, WearPressure = wear, AllowableWear = allowWear, Ok = ok,
+                        Detail = $"Соединение {mob}. Смятие: σсм = 2T/(ψ·z·h·l·dср), ψ = 0.75, h = {h / Mm:0.##} мм, dср = {dm / Mm:0.#} мм, [σ]см = {allowCrush / 1e6:0}. " +
+                                 $"Износ: σ = {wear / 1e6:0.0} МПа ≤ [σ]изн = σусл/(Kизн·Kдолг) = {ShaftStandards.SplineWearPressure(d0.SplineHardness) / 1e6:0}/({kWear:0.##}·{kLife:0.##}) = {allowWear / 1e6:0.0} МПа " +
+                                 $"(HRC {d0.SplineHardness:0}, {cycles:0.#e0} циклов)." +
+                                 (ok ? "" : " Увеличьте длину ступицы, твёрдость шлицев или перейдите на больший диаметр."),
                     });
                     break;
                 }
@@ -165,7 +192,7 @@ internal static class ShaftChecks
                         : $"Нет посадки из ряда H7/p6…H8/u8 с натягом {(delta + u) * 1e6:0}…{deltaMax * 1e6:0} мкм: увеличьте длину ступицы или добавьте шпонку.";
                     list.Add(new ShaftJointCheck
                     {
-                        Name = name, Kind = j.Kind, X = j.Start, Torque = T, AxialForce = fa, WorkingLength = j.Length,
+                        Name = name, Kind = j.Kind, Index = ji, X = j.Start, Torque = T, AxialForce = fa, WorkingLength = j.Length,
                         Pressure = p, Interference = delta, MeasuredInterference = delta + u, HubAllowablePressure = pHub,
                         MaxInterference = deltaMax, Fit = fit, Ok = ok,
                         Detail = fitText + $" p = K·√(Ft² + Fa²)/(π·d·l·f), K = {d0.FitSafety:0.##}, f = {d0.FitFriction:0.###}; δ = p·d·(C1 + C2)/E, ступица ⌀{d2 / Mm:0.#}." +
@@ -228,11 +255,12 @@ internal static class ShaftChecks
             var (e, xa, ya, exp, _) = ShaftStandards.Factors(b, fa);
             double x = 1, y = 0;
             if (fa > 0 && (fr <= 0 || fa / fr > e)) { x = xa; y = ya; }
+            else if (fa > 0 && b.Kind == BearingKind.SphericalRoller) y = ShaftStandards.SphericalY1(e);
             if (fa > 0 && b.C0 <= 0 && b.Kind is BearingKind.BallRadial or BearingKind.AngularBall12) notes.Add("для осевой силы задайте C0");
-            if (b.Kind == BearingKind.CylindricalRoller && fa > 1) notes.Add("цилиндрический роликоподшипник не воспринимает осевую силу — сделайте осевой другую опору");
+            if (ShaftStandards.NoAxial(b.Kind) && fa > 1) notes.Add($"{ShaftStandards.KindName(b.Kind)} подшипник не воспринимает осевую силу — сделайте осевой другую опору");
             if (b.IsAngular && !pair) notes.Add("радиально-упорные подшипники ставят парой — осевые составляющие не учтены");
             if (pair) notes.Add($"S = {induced[r.Index]:0} Н, установка {(d0.Arrangement == BearingArrangement.FaceToFace ? "враспор" : "врастяжку")}");
-            bool axialOk = !(b.Kind == BearingKind.CylindricalRoller && fa > 1);
+            bool axialOk = !(ShaftStandards.NoAxial(b.Kind) && fa > 1);
             // Эквивалентная нагрузка по режимам: P = P(наибольшего режима) · Kэ.
             double ke = ShaftAnalysis.EquivalenceFactor(d0, exp);
             double p = (x * fr + y * fa) * d0.BearingLoadFactor * ke;

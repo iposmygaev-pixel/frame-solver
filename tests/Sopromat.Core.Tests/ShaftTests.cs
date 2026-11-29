@@ -191,6 +191,9 @@ public class ShaftFileTests
         var file = Sopromat.Project.ProjectFile.ResolvePath(Path.Combine("examples", "gearbox" + Sopromat.Project.ShaftFile.Extension));
         Assert.True(File.Exists(file), file);
         static string Norm(string t) => t.Replace("\r\n", "\n").TrimEnd('\n');
+        // SOPROMAT_UPDATE_EXAMPLES=1 — перезаписать пример после изменения формата.
+        if (Environment.GetEnvironmentVariable("SOPROMAT_UPDATE_EXAMPLES") == "1")
+            File.WriteAllText(file, Sopromat.Project.ShaftFile.Serialize(Sopromat.Project.ShaftFile.GearboxShaft()) + "\n");
         Assert.Equal(Norm(Sopromat.Project.ShaftFile.Serialize(Sopromat.Project.ShaftFile.GearboxShaft())), Norm(File.ReadAllText(file)));
     }
 }

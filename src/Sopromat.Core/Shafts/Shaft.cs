@@ -120,10 +120,22 @@ public sealed record ShaftJoint
     public int Teeth { get; set; }
     /// <summary>Посадка с натягом: наружный диаметр ступицы, м (0 — 1.6·d).</summary>
     public double HubDiameter { get; set; }
+    /// <summary>Шпонки: число (1 или 2 под 180°; две передают ≈ 1.5 момента одной).</summary>
+    public int Count { get; set; } = 1;
+    /// <summary>Шлицы: неподвижное или подвижное соединение (от этого зависят [σ]см и износ).</summary>
+    public SplineMobility Mobility { get; set; }
     /// <summary>Подпись: «под колесо», «под шкив» и т. п.</summary>
     public string Note { get; set; } = "";
 
     [JsonIgnore] public double End => Start + Length;
+}
+
+/// <summary>Шлицевое соединение: неподвижное, подвижное без нагрузки (переключение), подвижное под нагрузкой.</summary>
+public enum SplineMobility
+{
+    Fixed,
+    SlidingUnloaded,
+    SlidingLoaded,
 }
 
 /// <summary>Подшипниковая опора в сечении x. Осевая — воспринимает осевую силу (одна на вал).</summary>
@@ -142,6 +154,8 @@ public sealed record ShaftBearing
     /// <summary>Конический роликовый: параметр осевого нагружения e и коэффициент Y из каталога (0 — 0.37 и 1.6).</summary>
     public double E { get; set; }
     public double Y { get; set; }
+    /// <summary>Радиальная жёсткость, Н/м (0 — оценка по Пальмгрену по размерам и нагрузке). Учитывается, если включена податливость опор.</summary>
+    public double Stiffness { get; set; }
 
     /// <summary>Радиально-упорный подшипник: от радиальной нагрузки возникает осевая составляющая.</summary>
     [JsonIgnore] public bool IsAngular => Kind is BearingKind.AngularBall12 or BearingKind.AngularBall26 or BearingKind.TaperedRoller;
@@ -169,6 +183,10 @@ public enum BearingKind
     AngularBall26,
     /// <summary>Роликовый конический (серия 7200).</summary>
     TaperedRoller,
+    /// <summary>Роликовый игольчатый (NA4900, осевую силу не воспринимает, чувствителен к перекосу).</summary>
+    NeedleRoller,
+    /// <summary>Роликовый сферический двухрядный (22200, самоустанавливающийся).</summary>
+    SphericalRoller,
 }
 
 /// <summary>
@@ -260,4 +278,8 @@ public sealed record ShaftDesign
     public double AllowableTwist { get; set; } = Math.PI / 180;
     /// <summary>Коэффициент Пуассона (G = E / 2(1 + ν)).</summary>
     public double Poisson { get; set; } = 0.3;
+    /// <summary>Учитывать податливость подшипников (радиальная жёсткость) в прогибах, углах и критической частоте.</summary>
+    public bool BearingCompliance { get; set; }
+    /// <summary>Твёрдость рабочих поверхностей шлицев, HRC — для расчёта на износ.</summary>
+    public double SplineHardness { get; set; } = 45;
 }

@@ -7,6 +7,16 @@ using Xunit;
 
 namespace Sopromat.App.Tests;
 
+/// <summary>Пункты дерева на любой глубине.</summary>
+internal static class UiTestsTree
+{
+    public static IEnumerable<Avalonia.Controls.TreeViewItem> All(IEnumerable<object?> items) =>
+        items.OfType<Avalonia.Controls.TreeViewItem>().SelectMany(i => All(i.Items).Prepend(i));
+
+    public static string[] Children(Avalonia.Controls.TreeView tree, string key) =>
+        All(tree.Items).Single(i => (string)i.Tag! == key).Items.OfType<Avalonia.Controls.TreeViewItem>().Select(i => (string)i.Tag!).ToArray();
+}
+
 public class ShaftUiTests
 {
     private static void Shot(Avalonia.Controls.Window w, string name)
@@ -21,57 +31,69 @@ public class ShaftUiTests
         }
     }
 
+    private static ShaftWindow Open(Shaft? shaft = null)
+    {
+        var w = new ShaftWindow(shaft ?? ShaftFile.GearboxShaft()) { Width = 1400, Height = 900 };
+        w.Show();
+        Dispatcher.UIThread.RunJobs();
+        return w;
+    }
+
+    private static Avalonia.Controls.Control Details(ShaftWindow w) => (Avalonia.Controls.Control)w.DetailsPanel.Content!;
+
     [AvaloniaFact]
     public void ShaftModule_ShowsExample_EditsAndReports()
     {
-        var w = new ShaftWindow(ShaftFile.GearboxShaft()) { Width = 1400, Height = 900 };
-        w.Show();
-        Dispatcher.UIThread.RunJobs();
+        var w = Open();
         var doc = w.Document;
         Assert.Null(doc.Error);
         Assert.NotEmpty(w.Checks);
+        Assert.False(w.Tables.IsVisible);                      // ввод — без таблиц внизу, чертёж крупнее
         Shot(w, "shaft-module");
 
         // Галтель 1–2 больше — запас в этом сечении растёт; отмена возвращает прежний.
         double before = doc.Result!.Sections.First(s => s.Kind == ShaftSectionKind.Fillet).S;
-        new StepRow(doc, 0).Fillet = "4";
+        w.SelectItem("step:0");
+        ModelTreeTests.TypeIn(Details(w), "Галтель r к след. ступени, мм", "4");
         double after = doc.Result!.Sections.First(s => s.Kind == ShaftSectionKind.Fillet).S;
         Assert.True(after > before);
         doc.Undo();
         Assert.Equal(before, doc.Result!.Sections.First(s => s.Kind == ShaftSectionKind.Fillet).S, 9);
 
-        // Выбор сечения в таблице подсвечивает его на схеме.
-        w.Tables.SelectedIndex = 5;
+        // Проверка сечений: таблица внизу, строка — сечение на чертеже и в «Подробностях».
+        w.SelectItem("checks");
+        Assert.True(w.Tables.IsVisible);
         w.ChecksGrid.SelectedItem = w.Checks[0];
         Dispatcher.UIThread.RunJobs();
         Assert.Equal(w.Checks[0].XValue, w.View.SelectedX);
+        Assert.Contains(w.Checks[0].Name, w.DetailsCaption.Text);
         Shot(w, "shaft-checks");
 
-        for (int i = 0; i < w.Tables.ItemCount; i++)
+        foreach (var key in new[] { "jointchecks", "bearingchecks", "stiffness" })
         {
-            w.Tables.SelectedIndex = i;
-            Shot(w, $"shaft-table-{i}");
+            w.SelectItem(key);
+            Shot(w, "shaft-" + key);
         }
 
         // Неуравновешенные моменты — сообщение вместо результатов, без падения.
         doc.Edit(s => s.Loads[0].T = 100);
         Assert.NotNull(doc.Error);
+        Assert.Equal(Sopromat.App.Outline.OutlineStatus.Error, w.Outline.Status("loads"));
         Shot(w, "shaft-error");
         doc.Undo();
 
-        // Подшипник из каталога заполняет C и C0; без C ресурс не считается.
-        new BearingRow(doc, 0).Designation = "309  (d45×D100×B25, C = 52.7 кН)";
+        // Подшипник из каталога заполняет тип, C и C0.
+        w.SelectItem("bearing:0");
+        int idx = ShaftNames.CatalogSizes.ToList().FindIndex(b => b.Designation == "309");
+        ModelTreeTests.ChooseIn(Details(w), "Из каталога", idx + 1);
         Assert.Equal(52700, doc.Shaft.Bearings[0].C, 6);
         Assert.Equal(30000, doc.Shaft.Bearings[0].C0, 6);
         Assert.Equal("309", doc.Shaft.Bearings[0].Designation);
         doc.Undo();
         Assert.True(doc.Result!.AllOk);
-        foreach (int tab in new[] { 6, 7, 8 })
-        {
-            w.Tables.SelectedIndex = tab;
-            Shot(w, $"shaft-result-{tab}");
-        }
-        w.View.Diagrams.Add(ShaftDiagram.Twist);
+
+        w.SelectItem("diag:Twist");
+        Assert.Equal(new[] { ShaftDiagram.Twist }, w.View.Diagrams.ToArray());
         Shot(w, "shaft-twist");
 
         using var pdf = new MemoryStream();
@@ -79,6 +101,52 @@ public class ShaftUiTests
         Assert.True(pdf.Length > 20000);
         var dir = Environment.GetEnvironmentVariable("SOPROMAT_SCREENSHOTS");
         if (!string.IsNullOrEmpty(dir)) File.WriteAllBytes(Path.Combine(dir, "shaft-report.pdf"), pdf.ToArray());
+    }
+
+    [AvaloniaFact]
+    public void Tree_FollowsAnsysOutline()
+    {
+        var w = Open();
+        var root = UiTestsTree.Children(w.ModelTree, "shaft");
+        Assert.Equal(new[] { "geometry", "material", "joints", "bearings", "loads", "settings", "solution" }, root);
+        Assert.Equal(6, UiTestsTree.Children(w.ModelTree, "geometry").Length);
+        Assert.Contains("diag:M", UiTestsTree.Children(w.ModelTree, "solution"));
+        Assert.StartsWith("Ступень 4: ⌀62", w.TreeText("step:3"));
+        Assert.StartsWith("Опора A — 7211", w.TreeText("bearing:0"));
+    }
+
+    [AvaloniaFact]
+    public void Details_RejectBadValues_AndDeleteFromTree()
+    {
+        var w = Open();
+        var doc = w.Document;
+        w.SelectItem("step:1");
+        double d = doc.Shaft.Steps[1].Diameter;
+        ModelTreeTests.TypeIn(Details(w), "Диаметр ⌀, мм", "-5");
+        Assert.Equal(d, doc.Shaft.Steps[1].Diameter);
+        ModelTreeTests.TypeIn(Details(w), "Отверстие ⌀, мм", "900");
+        Assert.Equal(0, doc.Shaft.Steps[1].Bore);
+        int loads = doc.Shaft.Loads.Count;
+        w.SelectItem("load:0");
+        w.Outline.MenuFor!("load:0").OfType<Avalonia.Controls.MenuItem>().First(m => (string)m.Header! == "Удалить")
+            .RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Avalonia.Controls.MenuItem.ClickEvent));
+        Assert.Equal(loads - 1, doc.Shaft.Loads.Count);
+        doc.Undo();
+        Assert.Equal(loads, doc.Shaft.Loads.Count);
+    }
+
+    [AvaloniaFact]
+    public void Settings_BearingComplianceLowersCriticalSpeed()
+    {
+        var w = Open();
+        var doc = w.Document;
+        double rigid = doc.Result!.Stiffness!.CriticalSpeed!.Value;
+        double f0 = doc.Result.MaxDeflection.W;
+        w.SelectItem("settings");
+        ModelTreeTests.ChooseIn(Details(w), "Податливость опор", 1);
+        Assert.True(doc.Shaft.Design.BearingCompliance);
+        Assert.True(doc.Result!.Stiffness!.CriticalSpeed!.Value < rigid);
+        Assert.True(doc.Result.MaxDeflection.W > f0);
     }
 
     [AvaloniaFact]
@@ -104,22 +172,25 @@ public class ShaftUiTests
     }
 
     [AvaloniaFact]
-    public void ClickOnDrawing_SelectsElementOfCurrentTab_AndHighlightsIt()
+    public void ClickOnDrawing_SelectsElementOfOpenBranch_AndHighlightsIt()
     {
-        var w = new ShaftWindow(ShaftFile.GearboxShaft()) { Width = 1400, Height = 900 };
-        w.Show();
-        Dispatcher.UIThread.RunJobs();
+        var w = Open();
         var shaft = w.Document.Shaft;
         double x = shaft.StepStart(3) + 0.01;                 // ступень 4 (⌀62)
 
-        w.Tables.SelectedIndex = 0;
+        w.SelectItem("geometry");
         w.SelectAtForTest(x);
-        Assert.Equal(3, ((StepRow)w.StepsGrid.SelectedItem!).Index);
+        Assert.Equal("step:3", w.Outline.SelectedKey);
         Assert.Equal(shaft.StepStart(3), w.View.Highlight!.Value.a, 9);
         Shot(w, "shaft-step-highlight");
 
-        w.Tables.SelectedIndex = 5;                            // результаты — ближайшее расчётное сечение
+        w.SelectItem("bearings");
+        w.SelectAtForTest(shaft.Bearings[1].X + 0.001);
+        Assert.Equal("bearing:1", w.Outline.SelectedKey);
+
+        w.SelectItem("solution");                               // решение — ближайшее расчётное сечение
         w.SelectAtForTest(x);
+        Assert.Equal("checks", w.Outline.SelectedKey);
         Assert.NotNull(w.ChecksGrid.SelectedItem);
         Assert.Null(w.View.Highlight);
     }

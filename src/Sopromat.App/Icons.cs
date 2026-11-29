@@ -222,6 +222,7 @@ public static class Icons
     public static readonly IconLayer[] TreeCombo = { L(Mdi.LayersTripleOutline, Tone.Accent) };
     public static readonly IconLayer[] TreeSolution = { L("M4,3 H20 V21 H4 Z M6,5 V19 H18 V5 Z", Tone.Base), L("M7.5,12.5 L9,11 L11,13 L15.5,8.5 L17,10 L11,16 Z", Tone.Ok) };
     public static readonly IconLayer[] TreeCheck = { L(Mdi.Gauge, Tone.Ok) };
+    public static readonly IconLayer[] ShaftStep1 = { L("M2,9 H10 V6 H22 V18 H10 V15 H2 Z", Tone.Accent) };
     public static readonly IconLayer[] TreeProject = { L(Mdi.FileOutline, Tone.Base) };
     public static readonly IconLayer[] TreeGeometry = { L("M3,4 H21 V7.5 H3 Z M3.5,7.5 H7 V21 H3.5 Z M17,7.5 H20.5 V21 H17 Z", Tone.Accent) };
     public static readonly IconLayer[] TreeSection = { L("M4,3 H20 V6.5 H13.6 V17.5 H20 V21 H4 V17.5 H10.4 V6.5 H4 Z", Tone.Accent) };

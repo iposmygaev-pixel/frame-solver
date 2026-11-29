@@ -33,14 +33,25 @@ public class ModelTreeTests
 
     private static string Details(MainWindow w) => string.Join(" | ", DetailsGrid.Texts((Control)w.PropertiesPanel.Content!));
 
-    /// <summary>Ввести значение в ячейку «Подробностей» по названию свойства и нажать Enter.</summary>
-    private static void Type(MainWindow w, string label, string value)
+    private static void Type(MainWindow w, string label, string value) => TypeIn((Control)w.PropertiesPanel.Content!, label, value);
+
+    /// <summary>Ввести значение в ячейку панели «Подробности» по названию свойства и нажать Enter.</summary>
+    internal static void TypeIn(Control panel, string label, string value)
     {
-        var row = ((Control)w.PropertiesPanel.Content!).GetLogicalDescendants().OfType<Grid>()
+        var row = panel.GetLogicalDescendants().OfType<Grid>()
             .First(g => g.Children.OfType<Border>().FirstOrDefault()?.Child is TextBlock t && t.Text == label);
         var box = row.GetLogicalDescendants().OfType<TextBox>().Single();
         box.Text = value;
         box.RaiseEvent(new Avalonia.Input.KeyEventArgs { RoutedEvent = Avalonia.Input.InputElement.KeyDownEvent, Key = Avalonia.Input.Key.Enter });
+        Dispatcher.UIThread.RunJobs();
+    }
+
+    /// <summary>Выбрать пункт выпадающего списка в ячейке «Подробностей».</summary>
+    internal static void ChooseIn(Control panel, string label, int index)
+    {
+        var row = panel.GetLogicalDescendants().OfType<Grid>()
+            .First(g => g.Children.OfType<Border>().FirstOrDefault()?.Child is TextBlock t && t.Text == label);
+        row.GetLogicalDescendants().OfType<ComboBox>().Single().SelectedIndex = index;
         Dispatcher.UIThread.RunJobs();
     }
 

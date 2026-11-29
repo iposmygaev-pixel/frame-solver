@@ -223,10 +223,27 @@ public static class ShaftAnalysis
         }
 
         int axial = Math.Max(0, shaft.Bearings.FindIndex(b => b.Axial));
-        var vertical = PlaneModel(shaft, points, axial, l => (l.Fa, l.Fv, l.Mv));
-        var horizontal = PlaneModel(shaft, points, axial, l => (0, l.Fh, l.Mh));
-        var rv = StaticAnalysis.Run(vertical).LoadCases[0];
-        var rh = StaticAnalysis.Run(horizontal).LoadCases[0];
+        double[]? springs = null;
+        LoadCaseResult rv, rh;
+        int NodeOf(double x) => points.FindIndex(p => Math.Abs(p - Math.Clamp(x, 0, shaft.Length)) < 1e-7) + 1;
+        void Solve()
+        {
+            rv = StaticAnalysis.Run(PlaneModel(shaft, points, axial, l => (l.Fa, l.Fv, l.Mv), springs)).LoadCases[0];
+            rh = StaticAnalysis.Run(PlaneModel(shaft, points, axial, l => (0, l.Fh, l.Mh), springs)).LoadCases[0];
+        }
+        Solve();
+        // Податливость опор: жёсткость подшипника зависит от нагрузки (контакт Герца) — уточняем по реакциям.
+        if (shaft.Design.BearingCompliance)
+            for (int it = 0; it < 3; it++)
+            {
+                springs = shaft.Bearings.Select(b =>
+                {
+                    int node = NodeOf(b.X);
+                    double r = Math.Sqrt(Math.Pow(rv!.Reaction(node).Ry, 2) + Math.Pow(rh!.Reaction(node).Ry, 2));
+                    return ShaftStandards.RadialStiffness(b, r, shaft.DiameterAt(Math.Clamp(b.X, 0, shaft.Length - 1e-12)));
+                }).ToArray();
+                Solve();
+            }
 
         // Крутящий момент в сечении — сумма моментов, приложенных левее.
         var torques = shaft.Loads.Where(l => l.T != 0).OrderBy(l => l.X).ToList();
@@ -307,7 +324,7 @@ public static class ShaftAnalysis
         bool hasDensity = shaft.Material.Density > 0;
         if (hasDensity || shaft.Loads.Any(l => l.Mass > 0))
         {
-            var gravity = PlaneModel(shaft, points, axial, l => (0, -l.Mass * StaticAnalysis.Gravity, 0));
+            var gravity = PlaneModel(shaft, points, axial, l => (0, -l.Mass * StaticAnalysis.Gravity, 0), springs);
             gravity.LoadCases[0].SelfWeight = hasDensity;
             var rg = StaticAnalysis.Run(gravity).LoadCases[0];
             var curve = new List<(double x, double y)>();
@@ -334,7 +351,7 @@ public static class ShaftAnalysis
 
     /// <summary>Модель одной плоскости изгиба: стержни между точками, опоры, узловые нагрузки.</summary>
     private static StructuralModel PlaneModel(Shaft shaft, List<double> points, int axialBearing,
-        Func<ShaftLoad, (double fx, double fy, double mz)> component)
+        Func<ShaftLoad, (double fx, double fy, double mz)> component, double[]? springs = null)
     {
         var m = new StructuralModel { Units = UnitPreset.Mechanical };
         var mat = m.AddMaterial(shaft.Material.Clone());
@@ -353,7 +370,10 @@ public static class ShaftAnalysis
         for (int i = 0; i < shaft.Bearings.Count; i++)
         {
             int node = points.FindIndex(p => Math.Abs(p - Math.Clamp(shaft.Bearings[i].X, 0, shaft.Length)) < 1e-7) + 1;
-            m.AddSupport(new Support { NodeId = node, FixX = i == axialBearing, FixY = true });
+            // Жёсткая опора или пружина с радиальной жёсткостью подшипника.
+            m.AddSupport(springs is null
+                ? new Support { NodeId = node, FixX = i == axialBearing, FixY = true }
+                : new Support { NodeId = node, FixX = i == axialBearing, SpringY = springs[i] });
         }
         var lc = m.AddLoadCase("Нагрузки вала");
         foreach (var l in shaft.Loads)

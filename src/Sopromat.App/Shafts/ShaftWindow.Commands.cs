@@ -21,45 +21,32 @@ public sealed partial class ShaftWindow
 {
     // ================= Команды =================
 
-    private DataGrid? CurrentGrid => (Tables.SelectedItem as TabItem)?.Content is DockPanel dp ? dp.Children.OfType<DataGrid>().FirstOrDefault() : null;
+    /// <summary>Номер ступени, выбранной в дереве (−1 — не выбрана).</summary>
+    private int SelectedStep => Index(_outline.SelectedKey ?? "", StepPrefix);
 
     private void AddStep()
     {
-        int after = StepsGrid.SelectedItem is StepRow r ? r.Index : _doc.Shaft.Steps.Count - 1;
+        int after = SelectedStep >= 0 ? SelectedStep : _doc.Shaft.Steps.Count - 1;
         _doc.Edit(s =>
         {
             var last = s.Steps[Math.Max(after, 0)];
             s.Steps.Insert(after + 1, new ShaftStep(Math.Max(20 * mm, last.Length / 2), last.Diameter) { FilletRight = last.FilletRight });
         });
-        Tables.SelectedIndex = TabSteps;
-        StepsGrid.SelectedItem = _steps.ElementAtOrDefault(after + 1);
-        ShowMessage("Ступень добавлена — задайте длину и диаметр в таблице.");
+        _outline.Select(StepPrefix + (after + 1), silent: false);
+        ShowMessage("Ступень добавлена — задайте длину и диаметр в «Подробностях».");
     }
 
     private void DeleteSelected()
     {
-        var grid = CurrentGrid;
-        if (grid is null) return;
-        var idx = grid.SelectedItems.OfType<ShaftRow>().Select(r => r.Index).OrderByDescending(i => i).ToList();
-        if (idx.Count == 0) { ShowMessage("Выберите строки в таблице.", error: true); return; }
-        if (grid == StepsGrid && idx.Count >= _doc.Shaft.Steps.Count) { ShowMessage("У вала должна остаться хотя бы одна ступень.", error: true); return; }
-        _doc.Edit(s =>
-        {
-            foreach (int i in idx)
-            {
-                if (grid == StepsGrid) s.Steps.RemoveAt(i);
-                else if (grid == _jointsGrid) s.Joints.RemoveAt(i);
-                else if (grid == _bearingsGrid) s.Bearings.RemoveAt(i);
-                else if (grid == _loadsGrid) s.Loads.RemoveAt(i);
-            }
-        });
+        if (_outline.SelectedKey is { } key && Deletable(key)) DeleteItem(key);
+        else ShowMessage("Выберите в дереве ступень, соединение, опору или нагрузку.", error: true);
     }
 
     private async Task AddJoint(JointKind kind)
     {
         var s = _doc.Shaft;
         var steps = s.Steps.Select((st, i) => $"Ступень {i + 1}: ⌀{st.Diameter / mm:0.#} × {st.Length / mm:0.#} мм (x = {s.StepStart(i) / mm:0.#})").ToList();
-        int pre = StepsGrid.SelectedItem is StepRow r ? r.Index : s.Steps.IndexOf(s.Steps.MaxBy(x => x.Length)!);
+        int pre = SelectedStep >= 0 ? SelectedStep : s.Steps.IndexOf(s.Steps.MaxBy(x => x.Length)!);
         int k = await Dialogs.Choose(this, ShaftAnalysis.JointName(kind), "На какой ступени:", steps, pre);
         if (k < 0) return;
         var step = s.Steps[k];
@@ -84,18 +71,17 @@ public sealed partial class ShaftWindow
                 break;
         }
         _doc.Edit(x => x.Joints.Add(j));
-        Tables.SelectedIndex = TabJoints;
-        _jointsGrid.SelectedItem = _joints.LastOrDefault();
+        _outline.Select(JointPrefix + (_doc.Shaft.Joints.Count - 1), silent: false);
         ShowMessage($"{ShaftAnalysis.JointName(kind)} добавлен(а) на ступень {k + 1}" +
-                    (kind == JointKind.Keyway ? $": {j.Width / mm:0.#}×{j.Depth / mm:0.#} мм по ГОСТ 23360." : ".") + " Размеры и положение — в таблице «Соединения».");
+                    (kind == JointKind.Keyway ? $": {j.Width / mm:0.#}×{j.Depth / mm:0.#} мм по ГОСТ 23360." : ".") + " Размеры и положение — в «Подробностях».");
     }
 
     private async void AddBearing()
     {
-        var items = BearingRow.Catalog().Prepend("— без каталога (задать C, C0 в таблице) —").ToList();
+        var items = ShaftNames.Catalog().Prepend("— без каталога (задать C, C0 в «Подробностях») —").ToList();
         int k = await Dialogs.Choose(this, "Подшипник", "Шариковые радиальные 200 и 300, радиально-упорные 36200 и 46200, конические 7200 (поиск — по обозначению или «⌀55» → «d55»). Уточняйте C, C0 по каталогу:", items);
         if (k < 0) return;
-        var size = k == 0 ? null : ShaftStandards.Bearings.OrderBy(b => b.D).ThenBy(b => b.Designation).ElementAt(k - 1);
+        var size = k == 0 ? null : ShaftNames.CatalogSizes[k - 1];
         // Опору ставим на ступень с диаметром подшипника, если такая есть.
         var s0 = _doc.Shaft;
         int stepIdx = size is null ? -1 : s0.Steps.FindIndex(st => Math.Abs(st.Diameter - size.D * mm) < 1e-6);
@@ -105,17 +91,15 @@ public sealed partial class ShaftWindow
             X = x, Axial = s.Bearings.Count == 0, Designation = size?.Designation ?? "",
             Kind = size?.Kind ?? BearingKind.BallRadial, C = size?.C ?? 0, C0 = size?.C0 ?? 0,
         }));
-        Tables.SelectedIndex = TabBearings;
-        _bearingsGrid.SelectedItem = _bearings.LastOrDefault();
-        ShowMessage("Опора добавлена — уточните x в таблице «Опоры».");
+        _outline.Select(BearingPrefix + (_doc.Shaft.Bearings.Count - 1), silent: false);
+        ShowMessage("Опора добавлена — уточните x в «Подробностях».");
     }
 
     private void AddLoad()
     {
         _doc.Edit(s => s.Loads.Add(new ShaftLoad { X = s.Length / 2 }));
-        Tables.SelectedIndex = TabLoads;
-        _loadsGrid.SelectedItem = _loads.LastOrDefault();
-        ShowMessage("Нагрузка добавлена — задайте x и значения в таблице «Нагрузки».");
+        _outline.Select(LoadPrefix + (_doc.Shaft.Loads.Count - 1), silent: false);
+        ShowMessage("Нагрузка добавлена — задайте x и значения в «Подробностях».");
     }
 
     private async Task PickMaterial()
@@ -243,9 +227,11 @@ public sealed partial class ShaftWindow
         Колебания: первая критическая частота по Рэлею (прогиб от веса вала и масс деталей, опоры жёсткие);
           рабочая частота должна быть вне 0.7…1.3·nкр.
 
-        Схема: курсор показывает значения в сечении. Щелчок выбирает элемент открытой вкладки —
-        ступень, соединение, опору или нагрузку (строка подсвечивается и на чертеже), на вкладках результатов —
-        расчётное сечение. «Файл» → «Последние» — недавние схемы и валы.
+        Слева — дерево вала, как в Ansys: Геометрия (ступени), Материал, Соединения, Опоры, Нагрузки, Настройки анализа,
+        Решение (эпюры и проверки). Выбранный пункт — в «Подробностях» под деревом, значения правятся прямо в ячейках
+        (Enter — применить, Esc — вернуть). Правая кнопка — «Вставить», Delete — удалить.
+        Чертёж: курсор показывает значения в сечении; щелчок выбирает элемент той ветки дерева, что открыта,
+        в «Решении» — расчётное сечение. «Файл» → «Последние» — недавние схемы и валы.
         """);
 
     // ================= Прочее =================
@@ -269,11 +255,7 @@ public sealed partial class ShaftWindow
             e.Handled = true;
         }
         else if (e.Key == Key.F1) { _ = Help(); e.Handled = true; }
-        else if (e.Key is Key.Delete or Key.Back && !inText && FocusManager?.GetFocusedElement() is Visual v && v.FindAncestorOfType<DataGrid>(includeSelf: true) is not null)
-        {
-            DeleteSelected();
-            e.Handled = true;
-        }
+
     }
 
     private bool _forceClose;

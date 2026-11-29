@@ -75,6 +75,8 @@
         "keyHeight": 0,
         "teeth": 0,
         "hubDiameter": 0,
+        "count": 1,
+        "mobility": "fixed",
         "note": "под полумуфту"
       },
       {
@@ -87,6 +89,8 @@
         "keyHeight": 0,
         "teeth": 0,
         "hubDiameter": 0,
+        "count": 1,
+        "mobility": "fixed",
         "note": "под колесо"
       },
       {
@@ -99,6 +103,8 @@
         "keyHeight": 0,
         "teeth": 0,
         "hubDiameter": 0,
+        "count": 1,
+        "mobility": "fixed",
         "note": "колесо"
       }
     ],
@@ -112,7 +118,8 @@
         "c": 84200,
         "c0": 61000,
         "e": 0.41,
-        "y": 1.46
+        "y": 1.46,
+        "stiffness": 0
       },
       {
         "x": 0.2275,
@@ -123,7 +130,8 @@
         "c": 84200,
         "c0": 61000,
         "e": 0.41,
-        "y": 1.46
+        "y": 1.46,
+        "stiffness": 0
       }
     ],
     "loads": [
@@ -184,7 +192,9 @@
       "peakFactor": 2,
       "deflectionRatio": 0.0002,
       "allowableTwist": 0.017453292519943295,
-      "poisson": 0.3
+      "poisson": 0.3,
+      "bearingCompliance": false,
+      "splineHardness": 45
     }
   }
 }

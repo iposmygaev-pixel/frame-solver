@@ -27,29 +27,28 @@ public sealed partial class ShaftWindow : Window
     internal ShaftView View { get; } = new();
     internal TabControl Ribbon { get; } = new() { Classes = { "ribbon" } };
     internal TabControl Tables { get; } = new() { Classes = { "tables" } };
-    private readonly ScrollViewer _summary = new() { HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
+    /// <summary>Дерево вала (как Outline в Ansys) и «Подробности» выбранного пункта.</summary>
+    internal TreeView ModelTree { get; } = new();
+    internal ScrollViewer DetailsPanel { get; } = new() { HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
+    internal TextBlock DetailsCaption { get; } = new() { Text = "Подробности", TextTrimming = TextTrimming.CharacterEllipsis };
+    private Grid _work = null!;
+    private GridSplitter _tablesSplit = null!;
+    private GridLength _tablesHeight = new(230);
     private readonly TextBlock _status = new() { VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
     private readonly List<Action> _sync = new();
     private bool _updating;
 
-    private readonly ObservableCollection<StepRow> _steps = new();
-    private readonly ObservableCollection<JointRow> _joints = new();
-    private readonly ObservableCollection<BearingRow> _bearings = new();
-    private readonly ObservableCollection<LoadRow> _loads = new();
     internal ObservableCollection<SectionCheckRow> Checks { get; } = new();
     private readonly ObservableCollection<BearingCheckRow> _bearingChecks = new();
     private readonly ObservableCollection<JointCheckRow> _jointChecks = new();
     private readonly ObservableCollection<StiffnessRow> _stiffness = new();
-    internal DataGrid StepsGrid { get; private set; } = null!;
-    private DataGrid _jointsGrid = null!, _bearingsGrid = null!, _loadsGrid = null!;
     internal DataGrid ChecksGrid { get; private set; } = null!;
-    private StackPanel _material = null!;
     private Button _undo = null!, _redo = null!;
 
     public ShaftDocument Document => _doc;
 
-    // Порядок вкладок таблиц внизу.
-    private const int TabSteps = 0, TabJoints = 1, TabBearings = 2, TabLoads = 3, TabMaterial = 4, TabChecks = 5;
+    // Вкладки таблиц результатов внизу.
+    private const int TabChecks = 0, TabJointChecks = 1, TabBearingChecks = 2, TabStiffness = 3;
 
     public ShaftWindow(Shaft? shaft = null, string? path = null)
     {
@@ -65,6 +64,7 @@ public sealed partial class ShaftWindow : Window
         BuildRibbon();
         BuildTables();
         Content = Layout();
+        BuildOutline();
         _doc.Changed += Refresh;
         _doc.Failed += m => ShowMessage(m, error: true);
         Refresh();
@@ -89,20 +89,33 @@ public sealed partial class ShaftWindow : Window
         };
         DockPanel.SetDock(status, Dock.Bottom);
 
-        var left = new DockPanel { [!Panel.BackgroundProperty] = this.GetResourceObservable("PanelBackground").ToBinding() };
-        var cap = new Border { Classes = { "caption" }, Child = new TextBlock { Text = "Итоги расчёта" } };
-        DockPanel.SetDock(cap, Dock.Top);
-        left.Children.Add(cap);
-        left.Children.Add(_summary);
+        Border Caption(Control text) => new()
+        {
+            Classes = { "caption" }, Child = text,
+        };
+        var treeCaption = Caption(new TextBlock { Text = "Дерево вала" });
+        DockPanel.SetDock(treeCaption, Dock.Top);
+        var detailsCaption = Caption(DetailsCaption);
+        DockPanel.SetDock(detailsCaption, Dock.Top);
+        var left = new Grid
+        {
+            RowDefinitions = new RowDefinitions("*,5,330"),
+            [!Panel.BackgroundProperty] = this.GetResourceObservable("PanelBackground").ToBinding(),
+        };
+        left.Children.Add(new DockPanel { Children = { treeCaption, ModelTree } });
+        var lsplit = new GridSplitter { ResizeDirection = GridResizeDirection.Rows, [!TemplatedControl.BackgroundProperty] = this.GetResourceObservable("FrameBorder").ToBinding() };
+        Grid.SetRow(lsplit, 1); left.Children.Add(lsplit);
+        var details = new DockPanel { Children = { detailsCaption, DetailsPanel } };
+        Grid.SetRow(details, 2); left.Children.Add(details);
 
-        var work = new Grid { RowDefinitions = new RowDefinitions("*,5,230") };
+        var work = _work = new Grid { RowDefinitions = new RowDefinitions("*,5,230") };
         work.Children.Add(new Border { Child = View, BorderThickness = new Thickness(1, 0, 0, 0), [!Border.BorderBrushProperty] = this.GetResourceObservable("FrameBorder").ToBinding() });
-        var split = new GridSplitter { ResizeDirection = GridResizeDirection.Rows, [!TemplatedControl.BackgroundProperty] = this.GetResourceObservable("FrameBorder").ToBinding() };
+        var split = _tablesSplit = new GridSplitter { ResizeDirection = GridResizeDirection.Rows, [!TemplatedControl.BackgroundProperty] = this.GetResourceObservable("FrameBorder").ToBinding() };
         Grid.SetRow(split, 1); work.Children.Add(split);
         Tables.Background = (IBrush?)this.FindResource("PanelBackground");
         Grid.SetRow(Tables, 2); work.Children.Add(Tables);
 
-        var main = new Grid { ColumnDefinitions = new ColumnDefinitions("290,5,*") };
+        var main = new Grid { ColumnDefinitions = new ColumnDefinitions("320,5,*") };
         main.Children.Add(left);
         var vsplit = new GridSplitter { ResizeDirection = GridResizeDirection.Columns, [!TemplatedControl.BackgroundProperty] = this.GetResourceObservable("FrameBorder").ToBinding() };
         Grid.SetColumn(vsplit, 1); main.Children.Add(vsplit);
@@ -139,18 +152,18 @@ public sealed partial class ShaftWindow : Window
                     Large("Подобрать диаметры", Icons.SelectProfile, () => _ = DesignDiameters(),
                         tip: "Проектировочный расчёт: диаметры ступеней по нагрузкам, подшипники и шпонки — с предварительным просмотром")),
                 Group("Геометрия",
-                    Large("Ступень", Icons.ShaftStep, AddStep, tip: "Добавить ступень после выбранной в таблице (или в конец)"),
-                    Large("Удалить", Icons.Delete, DeleteSelected, "Del", "Удалить выбранные строки текущей таблицы")),
+                    Large("Ступень", Icons.ShaftStep, AddStep, tip: "Добавить ступень после выбранной в дереве (или в конец)"),
+                    Large("Удалить", Icons.Delete, DeleteSelected, "Del", "Удалить выбранный в дереве элемент")),
                 Group("Соединения и ослабления",
                     Large("Шпонка", Icons.Keyway, () => _ = AddJoint(JointKind.Keyway), tip: "Шпоночный паз под призматическую шпонку (размеры по ГОСТ 23360 подставляются по диаметру)"),
                     Large("Шлицы", Icons.Spline, () => _ = AddJoint(JointKind.StraightSpline), tip: "Шлицевой участок (прямобочные или эвольвентные)"),
                     Large("Посадка", Icons.PressFit, () => _ = AddJoint(JointKind.PressFit), tip: "Посадка с натягом: колесо, полумуфта, кольцо подшипника"),
                     Large("Канавка", Icons.RingGroove, () => _ = AddJoint(JointKind.RingGroove), tip: "Канавка под стопорное кольцо")),
                 Group("Опоры",
-                    Large("Подшипник", Icons.Bearing, AddBearing, tip: "Опора вала; осевую силу воспринимает одна — отметьте её в таблице")),
+                    Large("Подшипник", Icons.Bearing, AddBearing, tip: "Опора вала; осевую силу воспринимает одна — отметьте её в «Подробностях»")),
                 Group("Нагрузки",
                     DriveButton(),
-                    Large("Нагрузка", Icons.ShaftLoad, AddLoad, tip: "Силы, моменты и крутящий момент в сечении — значения в таблице")),
+                    Large("Нагрузка", Icons.ShaftLoad, AddLoad, tip: "Силы, моменты и крутящий момент в сечении — значения в «Подробностях»")),
                 Group("Материал",
                     Large("Справочник", Icons.Material, () => _ = PickMaterial(), tip: "Материал вала из справочника (σт, σв)"))),
 

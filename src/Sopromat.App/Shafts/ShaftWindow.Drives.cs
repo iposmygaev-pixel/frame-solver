@@ -123,8 +123,7 @@ public sealed partial class ShaftWindow
             summary = $"сила на вал {force:0} Н под углом {theta:0}°";
         }
         _doc.Edit(s => s.Loads.Add(load));
-        Tables.SelectedIndex = TabLoads;
-        _loadsGrid.SelectedItem = _loads.LastOrDefault();
+        _outline.Select(LoadPrefix + (_doc.Shaft.Loads.Count - 1), silent: false);
         ShowMessage($"{title}: {summary}, T = {sign * t:0} Н·м. Сумма крутящих моментов на валу должна быть равна нулю.");
 
         static Dialogs.FormField F(string label, string value) => new(label, value);
@@ -158,7 +157,7 @@ public sealed partial class ShaftWindow
         int k = await Dialogs.Ask(this, "Подбор диаметров — предложение", string.Join("\n", lines), "Применить", "Отмена");
         if (k != 0) return;
         _doc.Edit(s => ShaftDesigner.Apply(s, p));
-        Tables.SelectedIndex = TabSteps;
-        ShowMessage("Диаметры, подшипники и шпонки обновлены по проектировочному расчёту — проверьте итоги слева.");
+        _outline.Select(KeySolution, silent: false);
+        ShowMessage("Диаметры, подшипники и шпонки обновлены по проектировочному расчёту — итоги в «Решении».");
     }
 }

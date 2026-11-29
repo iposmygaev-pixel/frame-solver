@@ -27,7 +27,10 @@ public static class ShaftStandards
         ? Math.Max(6, (int)Math.Round(outerMm / 2))
         : outerMm <= 26 ? 6 : outerMm <= 68 ? 8 : 10;
 
-    /// <summary>Шариковые радиальные однорядные подшипники серий 200 и 300.</summary>
+    /// <summary>
+    /// Каталог подшипников: шариковые радиальные 100, 200, 300, 400; радиально-упорные 36200, 46200; конические 7200;
+    /// роликовые цилиндрические NU200, NU300; игольчатые NA4900; сферические роликовые 22200.
+    /// </summary>
     public static IReadOnlyList<BearingSize> Bearings { get; } = new[]
     {
         B("204", 20, 47, 14, 12.7, 6.2), B("205", 25, 52, 15, 14.0, 6.95), B("206", 30, 62, 16, 19.5, 10.0),
@@ -53,7 +56,36 @@ public static class ShaftStandards
         T("7208", 40, 80, 19.75, 58.3, 40.0, 0.38, 1.56), T("7209", 45, 85, 20.75, 62.7, 50.0, 0.41, 1.45),
         T("7210", 50, 90, 21.75, 70.4, 55.0, 0.37, 1.60), T("7211", 55, 100, 22.75, 84.2, 61.0, 0.41, 1.46),
         T("7212", 60, 110, 23.75, 91.3, 75.0, 0.35, 1.71),
+        // Шариковые радиальные: особо лёгкая серия 100 и тяжёлая 400 (ГОСТ 8338).
+        B("104", 20, 42, 12, 9.36, 4.5), B("105", 25, 47, 12, 11.2, 5.6), B("106", 30, 55, 13, 13.3, 6.8), B("107", 35, 62, 14, 15.9, 8.5),
+        B("108", 40, 68, 15, 16.8, 9.3), B("109", 45, 75, 16, 21.2, 12.2), B("110", 50, 80, 16, 21.6, 13.2), B("111", 55, 90, 18, 28.1, 17.0),
+        B("112", 60, 95, 18, 29.6, 18.3), B("113", 65, 100, 18, 30.7, 19.6), B("114", 70, 110, 20, 37.7, 24.5), B("115", 75, 115, 20, 39.7, 26.0),
+        B("116", 80, 125, 22, 47.7, 31.5),
+        B("405", 25, 80, 21, 36.4, 20.4), B("406", 30, 90, 23, 47.0, 26.7), B("407", 35, 100, 25, 55.3, 31.0), B("408", 40, 110, 27, 63.7, 36.5),
+        B("409", 45, 120, 29, 76.1, 45.5), B("410", 50, 130, 31, 87.1, 52.0), B("411", 55, 140, 33, 100.0, 63.0), B("412", 60, 150, 35, 108.0, 70.0),
+        B("413", 65, 160, 37, 119.0, 78.1),
+        // Роликовые радиальные с короткими цилиндрическими роликами, бортики на наружном кольце (NU, ГОСТ 8328: 32200, 32300).
+        R("NU204", 20, 47, 14, 25.1, 22.0), R("NU205", 25, 52, 15, 28.6, 27.0), R("NU206", 30, 62, 16, 38.0, 36.0), R("NU207", 35, 72, 17, 48.4, 48.0),
+        R("NU208", 40, 80, 18, 53.9, 53.0), R("NU209", 45, 85, 19, 60.5, 64.0), R("NU210", 50, 90, 20, 64.4, 69.5), R("NU211", 55, 100, 21, 84.2, 95.0),
+        R("NU212", 60, 110, 22, 93.5, 102.0), R("NU213", 65, 120, 23, 106.0, 118.0), R("NU214", 70, 125, 24, 119.0, 137.0),
+        R("NU215", 75, 130, 25, 130.0, 156.0), R("NU216", 80, 140, 26, 138.0, 166.0),
+        R("NU304", 20, 52, 15, 35.5, 26.0), R("NU305", 25, 62, 17, 46.5, 36.5), R("NU306", 30, 72, 19, 58.5, 48.0), R("NU307", 35, 80, 21, 75.0, 63.0),
+        R("NU308", 40, 90, 23, 93.0, 78.0), R("NU309", 45, 100, 25, 112.0, 100.0), R("NU310", 50, 110, 27, 127.0, 112.0),
+        R("NU311", 55, 120, 29, 156.0, 143.0), R("NU312", 60, 130, 31, 165.0, 150.0), R("NU313", 65, 140, 33, 194.0, 180.0), R("NU314", 70, 150, 35, 216.0, 200.0),
+        // Игольчатые с внутренним кольцом (NA4900, ГОСТ 4657: 4074100).
+        N("NA4904", 20, 37, 17, 21.0, 25.0), N("NA4905", 25, 42, 17, 24.2, 32.0), N("NA4906", 30, 47, 17, 25.1, 34.5), N("NA4907", 35, 55, 20, 31.9, 48.0),
+        N("NA4908", 40, 62, 22, 42.9, 64.0), N("NA4909", 45, 68, 22, 44.6, 69.5), N("NA4910", 50, 72, 22, 46.8, 75.0), N("NA4911", 55, 80, 25, 57.2, 90.0),
+        N("NA4912", 60, 85, 25, 59.4, 96.5),
+        // Роликовые сферические двухрядные (22200, ГОСТ 5721: 3500): e — по каталогу, Y1 = 0.675/e, Y2 = 1.005/e.
+        S("22205", 25, 52, 18, 49.0, 44.0, 0.35), S("22206", 30, 62, 20, 64.0, 60.0, 0.31), S("22207", 35, 72, 23, 86.5, 85.0, 0.31),
+        S("22208", 40, 80, 23, 96.5, 90.0, 0.28), S("22209", 45, 85, 23, 102.0, 98.0, 0.26), S("22210", 50, 90, 23, 104.0, 108.0, 0.24),
+        S("22211", 55, 100, 25, 125.0, 127.0, 0.24), S("22212", 60, 110, 28, 156.0, 166.0, 0.24), S("22213", 65, 120, 31, 193.0, 216.0, 0.25),
+        S("22214", 70, 125, 31, 208.0, 228.0, 0.23),
     };
+
+    private static BearingSize R(string n, double d, double o, double b, double c, double c0) => new(n, BearingKind.CylindricalRoller, d, o, b, c * 1e3, c0 * 1e3);
+    private static BearingSize N(string n, double d, double o, double b, double c, double c0) => new(n, BearingKind.NeedleRoller, d, o, b, c * 1e3, c0 * 1e3);
+    private static BearingSize S(string n, double d, double o, double b, double c, double c0, double e) => new(n, BearingKind.SphericalRoller, d, o, b, c * 1e3, c0 * 1e3, e);
 
     private static BearingSize A12(string n, double d, double o, double b, double c, double c0) => new(n, BearingKind.AngularBall12, d, o, b, c * 1e3, c0 * 1e3);
     private static BearingSize A26(string n, double d, double o, double b, double c, double c0) => new(n, BearingKind.AngularBall26, d, o, b, c * 1e3, c0 * 1e3);
@@ -114,7 +146,12 @@ public static class ShaftStandards
                 double e = b.E > 0 ? b.E : 0.37, y = b.Y > 0 ? b.Y : 1.6;
                 return (e, 0.4, y, 10.0 / 3, 0.83);
             }
-            case BearingKind.CylindricalRoller: return (double.PositiveInfinity, 1, 0, 10.0 / 3, 0);
+            case BearingKind.CylindricalRoller or BearingKind.NeedleRoller: return (double.PositiveInfinity, 1, 0, 10.0 / 3, 0);
+            case BearingKind.SphericalRoller:
+            {
+                double e = b.E > 0 ? b.E : 0.3;
+                return (e, 0.67, 1.005 / e, 10.0 / 3, 0);
+            }
             default:
             {
                 var (e, y) = BallFactors(fa, b.C0);
@@ -129,8 +166,65 @@ public static class ShaftStandards
         BearingKind.BallRadial => 0.005,
         BearingKind.AngularBall12 or BearingKind.AngularBall26 => 0.0017,
         BearingKind.TaperedRoller => 0.0016,
+        BearingKind.NeedleRoller => 0.001,
+        BearingKind.SphericalRoller => 0.035,
         _ => 0.0025,
     };
+
+    /// <summary>
+    /// Условное допускаемое давление на шлицах по износу σусл при базе 10⁸ циклов, Па — по твёрдости рабочих поверхностей
+    /// (ГОСТ 21425, упрощённо: HRC 30 — 80 МПа … HRC 60 — 180 МПа, линейно).
+    /// </summary>
+    public static double SplineWearPressure(double hrc) => (80 + (Math.Clamp(hrc, 20, 65) - 30) * 100.0 / 30) * 1e6;
+
+    /// <summary>Сферический роликовый при Fa/Fr ≤ e: X = 1, Y1 = 0.675/e (e = 1.5·tg α).</summary>
+    public static double SphericalY1(double e) => 0.675 / e;
+
+    /// <summary>Осевую силу подшипник не воспринимает (цилиндрический с бортами на одном кольце, игольчатый).</summary>
+    public static bool NoAxial(BearingKind k) => k is BearingKind.CylindricalRoller or BearingKind.NeedleRoller;
+
+    /// <summary>
+    /// Радиальная жёсткость подшипника (секущая) при нагрузке Fr, Н/м — по формулам Пальмгрена:
+    /// шариковые δr = 0.002/cos α·(Q²/Dw)^(1/3), Q = 5·Fr/(z·cos α); роликовые δr = 0.0006/cos α·Q^0.9/l^0.8,
+    /// Q = 4.6·Fr/(z·cos α) (δ в мм, Q в Н, размеры в мм). Размеры тел качения и их число оцениваются по d, D, B
+    /// подшипника (из каталога по обозначению, иначе — по диаметру вала: D ≈ 1.8·d, B ≈ 0.4·d).
+    /// Заданная жёсткость <see cref="ShaftBearing.Stiffness"/> имеет приоритет.
+    /// </summary>
+    public static double RadialStiffness(ShaftBearing b, double fr, double shaftDiameter)
+    {
+        if (b.Stiffness > 0) return b.Stiffness;
+        var size = Bearings.FirstOrDefault(x => x.Designation == b.Designation);
+        double d = size?.D ?? shaftDiameter * 1e3, outer = size?.OuterD ?? 1.8 * d, width = size?.B ?? 0.4 * d;
+        double dm = (d + outer) / 2;
+        double alpha = b.Kind switch
+        {
+            BearingKind.AngularBall12 => 12, BearingKind.AngularBall26 => 26,
+            BearingKind.TaperedRoller => Math.Atan((b.E > 0 ? b.E : 0.37) / 1.5) * 180 / Math.PI,
+            BearingKind.SphericalRoller => Math.Atan((b.E > 0 ? b.E : 0.3) / 1.5) * 180 / Math.PI,
+            _ => 0,
+        } * Math.PI / 180;
+        double cos = Math.Cos(alpha);
+        fr = Math.Max(fr, 50);   // без нагрузки — жёсткость при малой нагрузке, а не ноль
+        bool ball = b.Kind is BearingKind.BallRadial or BearingKind.AngularBall12 or BearingKind.AngularBall26;
+        double deltaMm;
+        if (ball)
+        {
+            double dw = 0.3 * (outer - d);
+            int z = Math.Max(6, (int)(Math.PI * dm / (1.3 * dw)));
+            double q = 5 * fr / (z * cos);
+            deltaMm = 0.002 / cos * Math.Cbrt(q * q / dw);
+        }
+        else
+        {
+            double dw = (b.Kind == BearingKind.NeedleRoller ? 0.18 : 0.25) * (outer - d);
+            int z = Math.Max(8, (int)(Math.PI * dm / (1.3 * dw)));
+            int rows = b.Kind == BearingKind.SphericalRoller ? 2 : 1;
+            double l = (b.Kind == BearingKind.NeedleRoller ? 0.85 : 0.6) * width / rows;
+            double q = 4.6 * fr / (z * rows * cos);
+            deltaMm = 0.0006 / cos * Math.Pow(q, 0.9) / Math.Pow(l, 0.8);
+        }
+        return fr / (deltaMm * 1e-3);
+    }
 
     public static string KindName(BearingKind k) => k switch
     {
@@ -138,6 +232,8 @@ public static class ShaftStandards
         BearingKind.CylindricalRoller => "роликовый цилиндрический",
         BearingKind.AngularBall12 => "шариковый радиально-упорный 12°",
         BearingKind.AngularBall26 => "шариковый радиально-упорный 26°",
+        BearingKind.NeedleRoller => "роликовый игольчатый",
+        BearingKind.SphericalRoller => "роликовый сферический",
         _ => "роликовый конический",
     };
 
