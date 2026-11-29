@@ -111,6 +111,8 @@ public static class Icons
     public static readonly IconLayer[] PointLoad = { L("M11,2 L13,2 L13,9 L11,9 Z M7.5,9 L16.5,9 L12,14 Z", Tone.Load), L("M2,15.5 L22,15.5 L22,18 L2,18 Z", Tone.Base) };
     /// <summary>Распределённая нагрузка.</summary>
     public static readonly IconLayer[] DistributedLoad = { L("M3,3 L21,3 L21,4.5 L3,4.5 Z M4.25,4.5 L5.75,4.5 L5.75,9 L4.25,9 Z M2.5,9 L7.5,9 L5,12.5 Z M11.25,4.5 L12.75,4.5 L12.75,9 L11.25,9 Z M9.5,9 L14.5,9 L12,12.5 Z M18.25,4.5 L19.75,4.5 L19.75,9 L18.25,9 Z M16.5,9 L21.5,9 L19,12.5 Z", Tone.Load), L("M2,14.5 L22,14.5 L22,17 L2,17 Z", Tone.Base) };
+    /// <summary>Отчёт PDF.</summary>
+    public static readonly IconLayer[] Report = { L("M19 3H5C3.9 3 3 3.9 3 5V19C3 20.1 3.9 21 5 21H19C20.1 21 21 20.1 21 19V5C21 3.9 20.1 3 19 3M9.5 11.5C9.5 12.3 8.8 13 8 13H7V15H5.5V9H8C8.8 9 9.5 9.7 9.5 10.5V11.5M14.5 13.5C14.5 14.3 13.8 15 13 15H10.5V9H13C13.8 9 14.5 9.7 14.5 10.5V13.5M18.5 10.5H17V11.5H18.5V13H17V15H15.5V9H18.5V10.5M12 10.5H13V13.5H12V10.5M7 10.5H8V11.5H7V10.5Z", Tone.Danger) };
     /// <summary>Огибающая эпюр.</summary>
     public static readonly IconLayer[] EnvelopeIcon = { L("M2,11.25 L22,11.25 L22,12.75 L2,12.75 Z", Tone.Base), L("M3,11.25 Q12,-2 21,11.25 Z", Tone.Accent), L("M3,12.75 Q12,21 21,12.75 L19.5,12.75 Q12,18.5 4.5,12.75 Z", Tone.Load) };
     /// <summary>Массив копий.</summary>

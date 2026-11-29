@@ -22,7 +22,7 @@ public sealed partial class SchemeView
 
         if (ShowGrid) DrawGrid(ctx);
 
-        var result = _doc.ActiveResult;
+        var result = ActiveResult;
         if (result is not null && View is ResultView.N or ResultView.Q or ResultView.M)
         {
             if (ShowEnvelope && _doc.Result is { } all) DrawEnvelope(ctx, all);
@@ -32,7 +32,7 @@ public sealed partial class SchemeView
         if (View == ResultView.Buckling) DrawBuckling(ctx);
 
         // Подсветка под курсором для активного инструмента
-        var hover = Settings.Tool switch
+        var hover = PrintMode ? null : Settings.Tool switch
         {
             Tool.Select or Tool.Delete => HitTest(_mouse),
             Tool.Hinge or Tool.PointLoad or Tool.DistributedLoad => NearestBar(_mouse, 8) is { } hb ? new Selection.BarSel(hb.bar.Id) : null,
@@ -44,7 +44,7 @@ public sealed partial class SchemeView
         foreach (var bar in bars)
         {
             var (a, b) = BarScreen(bar);
-            if (_doc.IsBarSelected(bar.Id)) ctx.DrawLine(SelPen, a, b);
+            if (!PrintMode && _doc.IsBarSelected(bar.Id)) ctx.DrawLine(SelPen, a, b);
             else if (hover is Selection.BarSel hbar && hbar.Id == bar.Id) ctx.DrawLine(HoverPen, a, b);
             ctx.DrawLine(BarPen, a, b);
         }
@@ -58,11 +58,11 @@ public sealed partial class SchemeView
         foreach (var n in m.Nodes)
         {
             var p = ToScreen(n.X, n.Y);
-            bool sel = _doc.IsNodeSelected(n.Id);
+            bool sel = !PrintMode && _doc.IsNodeSelected(n.Id);
             bool hov = hover is Selection.NodeSel hn2 && hn2.Id == n.Id;
             if (sel || hov) ctx.DrawEllipse(null, sel ? SelPen : HoverPen, p, 7, 7);
-            ctx.FillRectangle(Palette.Bar, new Rect(p.X - 2.5, p.Y - 2.5, 5, 5));
-            if (ShowNodeIds) Text(ctx, n.Id.ToString(CultureInfo.InvariantCulture), p + new Point(5, -16), 10, Palette.NodeId);
+            ctx.FillRectangle(C.Bar, new Rect(p.X - 2.5, p.Y - 2.5, 5, 5));
+            if (ShowNodeIds) Text(ctx, n.Id.ToString(CultureInfo.InvariantCulture), p + new Point(5, -16), 10, C.NodeId);
         }
 
         if (ShowBarIds)
@@ -72,7 +72,7 @@ public sealed partial class SchemeView
                 var mid = (a + b) / 2;
                 var label = Measure(bar.Id.ToString(CultureInfo.InvariantCulture), 10);
                 var r = new Rect(mid.X - label.Width / 2 - 3, mid.Y - label.Height / 2 - 1, label.Width + 6, label.Height + 2);
-                ctx.DrawRectangle(Palette.SymbolFill, ThinPen, r);
+                ctx.DrawRectangle(C.SymbolFill, ThinPen, r);
                 ctx.DrawText(label, new Point(r.X + 3, r.Y + 1));
             }
 
@@ -99,7 +99,7 @@ public sealed partial class SchemeView
         if (_boxStart is { } bs && _panStart is null)
         {
             bool crossing = _mouse.X < bs.X;
-            var color = crossing ? Palette.Reaction : Palette.Preview;
+            var color = crossing ? C.Reaction : C.Preview;
             var pen = new Pen(new SolidColorBrush(color), 1, crossing ? new DashStyle(new double[] { 4, 3 }, 0) : null);
             ctx.DrawRectangle(new SolidColorBrush(Color.FromArgb(30, color.R, color.G, color.B)), pen, new Rect(bs, _mouse).Normalize());
         }
@@ -131,8 +131,8 @@ public sealed partial class SchemeView
         double len = Dist(a, b);
         if (len < 1) return;
         var dir = (b - a) / len;
-        if (bar.StartHinge) ctx.DrawEllipse(Palette.SymbolFill, ThinPen, a + dir * 8, 3.5, 3.5);
-        if (bar.EndHinge) ctx.DrawEllipse(Palette.SymbolFill, ThinPen, b - dir * 8, 3.5, 3.5);
+        if (bar.StartHinge) ctx.DrawEllipse(C.SymbolFill, ThinPen, a + dir * 8, 3.5, 3.5);
+        if (bar.EndHinge) ctx.DrawEllipse(C.SymbolFill, ThinPen, b - dir * 8, 3.5, 3.5);
     }
 
     private void DrawSupport(DrawingContext ctx, Support s)
@@ -157,7 +157,7 @@ public sealed partial class SchemeView
         if (pinned || roller)
         {
             var tri = Poly(true, P(0, 0), P(-8, 14), P(8, 14));
-            ctx.DrawGeometry(Palette.SymbolFill, ThinPen, tri);
+            ctx.DrawGeometry(C.SymbolFill, ThinPen, tri);
             if (roller) { ctx.DrawLine(ThinPen, P(-11, 17), P(11, 17)); Ground(20, 11); }
             else Ground(14, 11);
         }
@@ -169,15 +169,15 @@ public sealed partial class SchemeView
         else if (slider)
         {
             ctx.DrawLine(ThickPen, P(-10, 0), P(10, 0));
-            ctx.DrawEllipse(Palette.SymbolFill, ThinPen, P(-5, 4), 3, 3);
-            ctx.DrawEllipse(Palette.SymbolFill, ThinPen, P(5, 4), 3, 3);
+            ctx.DrawEllipse(C.SymbolFill, ThinPen, P(-5, 4), 3, 3);
+            ctx.DrawEllipse(C.SymbolFill, ThinPen, P(5, 4), 3, 3);
             Ground(7, 11);
         }
         else
         {
             // Нестандартный набор связей: отдельные опорные стержни.
-            if (s.FixY) { ctx.DrawLine(ThinPen, P(0, 0), P(0, 16)); ctx.DrawEllipse(Palette.SymbolFill, ThinPen, P(0, 16), 2.5, 2.5); }
-            if (s.FixX) { ctx.DrawLine(ThinPen, P(0, 0), P(-16, 0)); ctx.DrawEllipse(Palette.SymbolFill, ThinPen, P(-16, 0), 2.5, 2.5); }
+            if (s.FixY) { ctx.DrawLine(ThinPen, P(0, 0), P(0, 16)); ctx.DrawEllipse(C.SymbolFill, ThinPen, P(0, 16), 2.5, 2.5); }
+            if (s.FixX) { ctx.DrawLine(ThinPen, P(0, 0), P(-16, 0)); ctx.DrawEllipse(C.SymbolFill, ThinPen, P(-16, 0), 2.5, 2.5); }
             if (s.FixRz) ctx.DrawRectangle(null, ThinPen, new Rect(p.X - 5, p.Y - 5, 10, 10));
         }
 
@@ -198,8 +198,8 @@ public sealed partial class SchemeView
 
     private void DrawLoads(DrawingContext ctx)
     {
-        var lc = _doc!.ActiveLoadCase;
-        if (lc is null) return;
+        var lc = ActiveLoadCase;
+        if (lc is null || _doc is null) return;
         var m = _doc.Model;
         double qMax = lc.Loads.OfType<BarDistributedLoad>().Select(d => Math.Max(Math.Abs(d.Q1), Math.Abs(d.Q2))).DefaultIfEmpty(1).Max();
         if (qMax == 0) qMax = 1;
@@ -330,9 +330,9 @@ public sealed partial class SchemeView
         return g;
     }
 
-    private static FormattedText Measure(string text, double size, IBrush? brush = null) =>
-        new(text, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, Font, size, brush ?? Palette.Text);
+    private FormattedText Measure(string text, double size, IBrush? brush = null) =>
+        new(text, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, Font, size, brush ?? C.Text);
 
-    private static void Text(DrawingContext ctx, string text, Point at, double size, IBrush brush) =>
+    private void Text(DrawingContext ctx, string text, Point at, double size, IBrush brush) =>
         ctx.DrawText(Measure(text, size, brush), at);
 }

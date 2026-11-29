@@ -51,14 +51,14 @@ public sealed partial class SchemeView
                 // Ферменный стержень: цвет по знаку (синий — растяжение, красный — сжатие) и значение.
                 double n = br.Evaluate(Quantity.N, br.Length / 2);
                 if (Math.Abs(n) < 1e-6 * max) continue;
-                var c = n > 0 ? Palette.Tension : Palette.Compression;
+                var c = n > 0 ? C.Tension : C.Compression;
                 ctx.DrawLine(new Pen(new SolidColorBrush(Color.FromArgb(170, c.R, c.G, c.B)), 6), a, b2);
                 double lenN = Dist(a, b2);
                 var dirN = lenN > 0 ? (b2 - a) / lenN : new Point(1, 0);
                 var mid = (a + b2) / 2 + new Point(-br.Sin, -br.Cos) * 12 + dirN * Math.Min(28, lenN / 4);
                 var ftN = Measure(Units.Short(n / Units.kN), 11, new SolidColorBrush(c));
                 var posN = mid - new Point(ftN.Width / 2, ftN.Height / 2);
-                ctx.FillRectangle(Palette.LabelBack, new Rect(posN, new Size(ftN.Width, ftN.Height)));
+                ctx.FillRectangle(C.LabelBack, new Rect(posN, new Size(ftN.Width, ftN.Height)));
                 ctx.DrawText(ftN, posN);
                 continue;
             }
@@ -96,7 +96,7 @@ public sealed partial class SchemeView
                 var rect = new Rect(pos, new Size(ft.Width, ft.Height));
                 if (placed.Any(r => r.Intersects(rect))) continue;
                 placed.Add(rect);
-                ctx.FillRectangle(Palette.LabelBack, rect);
+                ctx.FillRectangle(C.LabelBack, rect);
                 ctx.DrawText(ft, pos);
             }
         }
@@ -172,7 +172,7 @@ public sealed partial class SchemeView
                 var rect = new Rect(pos, new Size(ft.Width, ft.Height));
                 if (placed.Any(r => r.Intersects(rect))) continue;
                 placed.Add(rect);
-                ctx.FillRectangle(Palette.LabelBack, rect);
+                ctx.FillRectangle(C.LabelBack, rect);
                 ctx.DrawText(ft, pos);
             }
         }
@@ -180,14 +180,14 @@ public sealed partial class SchemeView
         _legendExtra = $"Огибающая {View} по всем загружениям и сочетаниям, {unit}: max {Units.Short(gMax / Units.kN)}, min {Units.Short(gMin / Units.kN)} (min — штрихом)";
     }
 
-    private static readonly IPen BucklingPen = new Pen(new SolidColorBrush(Palette.BucklingMode), 2, new DashStyle(new double[] { 6, 3 }, 0));
+    private IPen BucklingPen => C.BucklingPen;
 
     /// <summary>Форма потери устойчивости активного загружения и λкр в легенде.</summary>
     private void DrawBuckling(DrawingContext ctx)
     {
         var doc = _doc!;
         if (doc.IsStabilityCalculating) { _legendExtra = "Устойчивость: идёт расчёт…"; return; }
-        var st = doc.ActiveStability;
+        var st = ActiveStability;
         if (st is null) { _legendExtra = doc.StabilityError ?? "Устойчивость: нет результата (расчёт не выполнен)"; return; }
         if (st.CriticalFactor is not { } lambda)
         {
@@ -216,10 +216,10 @@ public sealed partial class SchemeView
             if (bar is null) continue;
             var (a, e) = BarScreen(bar);
             double k = b.Utilization;
-            var c = b.Status == Core.Design.StrengthStatus.NoData ? Palette.StressNoData
-                : k > 1 ? Palette.StressBad
-                : k > 0.7 ? Palette.StressHigh
-                : Palette.StressOk;
+            var c = b.Status == Core.Design.StrengthStatus.NoData ? C.StressNoData
+                : k > 1 ? C.StressBad
+                : k > 0.7 ? C.StressHigh
+                : C.StressOk;
             ctx.DrawLine(new Pen(new SolidColorBrush(Color.FromArgb(140, c.R, c.G, c.B)), 9), a, e);
             string label = b.Status == Core.Design.StrengthStatus.NoData ? "нет данных" : k.ToString("F2", CultureInfo.InvariantCulture);
             double len = Dist(a, e);
@@ -228,7 +228,7 @@ public sealed partial class SchemeView
             if (nrm.Y > 0) nrm = -nrm;
             var ft = Measure(label, 11, new SolidColorBrush(c));
             var at = (a + e) / 2 + nrm * 24 + dir * 18 - new Point(ft.Width / 2, ft.Height / 2);
-            ctx.FillRectangle(Palette.LabelBack, new Rect(at, new Size(ft.Width, ft.Height)));
+            ctx.FillRectangle(C.LabelBack, new Rect(at, new Size(ft.Width, ft.Height)));
             ctx.DrawText(ft, at);
         }
         var worst = list.Where(b => b.Status != Core.Design.StrengthStatus.NoData).OrderByDescending(b => b.Utilization).FirstOrDefault();
@@ -303,10 +303,11 @@ public sealed partial class SchemeView
     private void DrawLegend(DrawingContext ctx, LoadCaseResult? result)
     {
         if (_doc is null) return;
-        string caseName = _doc.ActiveKey > 0
-            ? _doc.Model.LoadCases.FirstOrDefault(c => c.Id == _doc.ActiveKey)?.Name ?? ""
-            : "Сочетание: " + (_doc.Model.Combinations.FirstOrDefault(c => c.Id == -_doc.ActiveKey)?.Name ?? "");
-        if (_doc.ActiveLoadCase?.SelfWeight == true) caseName += "  + собственный вес";
+        string caseName = ActiveKey > 0
+            ? _doc.Model.LoadCases.FirstOrDefault(c => c.Id == ActiveKey)?.Name ?? ""
+            : "Сочетание: " + (_doc.Model.Combinations.FirstOrDefault(c => c.Id == -ActiveKey)?.Name ?? "");
+        if (ShowEnvelope && View is ResultView.N or ResultView.Q or ResultView.M) caseName = "Все загружения и сочетания";
+        else if (ActiveLoadCase?.SelfWeight == true) caseName += "  + собственный вес";
         var lines = new List<string> { caseName };
         if (View != ResultView.None && _legendExtra is not null) lines.Add(_legendExtra);
         if (ShowReactions && result is not null) lines.Add("Реакции — зелёным, кН / кН·м");
@@ -315,7 +316,7 @@ public sealed partial class SchemeView
         foreach (var line in lines)
         {
             var ft = Measure(line, 12);
-            ctx.FillRectangle(Palette.LabelBack, new Rect(6, y, ft.Width + 8, ft.Height + 2));
+            ctx.FillRectangle(C.LabelBack, new Rect(6, y, ft.Width + 8, ft.Height + 2));
             ctx.DrawText(ft, new Point(10, y + 1));
             y += ft.Height + 3;
         }

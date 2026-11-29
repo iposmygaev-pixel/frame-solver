@@ -16,27 +16,28 @@ namespace Sopromat.App.Editor;
 public sealed partial class SchemeView : Control
 {
     // ---- Оформление: только функциональные цвета ----
-    private static readonly IBrush Back = Palette.ViewBackground;
-    private static readonly IPen GridPen = new Pen(new SolidColorBrush(Palette.Grid), 1);
-    private static readonly IPen AxisPen = new Pen(new SolidColorBrush(Palette.Axis), 1);
-    private static readonly IPen BarPen = new Pen(Palette.Bar, 2.2);
-    private static readonly IPen SelPen = new Pen(new SolidColorBrush(Palette.Selection), 4);
-    private static readonly IPen HoverPen = new Pen(new SolidColorBrush(Palette.Hover), 6);
-    private static readonly IPen ThinPen = new Pen(Palette.Symbol, 1);
-    private static readonly IPen ThickPen = new Pen(Palette.Symbol, 3);
-    private static readonly IBrush LoadBrush = new SolidColorBrush(Palette.Load);
-    private static readonly IPen LoadPen = new Pen(LoadBrush, 1.4);
-    private static readonly IBrush ReactBrush = new SolidColorBrush(Palette.Reaction);
-    private static readonly IPen ReactPen = new Pen(ReactBrush, 1.6);
-    private static readonly IPen PreviewPen = new Pen(new SolidColorBrush(Palette.Preview), 1.5, new DashStyle(new double[] { 4, 3 }, 0));
-    private static readonly IPen DeformPen = new Pen(new SolidColorBrush(Palette.Deformed), 1.8, new DashStyle(new double[] { 5, 3 }, 0));
+    private SchemeColors C => PrintMode ? SchemeColors.Print : SchemeColors.Screen;
+    private IBrush Back => C.ViewBackground;
+    private IPen GridPen => C.GridPen;
+    private IPen AxisPen => C.AxisPen;
+    private IPen BarPen => C.BarPen;
+    private IPen SelPen => C.SelPen;
+    private IPen HoverPen => C.HoverPen;
+    private IPen ThinPen => C.ThinPen;
+    private IPen ThickPen => C.ThickPen;
+    private IBrush LoadBrush => C.LoadBrush;
+    private IPen LoadPen => C.LoadPen;
+    private IBrush ReactBrush => C.ReactBrush;
+    private IPen ReactPen => C.ReactPen;
+    private IPen PreviewPen => C.PreviewPen;
+    private IPen DeformPen => C.DeformPen;
     private static readonly Typeface Font = new(FontFamily.Default);
 
-    private static readonly Dictionary<ResultView, (Color color, string unit)> DiagramStyle = new()
+    private Dictionary<ResultView, (Color color, string unit)> DiagramStyle => new()
     {
-        [ResultView.N] = (Palette.DiagramN, "кН"),
-        [ResultView.Q] = (Palette.DiagramQ, "кН"),
-        [ResultView.M] = (Palette.DiagramM, "кН·м"),
+        [ResultView.N] = (C.DiagramN, "кН"),
+        [ResultView.Q] = (C.DiagramQ, "кН"),
+        [ResultView.M] = (C.DiagramM, "кН·м"),
     };
 
     private EditorDocument? _doc;
@@ -63,6 +64,18 @@ public sealed partial class SchemeView : Control
     public bool ShowNodeIds { get; set; } = true;
     public bool ShowBarIds { get; set; } = true;
     public bool ShowGrid { get; set; } = true;
+    /// <summary>Светлая палитра для отчёта; без подсветки выделения и наведения.</summary>
+    public bool PrintMode { get; set; }
+    /// <summary>Показывать это загружение (id) или сочетание (−id) вместо активного в документе (для отчёта).</summary>
+    public int? CaseKey { get; set; }
+
+    private int ActiveKey => CaseKey ?? _doc!.ActiveKey;
+    private LoadCaseResult? ActiveResult => _doc!.Result is not { } r ? null
+        : ActiveKey > 0 ? r.LoadCases.FirstOrDefault(c => c.Id == ActiveKey)
+        : r.Combinations.FirstOrDefault(c => c.Id == -ActiveKey);
+    private LoadCase? ActiveLoadCase => ActiveKey > 0 ? Ix.LoadCases.GetValueOrDefault(ActiveKey) : null;
+    private Sopromat.Core.Analysis.StabilityResult? ActiveStability => _doc!.Stability.FirstOrDefault(s =>
+        ActiveKey > 0 ? !s.IsCombination && s.Id == ActiveKey : s.IsCombination && s.Id == -ActiveKey);
     /// <summary>Вместо эпюры текущего загружения — огибающая по всем загружениям и сочетаниям.</summary>
     public bool ShowEnvelope { get; set; }
     /// <summary>Множитель масштаба эпюр (кнопки «+»/«−»).</summary>

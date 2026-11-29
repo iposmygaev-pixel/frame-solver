@@ -149,6 +149,30 @@ public partial class MainWindow
         }
     }
 
+    /// <summary>Отчёт PDF: исходные данные, схемы с эпюрами, результаты, прочность, устойчивость.</summary>
+    private async Task ExportPdf()
+    {
+        if (_doc.IsCalculating || _doc.IsStabilityCalculating) { ShowMessage("Идёт расчёт — сформируйте отчёт после его завершения.", error: true); return; }
+        if (_doc.Result is null) { ShowMessage("Нет результатов: расчёт не выполнен. " + _doc.Error, error: true); return; }
+        string name = _doc.FilePath is null ? "Отчёт" : Path.GetFileName(_doc.FilePath).Replace(ProjectFile.Extension, "");
+        var file = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
+        {
+            Title = "Отчёт PDF", DefaultExtension = "pdf", SuggestedFileName = name + ".pdf",
+            FileTypeChoices = new[] { new FilePickerFileType("PDF") { Patterns = new[] { "*.pdf" } } },
+        });
+        if (file?.TryGetLocalPath() is not { } path) return;
+        try
+        {
+            using (var stream = File.Create(path))
+                Report.PdfReport.Write(stream, _doc, _doc.FilePath is null ? "Новый проект" : Path.GetFileName(_doc.FilePath));
+            ShowMessage($"Отчёт сохранён: {path}");
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            ShowMessage($"Не удалось сохранить отчёт: {ex.Message}", error: true);
+        }
+    }
+
     private async Task ExportCsv()
     {
         if (_doc.IsCalculating) { ShowMessage("Идёт расчёт — повторите экспорт после его завершения.", error: true); return; }

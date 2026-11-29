@@ -161,6 +161,29 @@ public class UiTests
     }
 
     [AvaloniaFact]
+    public void PdfReport_IsGenerated()
+    {
+        var w = Open();
+        var doc = w.Document;
+        doc.LoadModel(Examples.PortalFrame());
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        while (doc.IsStabilityCalculating && sw.ElapsedMilliseconds < 20000) { Dispatcher.UIThread.RunJobs(); Thread.Sleep(5); }
+
+        var dir = Environment.GetEnvironmentVariable("SOPROMAT_SCREENSHOTS");
+        var path = Path.Combine(string.IsNullOrEmpty(dir) ? Path.GetTempPath() : dir, "report.pdf");
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        using (var stream = File.Create(path))
+            Sopromat.App.Report.PdfReport.Write(stream, doc, "Пример: рама");
+
+        var bytes = File.ReadAllBytes(path);
+        Assert.Equal("%PDF", System.Text.Encoding.ASCII.GetString(bytes, 0, 4));
+        Assert.True(bytes.Length > 50_000, $"Отчёт слишком мал: {bytes.Length} байт");
+        int pages = System.Text.RegularExpressions.Regex.Matches(System.Text.Encoding.Latin1.GetString(bytes), @"/Type\s*/Page\b").Count;
+        Assert.True(pages >= 4, $"Страниц: {pages}");
+        Assert.Null(doc.Error);   // формирование отчёта не меняет документ
+    }
+
+    [AvaloniaFact]
     public void Envelope_RendersForAllCases()
     {
         var w = Open();

@@ -34,6 +34,7 @@ public partial class MainWindow
                     Large("Рама", Icons.ExampleFrame, () => LoadExample("frame"), tip: "Пример: однопролётная рама"),
                     Large("Ферма", Icons.ExampleTruss, () => LoadExample("truss"), tip: "Пример: ферма с параллельными поясами")),
                 Group("Экспорт",
+                    Large("Отчёт PDF", Icons.Report, () => _ = ExportPdf(), tip: "Отчёт: исходные данные, эпюры, результаты, прочность, устойчивость"),
                     Large("CSV", Icons.Export, () => _ = ExportCsv(), tip: "Экспорт всех результатов в CSV для Excel")),
                 Group("Программа",
                     Large("Выход", Icons.Exit, Close))),
@@ -112,6 +113,7 @@ public partial class MainWindow
                     Large("Перемещения", Icons.Displacements, () => ShowPanel(PanelKey.Displacements), tip: "Таблица перемещений узлов"),
                     Large("Усилия", Icons.Table, () => ShowPanel(PanelKey.Forces), tip: "Таблица усилий в стержнях")),
                 Group("Экспорт",
+                    Large("Отчёт PDF", Icons.Report, () => _ = ExportPdf(), tip: "Отчёт: исходные данные, эпюры, результаты, прочность, устойчивость"),
                     Large("CSV", Icons.Export, () => _ = ExportCsv(), tip: "Экспорт всех результатов в CSV для Excel"))),
 
             Tab("Прочность",

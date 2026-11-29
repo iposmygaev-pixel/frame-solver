@@ -52,3 +52,82 @@ public static class Palette
     public static readonly Color StressNoData = Color.FromRgb(128, 136, 146);
     public static readonly Color BucklingMode = Color.FromRgb(232, 163, 61);
 }
+
+/// <summary>
+/// Набор цветов графического окна. <see cref="Screen"/> — тёмная тема интерфейса,
+/// <see cref="Print"/> — светлая для отчётов и печати.
+/// </summary>
+public sealed class SchemeColors
+{
+    public required IBrush ViewBackground { get; init; }
+    public required Color Grid { get; init; }
+    public required Color Axis { get; init; }
+    public required IBrush Bar { get; init; }
+    public required IBrush Symbol { get; init; }
+    public required IBrush SymbolFill { get; init; }
+    public required IBrush NodeId { get; init; }
+    public required IBrush LabelBack { get; init; }
+    public required IBrush Text { get; init; }
+    public required Color Selection { get; init; }
+    public required Color Hover { get; init; }
+    public required Color Load { get; init; }
+    public required Color Reaction { get; init; }
+    public required Color Preview { get; init; }
+    public required Color Deformed { get; init; }
+    public required Color DiagramN { get; init; }
+    public required Color DiagramQ { get; init; }
+    public required Color DiagramM { get; init; }
+    public required Color Tension { get; init; }
+    public required Color Compression { get; init; }
+    public required Color StressOk { get; init; }
+    public required Color StressHigh { get; init; }
+    public required Color StressBad { get; init; }
+    public required Color StressNoData { get; init; }
+    public required Color BucklingMode { get; init; }
+
+    // Производные перья и кисти (создаются один раз).
+    private IPen? _grid, _axis, _bar, _sel, _hover, _thin, _thick, _load, _react, _preview, _deform, _buckling;
+    private IBrush? _loadBrush, _reactBrush;
+    public IPen GridPen => _grid ??= new Pen(new SolidColorBrush(Grid), 1);
+    public IPen AxisPen => _axis ??= new Pen(new SolidColorBrush(Axis), 1);
+    public IPen BarPen => _bar ??= new Pen(Bar, 2.2);
+    public IPen SelPen => _sel ??= new Pen(new SolidColorBrush(Selection), 4);
+    public IPen HoverPen => _hover ??= new Pen(new SolidColorBrush(Hover), 6);
+    public IPen ThinPen => _thin ??= new Pen(Symbol, 1);
+    public IPen ThickPen => _thick ??= new Pen(Symbol, 3);
+    public IBrush LoadBrush => _loadBrush ??= new SolidColorBrush(Load);
+    public IPen LoadPen => _load ??= new Pen(LoadBrush, 1.4);
+    public IBrush ReactBrush => _reactBrush ??= new SolidColorBrush(Reaction);
+    public IPen ReactPen => _react ??= new Pen(ReactBrush, 1.6);
+    public IPen PreviewPen => _preview ??= new Pen(new SolidColorBrush(Preview), 1.5, new DashStyle(new double[] { 4, 3 }, 0));
+    public IPen DeformPen => _deform ??= new Pen(new SolidColorBrush(Deformed), 1.8, new DashStyle(new double[] { 5, 3 }, 0));
+    public IPen BucklingPen => _buckling ??= new Pen(new SolidColorBrush(BucklingMode), 2, new DashStyle(new double[] { 6, 3 }, 0));
+
+    private static SolidColorBrush B(byte r, byte g, byte b, byte a = 255) => new(Color.FromArgb(a, r, g, b));
+
+    public static SchemeColors Screen { get; } = new()
+    {
+        ViewBackground = Palette.ViewBackground, Grid = Palette.Grid, Axis = Palette.Axis, Bar = Palette.Bar,
+        Symbol = Palette.Symbol, SymbolFill = Palette.SymbolFill, NodeId = Palette.NodeId, LabelBack = Palette.LabelBack,
+        Text = Palette.Text, Selection = Palette.Selection, Hover = Palette.Hover, Load = Palette.Load,
+        Reaction = Palette.Reaction, Preview = Palette.Preview, Deformed = Palette.Deformed,
+        DiagramN = Palette.DiagramN, DiagramQ = Palette.DiagramQ, DiagramM = Palette.DiagramM,
+        Tension = Palette.Tension, Compression = Palette.Compression,
+        StressOk = Palette.StressOk, StressHigh = Palette.StressHigh, StressBad = Palette.StressBad, StressNoData = Palette.StressNoData,
+        BucklingMode = Palette.BucklingMode,
+    };
+
+    public static SchemeColors Print { get; } = new()
+    {
+        ViewBackground = Brushes.White, Grid = Color.FromArgb(40, 0, 0, 0), Axis = Color.FromArgb(70, 0, 0, 0),
+        Bar = B(25, 25, 25), Symbol = B(60, 60, 60), SymbolFill = Brushes.White, NodeId = B(110, 110, 110),
+        LabelBack = B(255, 255, 255, 225), Text = B(25, 25, 25),
+        Selection = Color.FromRgb(230, 120, 0), Hover = Color.FromArgb(100, 0, 90, 200),
+        Load = Color.FromRgb(190, 40, 40), Reaction = Color.FromRgb(40, 125, 50), Preview = Color.FromRgb(30, 95, 170),
+        Deformed = Color.FromRgb(30, 95, 170),
+        DiagramN = Color.FromRgb(120, 60, 160), DiagramQ = Color.FromRgb(40, 125, 50), DiagramM = Color.FromRgb(30, 95, 170),
+        Tension = Color.FromRgb(30, 95, 170), Compression = Color.FromRgb(190, 40, 40),
+        StressOk = Color.FromRgb(40, 140, 60), StressHigh = Color.FromRgb(210, 130, 0), StressBad = Color.FromRgb(190, 40, 40),
+        StressNoData = Color.FromRgb(128, 128, 128), BucklingMode = Color.FromRgb(210, 110, 0),
+    };
+}
