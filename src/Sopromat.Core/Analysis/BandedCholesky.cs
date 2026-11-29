@@ -11,6 +11,7 @@ internal sealed class BandedCholesky
     private readonly int _bw;
     private readonly double[] _a;      // _a[i * (_bw + 1) + (j - i + _bw)] = A[i, j], i - _bw ≤ j ≤ i
     private double[]? _original;       // A до разложения — для уточнения решения по невязке
+    private const int MaxRefinementEntries = 10_000_000;
     private bool _factored;
 
     public BandedCholesky(int n, int halfBandwidth)
@@ -41,7 +42,8 @@ internal sealed class BandedCholesky
     /// </summary>
     public void Factor(Action<int> onSingular)
     {
-        _original = (double[])_a.Clone();
+        // Копия для уточнения — пока она не тяжелее ~80 МБ (иначе решение без уточнения, как прямой Холецкий).
+        _original = _a.Length <= MaxRefinementEntries ? (double[])_a.Clone() : null;
         var diag = new double[_n];
         for (int i = 0; i < _n; i++) diag[i] = _a[Index(i, i)];
 
