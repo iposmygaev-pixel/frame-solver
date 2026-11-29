@@ -172,6 +172,37 @@ public class ShaftUiTests
     }
 
     [AvaloniaFact]
+    public void EveryTreeNode_OpensDetails_WithAllJointKindsAndBrokenModel()
+    {
+        var w = Open();
+        var doc = w.Document;
+        doc.Edit(s =>
+        {
+            s.Joints.Add(new ShaftJoint { Kind = JointKind.StraightSpline, Start = 0.01, Length = 0.03, Depth = 0.002 });
+            s.Joints.Add(new ShaftJoint { Kind = JointKind.InvoluteSpline, Start = 0.01, Length = 0.03, Depth = 0.002 });
+            s.Joints.Add(new ShaftJoint { Kind = JointKind.RingGroove, Start = 0.05, Width = 0.0019, Depth = 0.0015 });
+            s.Joints.Add(new ShaftJoint { Kind = JointKind.PressFit, Start = 0.1, Length = 0.04 });
+        });
+        void VisitAll(string state)
+        {
+            foreach (var key in UiTestsTree.All(w.ModelTree.Items).Select(i => (string)i.Tag!).ToList())
+            {
+                w.SelectItem(key);
+                Dispatcher.UIThread.RunJobs();
+                Assert.NotNull(w.DetailsPanel.Content);
+                Assert.False(string.IsNullOrWhiteSpace(w.DetailsCaption.Text), $"{state}: {key}");
+            }
+        }
+        VisitAll("рассчитан");
+        // Модель с ошибкой (моменты не уравновешены) — узлы результатов должны показывать причину, а не падать.
+        doc.Edit(s => s.Loads.Add(new ShaftLoad { X = 0.05, T = 1000 }));
+        Assert.NotNull(doc.Error);
+        VisitAll("ошибка");
+        doc.Undo();
+        Assert.Null(doc.Error);
+    }
+
+    [AvaloniaFact]
     public void ClickOnDrawing_SelectsElementOfOpenBranch_AndHighlightsIt()
     {
         var w = Open();

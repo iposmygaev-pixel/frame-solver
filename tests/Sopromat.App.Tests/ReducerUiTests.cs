@@ -146,6 +146,57 @@ public class ReducerKindsUiTests
         }
     }
 
+    [AvaloniaTheory]
+    [InlineData(StageKind.Cylindrical)] [InlineData(StageKind.Bevel)] [InlineData(StageKind.Worm)]
+    public void EveryTreeNode_OpensDetails_AndFixKeepsGeometry(StageKind kind)
+    {
+        var w = new ReducerWindow(ReducerAnalysis.Example(kind)) { Width = 1400, Height = 900 };
+        w.Show();
+        Dispatcher.UIThread.RunJobs();
+        var keys = UiTestsTree.All(w.ModelTree.Items).Select(i => (string)i.Tag!).ToList();
+        Assert.Contains("torsion", keys);
+        foreach (var key in keys)
+        {
+            w.Outline.Select(key, silent: false);
+            Dispatcher.UIThread.RunJobs();
+            Assert.False(string.IsNullOrWhiteSpace(w.DetailsCaption.Text), key);
+            Assert.NotNull(w.DetailsPanel.Content);
+        }
+        // Вал редуктора — действие «Эскиз DXF…» в подробностях.
+        w.Outline.Select("shaft:0", silent: false);
+        Assert.Contains(((Control)w.DetailsPanel.Content!).GetLogicalDescendantsOfButtons(), b => (string)b.Content! == "Эскиз DXF…");
+
+        // Фиксация подобранной геометрии не меняет передачу (у червячной — вместе со смещением x).
+        var g = w.Document.Result!.Gears[0];
+        w.Outline.Select("stage:0", silent: false);
+        var fix = ((Control)w.DetailsPanel.Content!).GetLogicalDescendantsOfButtons().First(b => (string)b.Content! == "Зафиксировать подобранную");
+        fix.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+        var f = w.Document.Result!.Gears[0];
+        Assert.False(f.Designed);
+        Assert.Equal(g.Aw, f.Aw, 6);
+        Assert.Equal(g.D2, f.D2, 6);
+        Assert.Equal(g.Ok, f.Ok);
+        Assert.Null(w.Document.Error);
+    }
+
+    [AvaloniaFact]
+    public void StageKind_CyclesThroughAllKinds_WithoutErrors()
+    {
+        var w = new ReducerWindow(ReducerAnalysis.Example(2)) { Width = 1400, Height = 900 };
+        w.Show();
+        Dispatcher.UIThread.RunJobs();
+        foreach (int kind in new[] { 1, 2, 0, 2, 1, 0 })
+        {
+            w.Outline.Select("stage:0", silent: false);
+            ModelTreeTests.ChooseIn((Control)w.DetailsPanel.Content!, "Вид передачи", kind);
+            Assert.Equal((StageKind)kind, w.Document.Reducer.Stages[0].Kind);
+            Assert.Null(w.Document.Error);
+            Assert.NotNull(w.Document.Result!.Torsion);
+        }
+        w.Document.Undo();
+        Assert.Equal(StageKind.Bevel, w.Document.Reducer.Stages[0].Kind);
+    }
+
     [AvaloniaFact]
     public void ChangingStageKind_RebuildsShafts()
     {
