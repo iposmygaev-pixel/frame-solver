@@ -148,7 +148,10 @@ public static class StaticAnalysis
             }
 
             var eq = Equilibrium(loads, nodeById, elements, localLoads, reactions);
-            double scale = Math.Max(1, loads.Count == 0 ? 1 : reactions.Sum(r => Math.Abs(r.Rx) + Math.Abs(r.Ry)));
+            // Масштаб невязки — наибольшие силы в схеме: и реакции, и усилия в стержнях (у длинных ферм пояса
+            // нагружены в сотни раз сильнее опор, и округление считается от них).
+            double internalMax = bars.Values.Count == 0 ? 0 : bars.Values.Max(b => Math.Max(Math.Abs(b.Start.N) + Math.Abs(b.Start.Q), Math.Abs(b.End.N) + Math.Abs(b.End.Q)));
+            double scale = Math.Max(1, loads.Count == 0 ? 1 : Math.Max(reactions.Sum(r => Math.Abs(r.Rx) + Math.Abs(r.Ry)), internalMax));
             if (Math.Abs(eq.Fx) + Math.Abs(eq.Fy) > 1e-6 * scale)
                 warnings.Add($"«{name}»: невязка равновесия {eq.Fx:E2} / {eq.Fy:E2} Н — проверьте схему (возможна плохая обусловленность).");
 

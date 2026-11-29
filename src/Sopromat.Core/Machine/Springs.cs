@@ -55,15 +55,16 @@ public sealed record SpringResult
 /// </summary>
 public static class Springs
 {
-    /// <summary>Ряд диаметров пружинной проволоки, мм.</summary>
+    /// <summary>Ряд диаметров пружинной проволоки и прутка, мм (холодная навивка до 12 мм, горячая — крупнее).</summary>
     public static readonly double[] Wires =
-        { 0.5, 0.6, 0.7, 0.8, 0.9, 1.0, 1.2, 1.4, 1.6, 1.8, 2.0, 2.2, 2.5, 2.8, 3.0, 3.2, 3.5, 4.0, 4.5, 5.0, 5.5, 6.0, 7.0, 8.0, 9.0, 10.0, 12.0, 14.0, 16.0 };
+        { 0.5, 0.6, 0.7, 0.8, 0.9, 1.0, 1.2, 1.4, 1.6, 1.8, 2.0, 2.2, 2.5, 2.8, 3.0, 3.2, 3.5, 4.0, 4.5, 5.0, 5.5, 6.0, 7.0, 8.0, 9.0, 10.0, 12.0, 14.0, 16.0,
+          18.0, 20.0, 22.0, 25.0, 28.0, 30.0 };
 
     public static double Wahl(double c) => (4 * c - 1) / (4 * c - 4) + 0.615 / c;
 
     public static SpringResult Run(SpringInput i)
     {
-        if (!(i.F2 > 0) || i.F1 < 0 || i.F1 >= i.F2) throw new ArgumentException("Нужно 0 ≤ F1 < F2.");
+        if (!(i.F2 > 0) || !(i.F1 >= 0) || i.F1 >= i.F2 || !double.IsFinite(i.F2)) throw new ArgumentException("Нужно 0 ≤ F1 < F2.");
         if (!(i.ShearModulus > 0) || !(i.Allowable > 0)) throw new ArgumentException("Задайте G и [τ].");
         var spring = i.Spring ?? Design(i);
         if (!(spring.WireD > 0) || !(spring.MeanD > spring.WireD) || !(spring.Coils > 0)) throw new ArgumentException("Нужно d > 0, D > d, n > 0.");
@@ -88,7 +89,9 @@ public static class Springs
         if (!(i.Index >= 4 && i.Index <= 12)) throw new ArgumentException("Индекс пружины c = D/d — от 4 до 12.");
         double k = Wahl(i.Index);
         double dReq = Math.Sqrt(8 * k * i.F2 * i.Index / (Math.PI * i.Allowable));
-        double d = (Wires.Cast<double?>().FirstOrDefault(w => w * 1e-3 >= dReq - 1e-12) ?? Wires[^1]) * 1e-3;
+        if (dReq > Wires[^1] * 1e-3 + 1e-12)
+            throw new ArgumentException($"Нужна проволока ⌀{dReq * 1e3:0.#} мм — больше ⌀{Wires[^1]:0} мм из ряда: уменьшите силу, индекс c или поставьте несколько пружин.");
+        double d = Wires.First(w => w * 1e-3 >= dReq - 1e-12) * 1e-3;
         double D = i.Index * d;
         double n = i.ShearModulus * Math.Pow(d, 4) * i.Stroke / (8 * Math.Pow(D, 3) * (i.F2 - i.F1));
         n = Math.Max(2, Math.Round(n * 2) / 2);

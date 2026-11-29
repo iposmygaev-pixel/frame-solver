@@ -66,7 +66,14 @@ public static class Units
     public static string Fixed(double v, int decimals) =>
         Math.Abs(v) < 0.5 * Math.Pow(10, -decimals) ? "0" : v.ToString("F" + decimals, Culture);
 
-    /// <summary>Разбор числа: принимает и точку, и запятую.</summary>
-    public static bool TryParse(string? text, out double value) =>
-        double.TryParse((text ?? "").Trim().Replace(',', '.'), NumberStyles.Float, Culture, out value) && double.IsFinite(value);
+    /// <summary>
+    /// Разбор числа: точка или запятая, пробелы-разделители тысяч («1 000»), типографский минус «−»
+    /// (так программа сама выводит отрицательные числа — их копируют обратно). Только конечные значения.
+    /// </summary>
+    public static bool TryParse(string? text, out double value)
+    {
+        var t = (text ?? "").Trim().Replace('−', '-').Replace('–', '-').Replace(',', '.')
+            .Replace(" ", "").Replace("\u00A0", "").Replace("\u202F", "");
+        return double.TryParse(t, NumberStyles.Float, Culture, out value) && double.IsFinite(value);
+    }
 }

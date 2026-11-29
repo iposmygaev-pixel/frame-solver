@@ -66,3 +66,71 @@ public class InputTests
         Assert.Equal(-12.5, w.Settings.Fy, 9);
     }
 }
+
+/// <summary>Разбор чисел и формул сочетаний: то, что инженер реально набирает или копирует.</summary>
+public class ParsingTests
+{
+    [Theory]
+    [InlineData("12.5", 12.5)]
+    [InlineData("12,5", 12.5)]
+    [InlineData(" 7 ", 7)]
+    [InlineData("1 000", 1000)]
+    [InlineData("1 000,5", 1000.5)]
+    [InlineData("−5", -5)]
+    [InlineData("–5,25", -5.25)]
+    [InlineData("1e3", 1000)]
+    [InlineData("2.5E-3", 0.0025)]
+    [InlineData("+3", 3)]
+    [InlineData("-0", 0)]
+    [InlineData(".5", 0.5)]
+    public void Number_IsParsed(string text, double expected)
+    {
+        Assert.True(Units.TryParse(text, out double v), text);
+        Assert.Equal(expected, v, 12);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("   ")]
+    [InlineData(null)]
+    [InlineData("abc")]
+    [InlineData("1..2")]
+    [InlineData("NaN")]
+    [InlineData("Infinity")]
+    [InlineData("1e400")]
+    [InlineData("12 кН")]
+    [InlineData("1,2,3")]
+    public void Garbage_IsRejected(string? text) => Assert.False(Units.TryParse(text, out _), text ?? "null");
+
+    [Theory]
+    [InlineData("1.1*1 + 1.2*2", new[] { 1, 2 }, new[] { 1.1, 1.2 })]
+    [InlineData("1,1*1+1,2*2", new[] { 1, 2 }, new[] { 1.1, 1.2 })]
+    [InlineData("2", new[] { 2 }, new[] { 1.0 })]
+    [InlineData("1 + 2 + 3", new[] { 1, 2, 3 }, new[] { 1.0, 1.0, 1.0 })]
+    [InlineData("1.1*1 - 0.9*2", new[] { 1, 2 }, new[] { 1.1, -0.9 })]
+    [InlineData("1.1*1 − 0.9*2", new[] { 1, 2 }, new[] { 1.1, -0.9 })]
+    [InlineData("-1*3", new[] { 3 }, new[] { -1.0 })]
+    [InlineData("1.2×1 + 0.9·2", new[] { 1, 2 }, new[] { 1.2, 0.9 })]
+    [InlineData("1e-1*1", new[] { 1 }, new[] { 0.1 })]
+    [InlineData("1*1 + 0.5*1", new[] { 1 }, new[] { 1.5 })]
+    [InlineData("1.35 * 1 + 1.5 * 2", new[] { 1, 2 }, new[] { 1.35, 1.5 })]
+    public void Formula_IsParsed(string text, int[] ids, double[] factors)
+    {
+        var terms = Sopromat.App.Tables.CombinationRow.ParseFormula(text);
+        Assert.NotNull(terms);
+        Assert.Equal(ids, terms!.Select(t => t.LoadCaseId));
+        Assert.Equal(factors, terms.Select(t => Math.Round(t.Factor, 12)));
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("+")]
+    [InlineData("1.1*")]
+    [InlineData("*2")]
+    [InlineData("1.1*1.5")]
+    [InlineData("a*1")]
+    [InlineData("1.1*0")]
+    [InlineData("1*1*2")]
+    [InlineData("1.1*Снег")]
+    public void BadFormula_IsRejected(string text) => Assert.Null(Sopromat.App.Tables.CombinationRow.ParseFormula(text));
+}

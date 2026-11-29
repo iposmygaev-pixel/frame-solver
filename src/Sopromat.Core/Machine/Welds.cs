@@ -64,6 +64,8 @@ public static class Welds
     {
         var lines = g.Lines.Where(l => l.Length > 0 && l.K > 0).ToList();
         if (lines.Count == 0) throw new ArgumentException("Задайте швы: координаты концов и катет.");
+        if (!new[] { g.Fx, g.Fy, g.Px, g.Py, g.Mz }.All(double.IsFinite))
+            throw new ArgumentException("Нагрузки и плечи должны быть числами.");
         if (!(g.Yield > 0) || !(g.Safety > 0)) throw new ArgumentException("Задайте σт металла и запас.");
 
         // Сечение шва — узкий прямоугольник шириной 0.7k вдоль линии шва.

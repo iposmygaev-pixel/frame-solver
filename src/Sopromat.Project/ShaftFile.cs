@@ -7,10 +7,11 @@ namespace Sopromat.Project;
 /// <summary>Оболочка файла вала.</summary>
 public sealed class ShaftFileDocument
 {
-    public string Format { get; set; } = ShaftFile.FormatName;
+    /// <summary>Пусто по умолчанию: файл без «format» — не файл вала (при записи заполняется).</summary>
+    public string? Format { get; set; }
     public int Version { get; set; } = ShaftFile.CurrentVersion;
     public string Units { get; set; } = "SI: m, N, Pa, rad";
-    public Shaft Shaft { get; set; } = new();
+    public Shaft? Shaft { get; set; }
 }
 
 /// <summary>Чтение и запись вала (*.shaft.json). Значения — в СИ.</summary>
@@ -20,13 +21,14 @@ public static class ShaftFile
     public const int CurrentVersion = 1;
     public const string Extension = ".shaft.json";
 
-    public static string Serialize(Shaft shaft) => JsonSerializer.Serialize(new ShaftFileDocument { Shaft = shaft }, ProjectFile.Options);
+    public static string Serialize(Shaft shaft) => JsonSerializer.Serialize(new ShaftFileDocument { Format = FormatName, Shaft = shaft }, ProjectFile.Options);
 
     public static Shaft Deserialize(string json)
     {
         ShaftFileDocument? doc;
         try { doc = JsonSerializer.Deserialize<ShaftFileDocument>(json, ProjectFile.Options); }
-        catch (JsonException ex) { throw new ProjectFormatException($"Файл повреждён или имеет неверную структуру: {ex.Message}", ex); }
+        catch (Exception ex) when (ex is JsonException or NotSupportedException or InvalidOperationException or ArgumentException)
+        { throw new ProjectFormatException($"Файл повреждён или имеет неверную структуру: {ex.Message}", ex); }
         if (doc is null || doc.Format != FormatName) throw new ProjectFormatException("Это не файл вала Sopromat.");
         if (doc.Version > CurrentVersion)
             throw new ProjectFormatException($"Файл создан более новой версией программы (формат {doc.Version}, поддерживается до {CurrentVersion}).");

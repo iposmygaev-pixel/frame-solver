@@ -10,6 +10,7 @@ internal sealed class BandedCholesky
     private readonly int _n;
     private readonly int _bw;
     private readonly double[] _a;      // _a[i * (_bw + 1) + (j - i + _bw)] = A[i, j], i - _bw ≤ j ≤ i
+    private double[]? _original;       // A до разложения — для уточнения решения по невязке
     private bool _factored;
 
     public BandedCholesky(int n, int halfBandwidth)
@@ -40,6 +41,7 @@ internal sealed class BandedCholesky
     /// </summary>
     public void Factor(Action<int> onSingular)
     {
+        _original = (double[])_a.Clone();
         var diag = new double[_n];
         for (int i = 0; i < _n; i++) diag[i] = _a[Index(i, i)];
 
@@ -71,7 +73,28 @@ internal sealed class BandedCholesky
         _factored = true;
     }
 
-    public double[] Solve(double[] b) => SolveUpper(SolveLower(b));
+    /// <summary>
+    /// Решение A·x = b с итерационным уточнением: x += A⁻¹·(b − A·x). Плохо обусловленные системы
+    /// (длинные гибкие фермы, большой разброс жёсткостей) так получают невязку на уровне округления.
+    /// </summary>
+    public double[] Solve(double[] b)
+    {
+        var x = SolveUpper(SolveLower(b));
+        double bNorm = 0;
+        foreach (double v in b) bNorm = Math.Max(bNorm, Math.Abs(v));
+        if (bNorm == 0 || _original is null) return x;
+        for (int iter = 0; iter < 3; iter++)
+        {
+            var ax = Multiply(_original, x);
+            var r = new double[_n];
+            double rNorm = 0;
+            for (int i = 0; i < _n; i++) { r[i] = b[i] - ax[i]; rNorm = Math.Max(rNorm, Math.Abs(r[i])); }
+            if (rNorm <= 1e-14 * bNorm) break;
+            var dx = SolveUpper(SolveLower(r));
+            for (int i = 0; i < _n; i++) x[i] += dx[i];
+        }
+        return x;
+    }
 
     /// <summary>Решение L·y = b (после разложения A = L·Lᵀ).</summary>
     public double[] SolveLower(double[] b)
@@ -92,13 +115,18 @@ internal sealed class BandedCholesky
     public double[] Multiply(double[] x)
     {
         if (_factored) throw new InvalidOperationException("Матрица уже разложена.");
+        return Multiply(_a, x);
+    }
+
+    private double[] Multiply(double[] band, double[] x)
+    {
         var y = new double[_n];
         for (int i = 0; i < _n; i++)
         {
             int j0 = Math.Max(0, i - _bw);
             for (int j = j0, ij = Index(i, j0); j <= i; j++, ij++)
             {
-                double a = _a[ij];
+                double a = band[ij];
                 if (a == 0) continue;
                 y[i] += a * x[j];
                 if (j != i) y[j] += a * x[i];

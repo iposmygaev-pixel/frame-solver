@@ -95,6 +95,8 @@ public static class Bolts
     public static BoltJointResult Run(BoltJoint j)
     {
         if (j.Bolts.Count == 0) throw new ArgumentException("Задайте болты.");
+        if (!new[] { j.Qx, j.Qy, j.Mz, j.N, j.Mx }.All(double.IsFinite) || !j.Bolts.All(b => double.IsFinite(b.X) && double.IsFinite(b.Y)))
+            throw new ArgumentException("Нагрузки и координаты болтов должны быть числами.");
         if (j.Planes < 1 || !(j.Friction > 0) || !(j.SlipSafety > 0) || !(j.Safety > 0)) throw new ArgumentException("Неверные коэффициенты.");
         var cls = Classes.FirstOrDefault(c => c.Name == j.BoltClass) ?? throw new ArgumentException($"Нет класса прочности {j.BoltClass}.");
         int z = j.Bolts.Count;

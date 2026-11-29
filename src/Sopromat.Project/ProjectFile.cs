@@ -14,11 +14,13 @@ public sealed class ProjectFormatException : Exception
 /// <summary>Оболочка файла проекта: формат, версия и сама модель.</summary>
 public sealed class ProjectDocument
 {
-    public string Format { get; set; } = ProjectFile.FormatName;
+    /// <summary>Пусто по умолчанию: файл без «format» — не файл проекта (при записи заполняется).</summary>
+    public string? Format { get; set; }
     public int Version { get; set; } = ProjectFile.CurrentVersion;
     /// <summary>Напоминание для человека, читающего файл: все величины в СИ.</summary>
     public string Units { get; set; } = "SI: m, N, Pa, rad";
-    public StructuralModel Model { get; set; } = new();
+    /// <summary>null — в файле нет схемы (ошибка при чтении).</summary>
+    public StructuralModel? Model { get; set; }
 }
 
 /// <summary>
@@ -34,7 +36,7 @@ public static class ProjectFile
     internal static readonly JsonSerializerOptions Options = CreateOptions();
 
     public static string Serialize(StructuralModel model) =>
-        JsonSerializer.Serialize(new ProjectDocument { Model = model }, Options);
+        JsonSerializer.Serialize(new ProjectDocument { Format = FormatName, Model = model }, Options);
 
     public static StructuralModel Deserialize(string json)
     {
@@ -43,8 +45,9 @@ public static class ProjectFile
         {
             doc = JsonSerializer.Deserialize<ProjectDocument>(json, Options);
         }
-        catch (JsonException ex)
+        catch (Exception ex) when (ex is JsonException or NotSupportedException or InvalidOperationException or ArgumentException)
         {
+            // NotSupportedException — например, нагрузка без поля «type» (абстрактный тип не создать).
             throw new ProjectFormatException($"Файл повреждён или имеет неверную структуру: {ex.Message}", ex);
         }
         if (doc is null || doc.Format != FormatName)
@@ -68,7 +71,7 @@ public static class ProjectFile
         foreach (var x in m.Sections) x.Name ??= "";
         foreach (var x in m.LoadCases) x.Name ??= "";
         foreach (var x in m.Combinations) x.Name ??= "";
-        return doc.Model;
+        return m;
     }
 
     /// <summary>Запись через временный файл: сбой посреди записи не портит существующий проект.</summary>

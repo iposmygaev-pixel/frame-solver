@@ -82,6 +82,8 @@ public static class ModelValidator
             if (!nodes.ContainsKey(s.NodeId)) errors.Add($"Опора ссылается на несуществующий узел {s.NodeId}.");
             if (s.SpringX < 0 || s.SpringY < 0 || s.SpringRz < 0)
                 errors.Add($"Опора в узле {s.NodeId}: жёсткость пружины не может быть отрицательной.");
+            if (!Finite(s.Angle, s.SpringX, s.SpringY, s.SpringRz))
+                errors.Add($"Опора в узле {s.NodeId}: неверный угол или жёсткость пружины.");
         }
 
         if (m.LoadCases.Count == 0) errors.Add("Нет ни одного загружения.");
@@ -91,6 +93,12 @@ public static class ModelValidator
             string where = $"Загружение «{lc.Name}»";
             foreach (var load in lc.Loads)
             {
+                // NaN или бесконечность (например, после ошибочного ввода) молча испортили бы весь расчёт.
+                if (!Finite(Values(load)))
+                {
+                    errors.Add($"{where}: неверное значение нагрузки ({Describe(load)}) — нечисловое или бесконечное.");
+                    continue;
+                }
                 switch (load)
                 {
                     case NodalLoad n when !nodes.ContainsKey(n.NodeId):
@@ -114,7 +122,7 @@ public static class ModelValidator
                     case BarPointLoad p:
                         if (!barLength.TryGetValue(p.BarId, out double lp))
                             errors.Add($"{where}: нагрузка на несуществующий стержень {p.BarId}.");
-                        else if (p.Position < -1e-9 * lp || p.Position > lp * (1 + 1e-9))
+                        else if (!(p.Position >= -1e-9 * lp && p.Position <= lp * (1 + 1e-9)))
                             errors.Add($"{where}: точка приложения силы {Len(p.Position)} {unit} вне стержня {p.BarId} (L = {Len(lp)} {unit}).");
                         break;
                     case BarDistributedLoad d:
@@ -123,7 +131,7 @@ public static class ModelValidator
                         else
                         {
                             double end = d.End ?? ld;
-                            if (d.Start < -1e-9 * ld || end > ld * (1 + 1e-9) || end <= d.Start)
+                            if (!(d.Start >= -1e-9 * ld && end <= ld * (1 + 1e-9) && end > d.Start))
                                 errors.Add($"{where}: неверный участок распределённой нагрузки [{Len(d.Start)}; {Len(end)}] {unit} на стержне {d.BarId} (L = {Len(ld)} {unit}).");
                         }
                         break;
@@ -137,10 +145,35 @@ public static class ModelValidator
             if (c.Terms.Count == 0) errors.Add($"Сочетание «{c.Name}» пустое.");
             foreach (var t in c.Terms.Where(t => !caseIds.Contains(t.LoadCaseId)))
                 errors.Add($"Сочетание «{c.Name}» ссылается на несуществующее загружение {t.LoadCaseId}.");
+            foreach (var t in c.Terms.Where(t => !double.IsFinite(t.Factor)))
+                errors.Add($"Сочетание «{c.Name}»: неверный коэффициент при загружении {t.LoadCaseId}.");
         }
 
         return errors;
     }
+
+    private static bool Finite(params double[] values) => values.All(double.IsFinite);
+
+    /// <summary>Числовые значения нагрузки, кроме координат участка (их проверяют отдельно).</summary>
+    private static double[] Values(Load load) => load switch
+    {
+        NodalLoad n => new[] { n.Fx, n.Fy, n.Mz },
+        BarPointLoad p => new[] { p.Fx, p.Fy, p.Mz },
+        BarDistributedLoad d => new[] { d.Q1, d.Q2 },
+        BarTemperatureLoad t => new[] { t.DeltaT, t.Gradient },
+        SupportDisplacement sd => new[] { sd.Dx, sd.Dy, sd.Rz },
+        _ => Array.Empty<double>(),
+    };
+
+    private static string Describe(Load load) => load switch
+    {
+        NodalLoad n => $"узел {n.NodeId}",
+        BarPointLoad p => $"сила на стержне {p.BarId}",
+        BarDistributedLoad d => $"распределённая на стержне {d.BarId}",
+        BarTemperatureLoad t => $"температура стержня {t.BarId}",
+        SupportDisplacement sd => $"смещение опоры {sd.NodeId}",
+        _ => "?",
+    };
 
     public static void Validate(StructuralModel model)
     {

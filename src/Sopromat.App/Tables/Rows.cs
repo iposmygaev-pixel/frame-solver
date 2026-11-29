@@ -321,15 +321,39 @@ public sealed class CombinationRow : EntityRow<LoadCombination>
         }
     }
 
+    /// <summary>
+    /// Формула сочетания: «k*номер» через «+» или «−», например «1.1*1 + 1.2*2 − 0.5*3»; «2» — то же, что «1*2».
+    /// Знаки умножения: *, ×, ·. Повторы одного загружения складываются. null — формула неверна.
+    /// </summary>
     public static List<CombinationTerm>? ParseFormula(string? text)
     {
+        var src = (text ?? "").Replace('−', '-').Replace('–', '-').Replace('×', '*').Replace('·', '*').Replace(" ", "");
+        if (src.Length == 0) return null;
+        // Разбить на слагаемые по знакам «+»/«−», не трогая показатель степени (1e-3).
+        var parts = new List<string>();
+        int start = 0;
+        for (int i = 1; i < src.Length; i++)
+            if (src[i] is '+' or '-' && src[i - 1] is not ('e' or 'E' or '*' or '+' or '-'))
+            {
+                parts.Add(src[start..i]);
+                start = i;
+            }
+        parts.Add(src[start..]);
+
         var result = new List<CombinationTerm>();
-        foreach (var part in (text ?? "").Split('+', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        foreach (var raw in parts)
         {
-            var p = part.Replace('×', '*').Replace('·', '*').Split('*', StringSplitOptions.TrimEntries);
-            if (p.Length == 1 && int.TryParse(p[0], out int only)) result.Add(new CombinationTerm(only, 1));
-            else if (p.Length == 2 && TryParse(p[0], out double k) && int.TryParse(p[1], out int id)) result.Add(new CombinationTerm(id, k));
+            string part = raw.StartsWith('+') ? raw[1..] : raw;
+            double sign = 1;
+            if (part.StartsWith('-')) { sign = -1; part = part[1..]; }
+            var p = part.Split('*');
+            double k; int id;
+            if (p.Length == 1 && int.TryParse(p[0], out id)) k = 1;
+            else if (p.Length == 2 && TryParse(p[0], out k) && int.TryParse(p[1], out id)) { }
             else return null;
+            if (id <= 0) return null;
+            if (result.FirstOrDefault(t => t.LoadCaseId == id) is { } same) same.Factor += sign * k;
+            else result.Add(new CombinationTerm(id, sign * k));
         }
         return result.Count > 0 ? result : null;
     }
