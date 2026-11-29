@@ -231,6 +231,8 @@ public sealed partial class ShaftWindow
     private async Task ExportPdf()
     {
         if (_doc.Result is null) { ShowMessage("Нет результатов: " + _doc.Error, error: true); return; }
+        var (ok, stamp) = await Report.ReportOptions.AskAsync(this, $"{_doc.Shaft.Name}. Расчёт на прочность");
+        if (!ok) return;
         var f = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
         {
             Title = "Отчёт PDF", DefaultExtension = "pdf", SuggestedFileName = _doc.Shaft.Name + ".pdf",
@@ -239,7 +241,7 @@ public sealed partial class ShaftWindow
         if (f?.TryGetLocalPath() is not { } path) return;
         try
         {
-            using (var stream = File.Create(path)) ShaftReport.Write(stream, _doc);
+            using (var stream = File.Create(path)) ShaftReport.Write(stream, _doc, stamp);
             ShowMessage("Отчёт сохранён: " + path);
         }
         catch (Exception ex) { ShowMessage("Не удалось сохранить отчёт: " + ex.Message, error: true); }

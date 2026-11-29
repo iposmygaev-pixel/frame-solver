@@ -13,14 +13,11 @@ public sealed class ShaftReport : PdfWriter
     private const double mm = 1e-3;
     private readonly ShaftDocument _doc;
 
-    private ShaftReport(Stream stream, ShaftDocument doc) : base(stream, doc.Shaft.Name) => _doc = doc;
+    private ShaftReport(Stream stream, ShaftDocument doc, PdfStamp? stamp, int total) : base(stream, doc.Shaft.Name, stamp, total) => _doc = doc;
 
-    public static void Write(Stream stream, ShaftDocument doc)
-    {
-        using var r = new ShaftReport(stream, doc);
-        r.Build();
-        r.Finish();
-    }
+    /// <param name="stamp">Основная надпись по ЕСКД (null — простой отчёт).</param>
+    public static void Write(Stream stream, ShaftDocument doc, PdfStamp? stamp = null) =>
+        WriteTwoPass(stream, stamp, (s, total) => new ShaftReport(s, doc, stamp, total), r => r.Build());
 
     private static string F(double v, string fmt) => double.IsFinite(v) ? v.ToString(fmt, Culture) : "∞";
 
@@ -70,7 +67,7 @@ public sealed class ShaftReport : PdfWriter
                 l.Mv.ToString("0.#", Culture), l.Mh.ToString("0.#", Culture), l.T.ToString("0.#", Culture), l.Note,
             }));
 
-        Heading("2. Вал и эпюры");
+        Heading("2. Вал и эпюры", keepWithNext: ImageHeightFor(2000, 1800) + 30);   // заголовок — вместе с рисунком
         Image(Render(), "Вал (в масштабе) и эпюры: Mв, Mг — изгибающие моменты в плоскостях, M — суммарный, T — крутящий, σэкв — номинальное эквивалентное напряжение.");
 
         Heading("3. Реакции опор");

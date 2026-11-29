@@ -17,19 +17,16 @@ namespace Sopromat.App.Report;
 public sealed class PdfReport : PdfWriter
 {
     /// <summary>Высота схемы на странице (соотношение сторон кадра 1000×520).</summary>
-    private const float ImageHeight = ContentW * 520 / 1000;
+    private float ImageHeight => ContentW * 520 / 1000;
 
     private readonly EditorDocument _doc;
 
-    private PdfReport(Stream stream, EditorDocument doc, string title) : base(stream, title) => _doc = doc;
+    private PdfReport(Stream stream, EditorDocument doc, string title, PdfStamp? stamp, int total) : base(stream, title, stamp, total) => _doc = doc;
 
     /// <summary>Сформировать отчёт. Расчёт (включая устойчивость) должен быть завершён.</summary>
-    public static void Write(Stream stream, EditorDocument doc, string title)
-    {
-        using var r = new PdfReport(stream, doc, title);
-        r.Build();
-        r.Finish();
-    }
+    /// <param name="stamp">Основная надпись по ЕСКД (null — простой отчёт).</param>
+    public static void Write(Stream stream, EditorDocument doc, string title, PdfStamp? stamp = null) =>
+        WriteTwoPass(stream, stamp, (s, total) => new PdfReport(s, doc, title, stamp, total), r => r.Build());
 
 
     // ================= Содержание =================

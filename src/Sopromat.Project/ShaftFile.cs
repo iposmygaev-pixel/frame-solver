@@ -5,7 +5,7 @@ using Sopromat.Core.Shafts;
 namespace Sopromat.Project;
 
 /// <summary>Оболочка файла вала.</summary>
-public sealed class ShaftDocument
+public sealed class ShaftFileDocument
 {
     public string Format { get; set; } = ShaftFile.FormatName;
     public int Version { get; set; } = ShaftFile.CurrentVersion;
@@ -20,12 +20,12 @@ public static class ShaftFile
     public const int CurrentVersion = 1;
     public const string Extension = ".shaft.json";
 
-    public static string Serialize(Shaft shaft) => JsonSerializer.Serialize(new ShaftDocument { Shaft = shaft }, ProjectFile.Options);
+    public static string Serialize(Shaft shaft) => JsonSerializer.Serialize(new ShaftFileDocument { Shaft = shaft }, ProjectFile.Options);
 
     public static Shaft Deserialize(string json)
     {
-        ShaftDocument? doc;
-        try { doc = JsonSerializer.Deserialize<ShaftDocument>(json, ProjectFile.Options); }
+        ShaftFileDocument? doc;
+        try { doc = JsonSerializer.Deserialize<ShaftFileDocument>(json, ProjectFile.Options); }
         catch (JsonException ex) { throw new ProjectFormatException($"Файл повреждён или имеет неверную структуру: {ex.Message}", ex); }
         if (doc is null || doc.Format != FormatName) throw new ProjectFormatException("Это не файл вала Sopromat.");
         if (doc.Version > CurrentVersion)

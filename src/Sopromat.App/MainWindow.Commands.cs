@@ -158,6 +158,8 @@ public partial class MainWindow
         if (_doc.IsCalculating || _doc.IsStabilityCalculating) { ShowMessage("Идёт расчёт — сформируйте отчёт после его завершения.", error: true); return; }
         if (_doc.Result is null) { ShowMessage("Нет результатов: расчёт не выполнен. " + _doc.Error, error: true); return; }
         string name = _doc.FilePath is null ? "Отчёт" : Path.GetFileName(_doc.FilePath).Replace(ProjectFile.Extension, "");
+        var (ok, stamp) = await Report.ReportOptions.AskAsync(this, _doc.FilePath is null ? "Расчёт стержневой системы" : name);
+        if (!ok) return;
         var file = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
         {
             Title = "Отчёт PDF", DefaultExtension = "pdf", SuggestedFileName = name + ".pdf",
@@ -167,7 +169,7 @@ public partial class MainWindow
         try
         {
             using (var stream = File.Create(path))
-                Report.PdfReport.Write(stream, _doc, _doc.FilePath is null ? "Новый проект" : Path.GetFileName(_doc.FilePath));
+                Report.PdfReport.Write(stream, _doc, _doc.FilePath is null ? "Новый проект" : Path.GetFileName(_doc.FilePath), stamp);
             ShowMessage($"Отчёт сохранён: {path}");
         }
         catch (Exception ex)
@@ -243,7 +245,8 @@ public partial class MainWindow
         6. Проверка — прочность σ = |N|/A + |M|/W ≤ [σ] = σт/n и устойчивость (λкр, сжатые стержни).
            «Подобрать» — наименьший профиль, проходящий проверку.
 
-        Отчёт PDF и таблица CSV — вкладка «Файл».
+        Отчёт PDF и таблица CSV — вкладка «Файл». Отчёт можно оформить по ЕСКД: рамка, основная надпись
+        (ГОСТ 2.104, форма 2 и 2а), «Лист» и «Листов»; значения граф запоминаются.
         Валы машин — отдельный модуль: «Файл» → «Расчёт вала» (ступени, галтели, шпонки, шлицы,
         посадки; изгиб в двух плоскостях, кручение, выносливость с учётом концентрации напряжений).
         """);

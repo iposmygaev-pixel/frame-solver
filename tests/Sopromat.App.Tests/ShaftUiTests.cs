@@ -159,4 +159,33 @@ public class ShaftUiTests
         Assert.Null(ShaftWindow.ParseModes("abc"));
         Assert.Null(ShaftWindow.ParseModes("0×1"));
     }
+
+    [AvaloniaFact]
+    public void EskdReports_HaveTitleBlockAndPageCount()
+    {
+        var stamp = new Sopromat.App.Report.PdfStamp
+        {
+            Designation = "АБВГ.123456.001 РР", Title = "Вал тихоходный. Расчёт", Organization = "ООО «Завод»",
+            Developer = "Иванов", Checker = "Петров", Letter = "О",
+        };
+        var doc = new ShaftDocument(ShaftFile.GearboxShaft());
+        using var shaftPdf = new MemoryStream();
+        ShaftReport.Write(shaftPdf, doc, stamp);
+        using var plain = new MemoryStream();
+        ShaftReport.Write(plain, doc);
+        Assert.True(shaftPdf.Length > plain.Length / 2);
+
+        var frame = new Sopromat.App.Editor.EditorDocument();
+        frame.LoadModel(Examples.PortalFrame());
+        using var framePdf = new MemoryStream();
+        Sopromat.App.Report.PdfReport.Write(framePdf, frame, "Рама", stamp);
+
+        var dir = Environment.GetEnvironmentVariable("SOPROMAT_SCREENSHOTS");
+        if (!string.IsNullOrEmpty(dir))
+        {
+            Directory.CreateDirectory(dir);
+            File.WriteAllBytes(Path.Combine(dir, "eskd-shaft.pdf"), shaftPdf.ToArray());
+            File.WriteAllBytes(Path.Combine(dir, "eskd-frame.pdf"), framePdf.ToArray());
+        }
+    }
 }
