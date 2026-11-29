@@ -47,7 +47,19 @@ public abstract class PdfWriter : IDisposable
     protected float Left => _stamp is null ? 40 : 20 * Mm + 5 * Mm;
     protected float ContentW => _stamp is null ? PageW - 80 : PageW - 5 * Mm - 5 * Mm - Left;
     private float Top => _stamp is null ? 40 : 5 * Mm + 8 * Mm;
-    protected float Bottom => _stamp is null ? PageH - 40 - 18 : PageH - 5 * Mm - (_page <= 1 ? 40 : 15) * Mm - 4 * Mm;
+    protected float Bottom => _stamp is null ? PageH - 40 - 18 : PageH - 5 * Mm - (_page <= FirstFramedPage ? 40 : 15) * Mm - 4 * Mm;
+
+    /// <summary>Лист с основной надписью формы 2 (пояснительная записка: 2 — после титульного листа).</summary>
+    protected int FirstFramedPage { get; init; } = 1;
+    private bool _plainPage;
+    protected bool HasStamp => _stamp is not null;
+
+    /// <summary>Титульный лист (ГОСТ 2.105): без рамки и основной надписи, но входит в число листов.</summary>
+    protected internal void NewTitlePage()
+    {
+        _plainPage = true;
+        try { NewPage(); } finally { _plainPage = false; }
+    }
 
     /// <param name="stamp">Основная надпись (null — простой отчёт с колонтитулами).</param>
     /// <param name="totalPages">Число листов для графы «Листов» (известно со второго прохода; 0 — не печатать).</param>
@@ -70,35 +82,40 @@ public abstract class PdfWriter : IDisposable
 
     /// <summary>
     /// Символы, которых нет в основных шрифтах PDF (Arial): знак диаметра «⌀» печатается как «Ø»,
-    /// иначе на его месте — пустой квадрат.
+    /// корни ∛, ∜ — как «³√», «⁴√»; иначе на их месте — пустой квадрат.
     /// </summary>
-    protected static string Pdf(string s) => s.Replace('⌀', 'Ø');
+    protected static string Pdf(string s) => s.Replace('⌀', 'Ø').Replace("∛", "³√").Replace("∜", "⁴√");
 
     /// <summary>Высота рисунка на ширину поля текста (для «не отрывать заголовок от рисунка»).</summary>
-    protected float ImageHeightFor(int width, int height) => ContentW * height / width;
+    protected internal float ImageHeightFor(int width, int height) => ContentW * height / width;
 
     /// <summary>
     /// Записать отчёт; с основной надписью — в два прохода: первый считает листы для графы «Листов».
     /// </summary>
-    protected static void WriteTwoPass<T>(Stream stream, PdfStamp? stamp, Func<Stream, int, T> make, Action<T> build) where T : PdfWriter
+    protected static void WriteTwoPass<T>(Stream stream, PdfStamp? stamp, Func<Stream, int, T> make, Action<T> build, bool always = false) where T : PdfWriter
     {
         int total = 0;
-        if (stamp is not null)
+        if (stamp is not null || always)
         {
             using var probe = new MemoryStream();
             using var first = make(probe, 0);
             build(first);
             first.Finish();
             total = first.Pages;
+            FirstPass = first.Headings.ToList();
         }
         using var w = make(stream, total);
         build(w);
         w.Finish();
+        FirstPass = null;
     }
+
+    /// <summary>Заголовки первого прохода — во втором проходе по ним строится содержание.</summary>
+    [ThreadStatic] protected static List<(string text, int level, int page)>? FirstPass;
 
     // ================= Вёрстка =================
 
-    protected void NewPage()
+    protected internal void NewPage()
     {
         if (_canvas is not null) Footer();
         if (_canvas is not null) _pdf.EndPage();
@@ -107,9 +124,10 @@ public abstract class PdfWriter : IDisposable
         _y = Top;
         if (_stamp is not null)
         {
-            DrawFrame();
+            if (!_plainPage) DrawFrame();
             return;
         }
+        if (_plainPage) return;
         if (_page > 1)
         {
             using var p = Paint(8, gray: true);
@@ -145,7 +163,7 @@ public abstract class PdfWriter : IDisposable
         float x0 = 20 * Mm, y0 = 5 * Mm, x1 = PageW - 5 * Mm, y1 = PageH - 5 * Mm;
         c.DrawRect(new SKRect(x0, y0, x1, y1), thick);
 
-        bool first = _page == 1;
+        bool first = _page == FirstFramedPage;
         float h = (first ? 40 : 15) * Mm, bx = x1 - 185 * Mm, by = y1 - h;
         c.DrawRect(new SKRect(bx, by, x1, y1), thick);
 
@@ -203,7 +221,7 @@ public abstract class PdfWriter : IDisposable
             Cell(gx + 15 * Mm, gy, 15 * Mm, row, "Лист", 6.5f, true, thick);
             Cell(gx + 30 * Mm, gy, 20 * Mm, row, "Листов", 6.5f, true, thick);
             for (int k = 0; k < 3; k++) Cell(gx + k * 5 * Mm, gy + row, 5 * Mm, row, k == 0 ? st.Letter : "", 7, true, thin);
-            Cell(gx + 15 * Mm, gy + row, 15 * Mm, row, "1", 7, true, thin);
+            Cell(gx + 15 * Mm, gy + row, 15 * Mm, row, _page.ToString(), 7, true, thin);
             Cell(gx + 30 * Mm, gy + row, 20 * Mm, row, _totalPages > 0 ? _totalPages.ToString() : "", 7, true, thin);
             Cell(gx, gy + 2 * row, 50 * Mm, 15 * Mm, st.Organization, 9, center: true, border: thick);
         }
@@ -215,7 +233,7 @@ public abstract class PdfWriter : IDisposable
         }
     }
 
-    protected void Ensure(float height)
+    protected internal void Ensure(float height)
     {
         if (_y + height > Bottom) NewPage();
     }
@@ -226,7 +244,7 @@ public abstract class PdfWriter : IDisposable
         Color = red ? new SKColor(180, 30, 30) : gray ? new SKColor(100, 100, 100) : new SKColor(20, 20, 20),
     };
 
-    protected void Text(string text, float size, bool bold = false, bool gray = false)
+    protected internal void Text(string text, float size, bool bold = false, bool gray = false)
     {
         Ensure(size * 1.5f);
         using var p = Paint(size, bold, gray);
@@ -235,23 +253,27 @@ public abstract class PdfWriter : IDisposable
         _y += size * 0.45f;
     }
 
-    protected void Heading(string text, int level = 1, float keepWithNext = 60)
+    /// <summary>Заголовки с номерами листов — для содержания (собираются при каждом проходе).</summary>
+    public List<(string text, int level, int page)> Headings { get; } = new();
+
+    protected internal void Heading(string text, int level = 1, float keepWithNext = 60)
     {
         float size = level == 1 ? 13 : 11;
         Ensure(size * 2 + keepWithNext);   // заголовок не остаётся одиноким внизу страницы
+        Headings.Add((text, level, _page));
         _y += level == 1 ? 10 : 6;
         Text(text, size, bold: true);
         _y += 2;
     }
 
-    protected void SubHeading(string text)
+    protected internal void SubHeading(string text)
     {
         Ensure(50);
         _y += 4;
         Text(text, 9.5f, bold: true);
     }
 
-    protected void Paragraph(string text, bool red = false, bool gray = false)
+    protected internal void Paragraph(string text, bool red = false, bool gray = false)
     {
         using var p = Paint(9, gray: gray, red: red);
         foreach (var line in Wrap(text, p, ContentW))
@@ -279,7 +301,7 @@ public abstract class PdfWriter : IDisposable
         if (line.Length > 0) yield return line;
     }
 
-    protected void Image(SKImage image, string caption)
+    protected internal void Image(SKImage image, string caption)
     {
         float h = ContentW * image.Height / image.Width;
         Ensure(h + 18);
@@ -298,7 +320,7 @@ public abstract class PdfWriter : IDisposable
     }
 
     /// <summary>Таблица с переносом на следующую страницу и повтором шапки.</summary>
-    protected void Table(string[] headers, float[] widths, IEnumerable<string[]> rows, Func<string[], bool>? highlight = null)
+    protected internal void Table(string[] headers, float[] widths, IEnumerable<string[]> rows, Func<string[], bool>? highlight = null)
     {
         const float rowH = 13, size = 7.5f;
         float scale = ContentW / widths.Sum();

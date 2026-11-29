@@ -43,6 +43,8 @@ public partial class MainWindow
                         tip: "Модуль «Вал»: ступени, галтели, шпонки, шлицы, посадки; изгиб в двух плоскостях, кручение, выносливость"),
                     Large("Пример вала", Icons.Gear, () => OpenShaftModule(Sopromat.Project.ShaftFile.GearboxShaft()),
                         tip: "Модуль «Вал» с примером: тихоходный вал редуктора"),
+                    Large("Редуктор", Icons.Gear, () => new Reducers.ReducerWindow().Show(),
+                        tip: "Цилиндрический редуктор целиком: кинематика, передачи, валы, подшипники, пояснительная записка"),
                     Large("Детали машин", Icons.Bolt, () => new Machine.MachineWindow().Show(),
                         tip: "Резьбовые соединения (группа болтов), сварные швы, пружины сжатия")),
                 Group("Отчёт",
