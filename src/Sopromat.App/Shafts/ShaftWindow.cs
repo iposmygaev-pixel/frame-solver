@@ -58,6 +58,7 @@ public sealed partial class ShaftWindow : Window
         Title = "Вал — Sopromat";
         Width = 1400; Height = 880; MinWidth = 900; MinHeight = 560;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
+        AppIcon.Apply(this);
         View.Document = _doc;
         View.Clicked += SelectAt;
 

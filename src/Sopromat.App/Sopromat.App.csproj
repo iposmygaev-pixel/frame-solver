@@ -5,8 +5,16 @@
     <AssemblyName>Sopromat</AssemblyName>
     <BuiltInComInteropSupport>true</BuiltInComInteropSupport>
     <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>Assets\sopromat.ico</ApplicationIcon>
+    <Version>1.0.0</Version>
+    <Product>Sopromat</Product>
+    <Description>Расчёт стержневых систем, валов и деталей машин</Description>
     <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
   </PropertyGroup>
+
+  <ItemGroup>
+    <AvaloniaResource Include="Assets\sopromat.ico" />
+  </ItemGroup>
 
   <ItemGroup>
     <PackageReference Include="Avalonia" Version="11.3.23" />

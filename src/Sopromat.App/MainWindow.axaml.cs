@@ -74,6 +74,7 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        AppIcon.Apply(this);
 
         Scheme.Document = _doc;
         Scheme.Settings = _settings;

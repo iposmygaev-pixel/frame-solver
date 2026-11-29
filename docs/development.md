@@ -118,3 +118,20 @@ dotnet run --project src/Sopromat.Cli -- example frame examples/frame.sopromat.j
   `StressConcentration` (галтели по Петерсону, табличные коэффициенты соединений, масштаб, шероховатость).
 - `Sopromat.Project/ShaftFile.cs`: формат `*.shaft.json`, пример вала редуктора (`examples/gearbox.shaft.json`).
 - `Sopromat.App/Shafts`: окно модуля, документ с отменой (снимки JSON), отрисовка вала и эпюр, строки таблиц, отчёт PDF.
+
+## Установщик для Windows
+
+`installer/Sopromat.iss` — скрипт Inno Setup 6: программа, примеры, ярлыки в «Пуске» и на рабочем столе,
+пункт «Открыть с помощью → Sopromat» для `.json` (без перехвата всех JSON-файлов), удаление через «Программы и компоненты».
+Ставится и без прав администратора (только для текущего пользователя).
+
+    dotnet publish src/Sopromat.App -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o publish
+    "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" installer\Sopromat.iss
+
+Результат — `installer/Output/Sopromat-setup.exe`. CI собирает его на каждый коммит (артефакт `Sopromat-setup`).
+
+## Модуль «Детали машин»
+
+`Sopromat.Core/Machine`: `Bolts` (группа болтов: сдвиг, момент в плоскости стыка, отрыв; с зазором и призонные;
+резьбы ГОСТ 24705, классы прочности), `Welds` (группа угловых швов по биссекторному сечению, стыковой шов),
+`Springs` (пружины сжатия: проверка и подбор). Окно — `Sopromat.App/Machine`.

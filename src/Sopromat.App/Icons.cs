@@ -190,6 +190,9 @@ public static class Icons
     /// <summary>Смещение (осадка) опоры.</summary>
     public static readonly IconLayer[] Settlement = { L("M8,3 L14,13 L2,13 Z M8,5.8 L4.6,11.6 L11.4,11.6 Z M1,15 H15 V16.6 H1 Z", Tone.Accent), L("M17.2,4 H18.8 V15 H17.2 Z M14.5,14 H21.5 L18,20 Z", Tone.Load) };
 
+    /// <summary>Детали машин: болт (головка и стержень с резьбой).</summary>
+    public static readonly IconLayer[] Bolt = { L("M5,3 H19 L21,6.5 L19,10 H5 L3,6.5 Z", Tone.Accent), L("M9,10 H15 V21 H9 Z", Tone.Base), L("M9,12.5 L15,11.5 V12.7 L9,13.7 Z M9,15.5 L15,14.5 V15.7 L9,16.7 Z M9,18.5 L15,17.5 V18.7 L9,19.7 Z", Tone.Load) };
+
     // ---- Модуль «Вал» ----
     /// <summary>Модуль «Вал»: ступенчатый вал с осью.</summary>
     public static readonly IconLayer[] ShaftModule = { L("M1,10 H6 V7.5 H16 V9 H23 V15 H16 V16.5 H6 V14 H1 Z", Tone.Accent), L("M0.5,11.4 H23.5 V12.6 H0.5 Z", Tone.Load) };
