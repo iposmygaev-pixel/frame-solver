@@ -196,6 +196,14 @@ public partial class MainWindow
         }
     }
 
+    /// <summary>Открыть модуль «Вал» в отдельном окне (с валом или пустым).</summary>
+    internal Shafts.ShaftWindow OpenShaftModule(Sopromat.Core.Shafts.Shaft? shaft)
+    {
+        var w = new Shafts.ShaftWindow(shaft);
+        w.Show();
+        return w;
+    }
+
     private async void LoadExample(string key)
     {
         if (!await ConfirmDiscard()) return;

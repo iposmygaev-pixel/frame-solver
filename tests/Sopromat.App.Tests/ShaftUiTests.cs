@@ -1,0 +1,90 @@
+using Avalonia.Headless.XUnit;
+using Avalonia.Threading;
+using Sopromat.App.Shafts;
+using Sopromat.Core.Shafts;
+using Sopromat.Project;
+using Xunit;
+
+namespace Sopromat.App.Tests;
+
+public class ShaftUiTests
+{
+    private static void Shot(Avalonia.Controls.Window w, string name)
+    {
+        Dispatcher.UIThread.RunJobs();
+        var frame = Avalonia.Headless.HeadlessWindowExtensions.CaptureRenderedFrame(w);
+        var dir = Environment.GetEnvironmentVariable("SOPROMAT_SCREENSHOTS");
+        if (frame is not null && !string.IsNullOrEmpty(dir))
+        {
+            Directory.CreateDirectory(dir);
+            frame.Save(Path.Combine(dir, name + ".png"));
+        }
+    }
+
+    [AvaloniaFact]
+    public void ShaftModule_ShowsExample_EditsAndReports()
+    {
+        var w = new ShaftWindow(ShaftFile.GearboxShaft()) { Width = 1400, Height = 900 };
+        w.Show();
+        Dispatcher.UIThread.RunJobs();
+        var doc = w.Document;
+        Assert.Null(doc.Error);
+        Assert.NotEmpty(w.Checks);
+        Shot(w, "shaft-module");
+
+        // Галтель 1–2 больше — запас в этом сечении растёт; отмена возвращает прежний.
+        double before = doc.Result!.Sections.First(s => s.Kind == ShaftSectionKind.Fillet).S;
+        new StepRow(doc, 0).Fillet = "4";
+        double after = doc.Result!.Sections.First(s => s.Kind == ShaftSectionKind.Fillet).S;
+        Assert.True(after > before);
+        doc.Undo();
+        Assert.Equal(before, doc.Result!.Sections.First(s => s.Kind == ShaftSectionKind.Fillet).S, 9);
+
+        // Выбор сечения в таблице подсвечивает его на схеме.
+        w.Tables.SelectedIndex = 5;
+        w.ChecksGrid.SelectedItem = w.Checks[0];
+        Dispatcher.UIThread.RunJobs();
+        Assert.Equal(w.Checks[0].XValue, w.View.SelectedX);
+        Shot(w, "shaft-checks");
+
+        for (int i = 0; i < w.Tables.ItemCount; i++)
+        {
+            w.Tables.SelectedIndex = i;
+            Shot(w, $"shaft-table-{i}");
+        }
+
+        // Неуравновешенные моменты — сообщение вместо результатов, без падения.
+        doc.Edit(s => s.Loads[0].T = 100);
+        Assert.NotNull(doc.Error);
+        Shot(w, "shaft-error");
+        doc.Undo();
+
+        using var pdf = new MemoryStream();
+        ShaftReport.Write(pdf, doc);
+        Assert.True(pdf.Length > 20000);
+        var dir = Environment.GetEnvironmentVariable("SOPROMAT_SCREENSHOTS");
+        if (!string.IsNullOrEmpty(dir)) File.WriteAllBytes(Path.Combine(dir, "shaft-report.pdf"), pdf.ToArray());
+    }
+
+    [AvaloniaFact]
+    public void NewShaft_IsCalculableAndAllJointKindsDraw()
+    {
+        var w = new ShaftWindow { Width = 1400, Height = 900 };
+        w.Show();
+        var doc = w.Document;
+        Assert.Null(doc.Error);
+        doc.Edit(s =>
+        {
+            s.Steps.Add(new ShaftStep(0.06, 0.03) { ChamferRight = 0.001 });
+            s.Steps[0].FilletRight = 0.0015;
+            s.Joints.Add(new ShaftJoint { Kind = JointKind.StraightSpline, Start = 0.205, Length = 0.05, Depth = 0.003 });
+            s.Joints.Add(new ShaftJoint { Kind = JointKind.RingGroove, Start = 0.185, Width = 0.0019, Depth = 0.0015 });
+            s.Joints.Add(new ShaftJoint { Kind = JointKind.PressFit, Start = 0.05, Length = 0.06, Note = "шестерня" });
+            s.Loads.Add(new ShaftLoad { X = 0.08, Fv = -2000, Fh = 1000, T = -150 });
+            s.Loads.Add(new ShaftLoad { X = 0.23, T = 150, Fa = 300 });
+        });
+        Assert.Null(doc.Error);
+        Assert.Equal(5, doc.Result!.Sections.Select(s => s.Kind).Distinct().Count());
+        Shot(w, "shaft-new");
+    }
+}

@@ -1,0 +1,170 @@
+using System.Text.Json.Serialization;
+using Sopromat.Core.Model;
+
+namespace Sopromat.Core.Shafts;
+
+/// <summary>
+/// Вал: ступени слева направо, конструктивные элементы (галтели, фаски, шпоночные пазы, шлицы, посадки,
+/// канавки), опоры-подшипники и нагрузки. Ось вала — x; нагрузки в двух взаимно перпендикулярных
+/// плоскостях: вертикальной (v) и горизонтальной (h). Все величины — в СИ (м, Н, Н·м, Па).
+/// </summary>
+public sealed class Shaft
+{
+    public string Name { get; set; } = "Вал";
+    public Material Material { get; set; } = new();
+    public List<ShaftStep> Steps { get; set; } = new();
+    public List<ShaftJoint> Joints { get; set; } = new();
+    public List<ShaftBearing> Bearings { get; set; } = new();
+    public List<ShaftLoad> Loads { get; set; } = new();
+    public ShaftDesign Design { get; set; } = new();
+
+    /// <summary>Длина вала, м.</summary>
+    [JsonIgnore] public double Length => Steps.Sum(s => s.Length);
+
+    /// <summary>Координата левого торца ступени i, м.</summary>
+    public double StepStart(int i) => Steps.Take(i).Sum(s => s.Length);
+
+    /// <summary>Номер ступени в сечении x (на границе — правая ступень; правый торец — последняя).</summary>
+    public int StepAt(double x)
+    {
+        double a = 0;
+        for (int i = 0; i < Steps.Count; i++)
+        {
+            a += Steps[i].Length;
+            if (x < a - 1e-12) return i;
+        }
+        return Steps.Count - 1;
+    }
+
+    /// <summary>Наружный диаметр в сечении x, м.</summary>
+    public double DiameterAt(double x) => Steps[StepAt(x)].Diameter;
+
+    public Shaft Clone() => new()
+    {
+        Name = Name, Material = Material.Clone(), Design = Design with { },
+        Steps = Steps.Select(s => s with { }).ToList(),
+        Joints = Joints.Select(j => j with { }).ToList(),
+        Bearings = Bearings.Select(b => b with { }).ToList(),
+        Loads = Loads.Select(l => l with { }).ToList(),
+    };
+}
+
+/// <summary>
+/// Ступень вала: длина, наружный диаметр, отверстие (0 — сплошной).
+/// Фаска — на торцах ступени (геометрия); галтель — радиус перехода к следующей ступени.
+/// </summary>
+public sealed record ShaftStep
+{
+    public double Length { get; set; }
+    public double Diameter { get; set; }
+    /// <summary>Диаметр осевого отверстия, м (0 — вал сплошной).</summary>
+    public double Bore { get; set; }
+    /// <summary>Радиус галтели в переходе к следующей ступени, м (0 — острый угол).</summary>
+    public double FilletRight { get; set; }
+    /// <summary>Фаска на левом и правом торце ступени, м (катет фаски 45°; 0 — нет).</summary>
+    public double ChamferLeft { get; set; }
+    public double ChamferRight { get; set; }
+
+    public ShaftStep() { }
+    public ShaftStep(double length, double diameter, double filletRight = 0, double bore = 0)
+    { Length = length; Diameter = diameter; FilletRight = filletRight; Bore = bore; }
+}
+
+/// <summary>Вид соединения или ослабления на участке вала.</summary>
+public enum JointKind
+{
+    /// <summary>Шпоночный паз под призматическую шпонку.</summary>
+    Keyway,
+    /// <summary>Прямобочные шлицы.</summary>
+    StraightSpline,
+    /// <summary>Эвольвентные шлицы.</summary>
+    InvoluteSpline,
+    /// <summary>Посадка с натягом (ступица, подшипник, кольцо).</summary>
+    PressFit,
+    /// <summary>Канавка под стопорное кольцо.</summary>
+    RingGroove,
+}
+
+/// <summary>Чем выполнен шпоночный паз.</summary>
+public enum KeywayCutter
+{
+    /// <summary>Концевой фрезой (паз с закруглёнными концами).</summary>
+    EndMill,
+    /// <summary>Дисковой фрезой (выход паза плавный).</summary>
+    DiskMill,
+}
+
+/// <summary>
+/// Соединение или ослабление на участке [Start; Start + Length] вала.
+/// Шпонка: Width — ширина b, Depth — глубина паза t1. Шлицы: Depth — высота зуба (внутренний диаметр d − 2·Depth).
+/// Канавка: Width — ширина, Depth — глубина.
+/// </summary>
+public sealed record ShaftJoint
+{
+    public JointKind Kind { get; set; }
+    public double Start { get; set; }
+    public double Length { get; set; }
+    public double Width { get; set; }
+    public double Depth { get; set; }
+    public KeywayCutter Cutter { get; set; } = KeywayCutter.EndMill;
+    /// <summary>Подпись: «под колесо», «под шкив» и т. п.</summary>
+    public string Note { get; set; } = "";
+
+    [JsonIgnore] public double End => Start + Length;
+}
+
+/// <summary>Подшипниковая опора в сечении x. Осевая — воспринимает осевую силу (одна на вал).</summary>
+public sealed record ShaftBearing
+{
+    public double X { get; set; }
+    public bool Axial { get; set; }
+    public string Note { get; set; } = "";
+}
+
+/// <summary>
+/// Нагрузка в сечении x: силы в вертикальной и горизонтальной плоскостях, осевая сила,
+/// сосредоточенные моменты в плоскостях (например, от осевой силы косозубого колеса Fa·d/2),
+/// крутящий момент (подводимый — положительный, снимаемый — отрицательный).
+/// </summary>
+public sealed record ShaftLoad
+{
+    public double X { get; set; }
+    public double Fv { get; set; }
+    public double Fh { get; set; }
+    public double Fa { get; set; }
+    public double Mv { get; set; }
+    public double Mh { get; set; }
+    public double T { get; set; }
+    public string Note { get; set; } = "";
+}
+
+/// <summary>Шероховатость поверхности вала (Ra, мкм).</summary>
+public enum SurfaceFinish
+{
+    /// <summary>Полирование, Ra ≤ 0.4.</summary>
+    Polished,
+    /// <summary>Шлифование, Ra 0.8.</summary>
+    Ground,
+    /// <summary>Чистовое точение, Ra 1.6.</summary>
+    FineTurned,
+    /// <summary>Точение, Ra 3.2.</summary>
+    Turned,
+    /// <summary>Черновое точение, Ra 6.3.</summary>
+    Rough,
+}
+
+/// <summary>Параметры проверки вала.</summary>
+public sealed record ShaftDesign
+{
+    /// <summary>Запас по текучести n для статической проверки: [σ] = σт / n.</summary>
+    public double StaticSafety { get; set; } = 1.5;
+    /// <summary>Требуемый запас усталостной прочности [S].</summary>
+    public double FatigueSafety { get; set; } = 2.0;
+    /// <summary>Предел выносливости при изгибе σ−1, Па (0 — 0.43·σв).</summary>
+    public double SigmaMinus1 { get; set; }
+    /// <summary>Предел выносливости при кручении τ−1, Па (0 — 0.58·σ−1).</summary>
+    public double TauMinus1 { get; set; }
+    public SurfaceFinish Finish { get; set; } = SurfaceFinish.FineTurned;
+    /// <summary>Коэффициент поверхностного упрочнения Kv (1 — без упрочнения; ТВЧ, накатка — 1.3…2.5).</summary>
+    public double Hardening { get; set; } = 1;
+}

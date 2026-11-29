@@ -7,6 +7,7 @@ using Avalonia.Media;
 using Sopromat.App.Editor;
 using Sopromat.Core.Model;
 using Sopromat.Project;
+using static Sopromat.App.RibbonKit;
 
 namespace Sopromat.App;
 
@@ -35,7 +36,12 @@ public partial class MainWindow
                     Large("Балка", Icons.ExampleBeam, () => LoadExample("beam"), tip: "Пример: неразрезная балка с консолью"),
                     Large("Рама", Icons.ExampleFrame, () => LoadExample("frame"), tip: "Пример: однопролётная рама"),
                     Large("Ферма", Icons.ExampleTruss, () => LoadExample("truss"), tip: "Пример: ферма с параллельными поясами"),
-                    Large("Вал", Icons.ExampleShaft, () => LoadExample("shaft"), tip: "Пример: ступенчатый вал на двух подшипниках (мм, Н)")),
+                    Large("Вал как балка", Icons.ExampleShaft, () => LoadExample("shaft"), tip: "Пример: ступенчатый вал как балка на двух опорах (мм, Н)")),
+                Group("Модули",
+                    Large("Расчёт вала", Icons.ShaftModule, () => OpenShaftModule(null),
+                        tip: "Модуль «Вал»: ступени, галтели, шпонки, шлицы, посадки; изгиб в двух плоскостях, кручение, выносливость"),
+                    Large("Пример вала", Icons.Gear, () => OpenShaftModule(Sopromat.Project.ShaftFile.GearboxShaft()),
+                        tip: "Модуль «Вал» с примером: тихоходный вал редуктора")),
                 Group("Отчёт",
                     Large("Отчёт PDF", Icons.Report, () => _ = ExportPdf(), tip: "Отчёт: исходные данные, эпюры, результаты, прочность, устойчивость"),
                     Large("CSV", Icons.Export, () => _ = ExportCsv(), tip: "Экспорт всех результатов в CSV для Excel")),
@@ -154,61 +160,6 @@ public partial class MainWindow
     {
         Scheme.DiagramScale *= factor;
         Scheme.InvalidateVisual();
-    }
-
-    // ---------- Построители элементов ленты ----------
-
-    /// <summary>Вкладка ленты; <paramref name="step"/> — шаг работы, который она открывает (таблицы и вид).</summary>
-    private static TabItem Tab(string header, WorkStep? step, params Control[] groups)
-    {
-        var panel = new StackPanel { Orientation = Orientation.Horizontal };
-        foreach (var g in groups) panel.Children.Add(g);
-        return new TabItem { Header = header, Content = panel, Tag = step };
-    }
-
-    private static Control Group(string caption, params Control[] items)
-    {
-        var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(3, 3, 3, 0) };
-        foreach (var i in items) row.Children.Add(i);
-        var text = new TextBlock { Text = caption, Classes = { "ribbon-caption" } };
-        Grid.SetRow(text, 1);
-        return new Border
-        {
-            Classes = { "ribbon-group" },
-            Child = new Grid { RowDefinitions = new RowDefinitions("*,Auto"), Children = { row, text } },
-        };
-    }
-
-    private static object ButtonContent(string text, IconLayer[] icon) => new StackPanel
-    {
-        Spacing = 2,
-        Children =
-        {
-            Center(Icons.Make(icon, 28)),
-            new TextBlock { Text = text, Classes = { "ribbon-label" } },
-        },
-    };
-
-    private static Control Center(Control c)
-    {
-        c.HorizontalAlignment = HorizontalAlignment.Center;
-        return c;
-    }
-
-    /// <summary>Подсказка с клавишей; на macOS вместо Ctrl показывается ⌘.</summary>
-    private static string Tip(string text, string? shortcut)
-    {
-        if (shortcut is null) return text;
-        if (CommandModifier == KeyModifiers.Meta) shortcut = shortcut.Replace("Ctrl+", "⌘").Replace("Shift+", "⇧");
-        return $"{text} ({shortcut})";
-    }
-
-    private static Button Large(string text, IconLayer[] icon, Action action, string? shortcut = null, string? tip = null)
-    {
-        var b = new Button { Content = ButtonContent(text, icon), Classes = { "ribbon" } };
-        ToolTip.SetTip(b, Tip(tip ?? text, shortcut));
-        b.Click += (_, _) => action();
-        return b;
     }
 
     private ToggleButton Toggle(string text, IconLayer[] icon, Func<bool> get, Action<bool> set, string? shortcut = null, string? tip = null)

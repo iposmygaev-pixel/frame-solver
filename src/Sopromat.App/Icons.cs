@@ -185,6 +185,26 @@ public static class Icons
     public static readonly IconLayer[] Signs = { L(Mdi.PlusMinusVariant, Tone.Accent) };
     /// <summary>Клавиши.</summary>
     public static readonly IconLayer[] Keyboard = { L(Mdi.KeyboardOutline, Tone.Base) };
+    // ---- Модуль «Вал» ----
+    /// <summary>Модуль «Вал»: ступенчатый вал с осью.</summary>
+    public static readonly IconLayer[] ShaftModule = { L("M1,10 H6 V7.5 H16 V9 H23 V15 H16 V16.5 H6 V14 H1 Z", Tone.Accent), L("M0.5,11.4 H23.5 V12.6 H0.5 Z", Tone.Load) };
+    /// <summary>Ступень вала.</summary>
+    public static readonly IconLayer[] ShaftStep = { L("M2,9 H10 V6 H22 V18 H10 V15 H2 Z", Tone.Accent), Badge(Mdi.PlusCircle, Tone.Load) };
+    /// <summary>Шпоночный паз.</summary>
+    public static readonly IconLayer[] Keyway = { L("M2,7 H22 V19 H2 Z M7.5,7 V10.5 H16.5 V7 Z", Tone.Base), L("M7.5,7 H16.5 V10.5 H7.5 Z", Tone.Load) };
+    /// <summary>Шлицы.</summary>
+    public static readonly IconLayer[] Spline = { L("M2,9 H22 V19 H2 Z", Tone.Base), L("M2,6 H4.5 V9 H2 Z M7,6 H9.5 V9 H7 Z M12,6 H14.5 V9 H12 Z M17,6 H19.5 V9 H17 Z", Tone.Accent) };
+    /// <summary>Посадка с натягом.</summary>
+    public static readonly IconLayer[] PressFit = { L("M2,9.5 H22 V14.5 H2 Z", Tone.Base), L("M7,4 H17 V9.5 H7 Z M7,14.5 H17 V20 H7 Z", Tone.Accent) };
+    /// <summary>Канавка под стопорное кольцо.</summary>
+    public static readonly IconLayer[] RingGroove = { L("M2,7 H10.5 V10 H13.5 V7 H22 V17 H13.5 V14 H10.5 V17 H2 Z", Tone.Base), L("M10.5,4 H13.5 V10 H10.5 Z", Tone.Load) };
+    /// <summary>Подшипник.</summary>
+    public static readonly IconLayer[] Bearing = { L("M12,2 A10,10 0 1,1 12,22 A10,10 0 1,1 12,2 Z M12,4 A8,8 0 1,0 12,20 A8,8 0 1,0 12,4 Z M12,7.5 A4.5,4.5 0 1,1 12,16.5 A4.5,4.5 0 1,1 12,7.5 Z M12,9.3 A2.7,2.7 0 1,0 12,14.7 A2.7,2.7 0 1,0 12,9.3 Z", Tone.Accent), L("M12,4.2 A1.6,1.6 0 1,1 12,7.4 A1.6,1.6 0 1,1 12,4.2 Z M12,16.6 A1.6,1.6 0 1,1 12,19.8 A1.6,1.6 0 1,1 12,16.6 Z M4.2,12 A1.6,1.6 0 1,1 7.4,12 A1.6,1.6 0 1,1 4.2,12 Z M16.6,12 A1.6,1.6 0 1,1 19.8,12 A1.6,1.6 0 1,1 16.6,12 Z", Tone.Base) };
+    /// <summary>Зубчатое колесо (силы в зацеплении).</summary>
+    public static readonly IconLayer[] Gear = { L("M10.5,1.5 H13.5 L14,4.2 L16.4,5.2 L18.6,3.6 L20.4,5.4 L18.8,7.6 L19.8,10 L22.5,10.5 V13.5 L19.8,14 L18.8,16.4 L20.4,18.6 L18.6,20.4 L16.4,18.8 L14,19.8 L13.5,22.5 H10.5 L10,19.8 L7.6,18.8 L5.4,20.4 L3.6,18.6 L5.2,16.4 L4.2,14 L1.5,13.5 V10.5 L4.2,10 L5.2,7.6 L3.6,5.4 L5.4,3.6 L7.6,5.2 L10,4.2 Z M12,8 A4,4 0 1,0 12,16 A4,4 0 1,0 12,8 Z", Tone.Accent), L("M12,10 A2,2 0 1,1 12,14 A2,2 0 1,1 12,10 Z", Tone.Load) };
+    /// <summary>Нагрузка на вал (силы и момент).</summary>
+    public static readonly IconLayer[] ShaftLoad = { L("M2,15 H22 V19 H2 Z", Tone.Base), L("M11,2 H13 V9 H11 Z M7.5,9 H16.5 L12,14 Z", Tone.Load) };
+
     /// <summary>Справка.</summary>
     public static readonly IconLayer[] Help = { L(Mdi.HelpCircle, Tone.Accent) };
 }

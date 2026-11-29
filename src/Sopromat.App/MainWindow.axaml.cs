@@ -97,8 +97,7 @@ public partial class MainWindow : Window
     }
 
     /// <summary>Модификатор команд: Ctrl на Windows/Linux, ⌘ (Cmd) на macOS.</summary>
-    private static KeyModifiers CommandModifier =>
-        Application.Current?.PlatformSettings?.HotkeyConfiguration.CommandModifiers ?? KeyModifiers.Control;
+    private static KeyModifiers CommandModifier => RibbonKit.CommandModifier;
 
     // Для UI-тестов
     internal EditorDocument Document => _doc;
