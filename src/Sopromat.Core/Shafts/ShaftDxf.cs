@@ -28,6 +28,13 @@ public static class ShaftDxf
     public static void Save(Shaft shaft, string path, ShaftResult? result = null) =>
         File.WriteAllText(path, Write(shaft, result), FileEncoding);
 
+    /// <summary>Записать эскиз в поток (Windows-1251).</summary>
+    public static void Write(Stream stream, Shaft shaft, ShaftResult? result = null)
+    {
+        var bytes = FileEncoding.GetBytes(Write(shaft, result));
+        stream.Write(bytes, 0, bytes.Length);
+    }
+
     private sealed class Writer
     {
         private readonly StringBuilder _b = new();

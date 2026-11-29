@@ -77,9 +77,7 @@ public static class ProjectFile
     /// <summary>Запись через временный файл: сбой посреди записи не портит существующий проект.</summary>
     public static void Save(StructuralModel model, string path)
     {
-        string temp = path + ".tmp";
-        File.WriteAllText(temp, Serialize(model));
-        File.Move(temp, path, overwrite: true);
+        AtomicFile.WriteText(path, Serialize(model));
     }
 
     public static StructuralModel Load(string path) => Deserialize(File.ReadAllText(ResolvePath(path)));

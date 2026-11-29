@@ -19,17 +19,6 @@ internal static class UiTestsTree
 
 public class ShaftUiTests
 {
-    private static void Shot(Avalonia.Controls.Window w, string name)
-    {
-        Dispatcher.UIThread.RunJobs();
-        var frame = Avalonia.Headless.HeadlessWindowExtensions.CaptureRenderedFrame(w);
-        var dir = Environment.GetEnvironmentVariable("SOPROMAT_SCREENSHOTS");
-        if (frame is not null && !string.IsNullOrEmpty(dir))
-        {
-            Directory.CreateDirectory(dir);
-            frame.Save(Path.Combine(dir, name + ".png"));
-        }
-    }
 
     private static ShaftWindow Open(Shaft? shaft = null)
     {
@@ -49,7 +38,7 @@ public class ShaftUiTests
         Assert.Null(doc.Error);
         Assert.NotEmpty(w.Checks);
         Assert.False(w.Tables.IsVisible);                      // ввод — без таблиц внизу, чертёж крупнее
-        Shot(w, "shaft-module");
+        TestShots.Shot(w, "shaft-module");
 
         // Галтель 1–2 больше — запас в этом сечении растёт; отмена возвращает прежний.
         double before = doc.Result!.Sections.First(s => s.Kind == ShaftSectionKind.Fillet).S;
@@ -67,19 +56,19 @@ public class ShaftUiTests
         Dispatcher.UIThread.RunJobs();
         Assert.Equal(w.Checks[0].XValue, w.View.SelectedX);
         Assert.Contains(w.Checks[0].Name, w.DetailsCaption.Text);
-        Shot(w, "shaft-checks");
+        TestShots.Shot(w, "shaft-checks");
 
         foreach (var key in new[] { "jointchecks", "bearingchecks", "stiffness" })
         {
             w.SelectItem(key);
-            Shot(w, "shaft-" + key);
+            TestShots.Shot(w, "shaft-" + key);
         }
 
         // Неуравновешенные моменты — сообщение вместо результатов, без падения.
         doc.Edit(s => s.Loads[0].T = 100);
         Assert.NotNull(doc.Error);
         Assert.Equal(Sopromat.App.Outline.OutlineStatus.Error, w.Outline.Status("loads"));
-        Shot(w, "shaft-error");
+        TestShots.Shot(w, "shaft-error");
         doc.Undo();
 
         // Подшипник из каталога заполняет тип, C и C0.
@@ -94,7 +83,7 @@ public class ShaftUiTests
 
         w.SelectItem("diag:Twist");
         Assert.Equal(new[] { ShaftDiagram.Twist }, w.View.Diagrams.ToArray());
-        Shot(w, "shaft-twist");
+        TestShots.Shot(w, "shaft-twist");
 
         using var pdf = new MemoryStream();
         ShaftReport.Write(pdf, doc);
@@ -168,7 +157,7 @@ public class ShaftUiTests
         });
         Assert.Null(doc.Error);
         Assert.Equal(5, doc.Result!.Sections.Select(s => s.Kind).Distinct().Count());
-        Shot(w, "shaft-new");
+        TestShots.Shot(w, "shaft-new");
     }
 
     [AvaloniaFact]
@@ -213,7 +202,7 @@ public class ShaftUiTests
         w.SelectAtForTest(x);
         Assert.Equal("step:3", w.Outline.SelectedKey);
         Assert.Equal(shaft.StepStart(3), w.View.Highlight!.Value.a, 9);
-        Shot(w, "shaft-step-highlight");
+        TestShots.Shot(w, "shaft-step-highlight");
 
         w.SelectItem("bearings");
         w.SelectAtForTest(shaft.Bearings[1].X + 0.001);
@@ -304,7 +293,7 @@ public class ShaftUiTests
         Assert.True(doc.Result!.AllOk);
         Assert.True(doc.CanUndo);
         w.Tables.SelectedIndex = 6;
-        Shot(w, "shaft-design-joints");
+        TestShots.Shot(w, "shaft-design-joints");
         doc.Undo();
         Assert.Equal(0.045, doc.Shaft.Steps[0].Diameter, 9);
     }

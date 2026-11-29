@@ -42,9 +42,7 @@ public static class ReducerFile
 
     public static void Save(Reducer r, string path)
     {
-        string temp = path + ".tmp";
-        File.WriteAllText(temp, Serialize(r));
-        File.Move(temp, path, overwrite: true);
+        AtomicFile.WriteText(path, Serialize(r));
     }
 
     public static Reducer Load(string path) => Deserialize(File.ReadAllText(ProjectFile.ResolvePath(path)));

@@ -19,7 +19,7 @@ public sealed class ShaftReport : PdfWriter
     public static void Write(Stream stream, ShaftDocument doc, PdfStamp? stamp = null) =>
         WriteTwoPass(stream, stamp, (s, total) => new ShaftReport(s, doc, stamp, total), r => r.Build());
 
-    private static string F(double v, string fmt) => double.IsFinite(v) ? v.ToString(fmt, Culture) : "∞";
+    private static string F(double v, string fmt) => Fmt.Num(v, fmt, Culture);
 
     private void Build()
     {

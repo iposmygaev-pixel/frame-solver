@@ -34,7 +34,7 @@ public sealed class ReducerNote : PdfWriter
     public static void Write(Stream stream, ReducerDocument doc, PdfStamp? stamp = null) =>
         WriteTwoPass(stream, stamp, (s, total) => new ReducerNote(s, doc, stamp, total), n => n.Build(), always: true);
 
-    private static string F(double v, string fmt = "0.##") => double.IsFinite(v) ? v.ToString(fmt, Culture) : "∞";
+    private static string F(double v, string fmt = "0.##") => Fmt.Num(v, fmt, Culture);
 
     private void Build()
     {

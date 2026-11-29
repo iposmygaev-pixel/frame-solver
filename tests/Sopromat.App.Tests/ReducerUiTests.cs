@@ -11,13 +11,6 @@ namespace Sopromat.App.Tests;
 /// <summary>Модуль «Редуктор»: дерево, правка в «Подробностях», связь с модулем «Вал», пояснительная записка.</summary>
 public class ReducerUiTests
 {
-    private static void Shot(Window w, string name)
-    {
-        Dispatcher.UIThread.RunJobs();
-        var frame = Avalonia.Headless.HeadlessWindowExtensions.CaptureRenderedFrame(w);
-        var dir = Environment.GetEnvironmentVariable("SOPROMAT_SCREENSHOTS");
-        if (frame is not null && !string.IsNullOrEmpty(dir)) { Directory.CreateDirectory(dir); frame.Save(Path.Combine(dir, name + ".png")); }
-    }
 
     private static ReducerWindow Open(int stages = 1)
     {
@@ -38,18 +31,18 @@ public class ReducerUiTests
         Assert.Equal(new[] { "input", "stage:0", "stage:1", "shaft:0", "shaft:1", "shaft:2", "solution" }, UiTestsTree.Children(w.ModelTree, "reducer"));
         Assert.Equal(Sopromat.App.Outline.OutlineStatus.Ok, w.Outline.Status("solution"));
         Assert.True(w.Scheme.IsVisible);
-        Shot(w, "reducer-scheme");
+        TestShots.Shot(w, "reducer-scheme");
 
         w.Outline.Select("shaft:1", silent: false);
         Dispatcher.UIThread.RunJobs();
         Assert.True(w.ShaftView.IsVisible);                    // для вала — его чертёж с эпюрами
         Assert.Contains("Вал 2", w.DetailsCaption.Text);
-        Shot(w, "reducer-shaft");
+        TestShots.Shot(w, "reducer-shaft");
 
         w.Outline.Select("stage:0", silent: false);
         Assert.True(w.Scheme.IsVisible);
         Assert.Equal("stage:0", w.Scheme.Selected);
-        Shot(w, "reducer-stage");
+        TestShots.Shot(w, "reducer-stage");
     }
 
     [AvaloniaFact]

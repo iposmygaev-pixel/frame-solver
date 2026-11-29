@@ -48,9 +48,7 @@ public static class ShaftFile
     /// <summary>Запись через временный файл.</summary>
     public static void Save(Shaft shaft, string path)
     {
-        string temp = path + ".tmp";
-        File.WriteAllText(temp, Serialize(shaft));
-        File.Move(temp, path, overwrite: true);
+        AtomicFile.WriteText(path, Serialize(shaft));
     }
 
     public static Shaft Load(string path) => Deserialize(File.ReadAllText(ProjectFile.ResolvePath(path)));

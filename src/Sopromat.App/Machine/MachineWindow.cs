@@ -169,19 +169,8 @@ public sealed partial class MachineWindow : Window
     {
         var (ok, stamp) = await Report.ReportOptions.AskAsync(this, title);
         if (!ok) return;
-        var f = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
-        {
-            Title = "Отчёт PDF", DefaultExtension = "pdf", SuggestedFileName = title + ".pdf",
-            FileTypeChoices = new[] { new FilePickerFileType("PDF") { Patterns = new[] { "*.pdf" } } },
-        });
-        if (f?.TryGetLocalPath() is not { } path) return;
-        try
-        {
-            using (var s = File.Create(path)) MachineReport.Write(s, title, caption, blocks, stamp);
-            Status("Отчёт сохранён: " + path, false);
-        }
-        catch (Exception ex) { Status("Не удалось сохранить отчёт: " + ex.Message, true); }
+        await FileExport.Export(this, "Отчёт PDF", FileExport.Pdf, title, s => MachineReport.Write(s, title, caption, blocks, stamp), Status, "Отчёт сохранён");
     }
 
-    private static string F(double v, string fmt = "0.#") => double.IsFinite(v) ? v.ToString(fmt, Culture) : "∞";
+    private static string F(double v, string fmt = "0.#") => Fmt.Num(v, fmt, Culture);
 }

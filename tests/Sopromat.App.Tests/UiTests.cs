@@ -33,17 +33,6 @@ public class UiTests
     }
 
     /// <summary>Скриншот в каталог из переменной SOPROMAT_SCREENSHOTS (если задана).</summary>
-    private static void Shot(MainWindow w, string name)
-    {
-        Dispatcher.UIThread.RunJobs();
-        var frame = w.CaptureRenderedFrame();
-        var dir = Environment.GetEnvironmentVariable("SOPROMAT_SCREENSHOTS");
-        if (frame is not null && !string.IsNullOrEmpty(dir))
-        {
-            Directory.CreateDirectory(dir);
-            frame.Save(Path.Combine(dir, name + ".png"));
-        }
-    }
 
     /// <summary>Пункт дерева модели по ключу (на любой глубине).</summary>
     internal static Avalonia.Controls.TreeViewItem TreeItem(MainWindow w, string key)
@@ -100,7 +89,7 @@ public class UiTests
 
         doc.Undo();
         Assert.Single(doc.Model.Bars);
-        Shot(w, "01-beam-drawn");
+        TestShots.Shot(w, "01-beam-drawn");
     }
 
     [AvaloniaFact]
@@ -118,7 +107,7 @@ public class UiTests
         // Вал 380 мм вписывается в окно по ширине, а не теряется в «метровом» масштабе.
         var left = w.SchemeControl.WorldToView(0, 0); var right = w.SchemeControl.WorldToView(0.38, 0);
         Assert.True(right.X - left.X > 0.6 * w.SchemeControl.Bounds.Width, $"Ширина вала на экране: {right.X - left.X:F0} px");
-        Shot(w, "shaft-mm");
+        TestShots.Shot(w, "shaft-mm");
 
         doc.Edit(m => m.Units = Sopromat.Core.Model.UnitPreset.Structural);
         Assert.Equal("кН", Sopromat.App.Editor.Units.F.Label);
@@ -148,7 +137,7 @@ public class UiTests
             Dispatcher.UIThread.RunJobs();
             Assert.NotEmpty(((Avalonia.Controls.StackPanel)tabs[i].Content!).Children);
             if (tabs[i].Tag is WorkStep step) Assert.Equal(step, w.CurrentStep);   // вкладка-шаг задаёт таблицы и вид
-            Shot(w, $"ribbon-{i}-{tabs[i].Header}");
+            TestShots.Shot(w, $"ribbon-{i}-{tabs[i].Header}");
         }
 
         // Переключатели ленты отражают состояние, изменённое не из ленты (клавишей, деревом и т. п.)
@@ -185,7 +174,7 @@ public class UiTests
         Assert.Equal(4, doc.SelectedNodes.Count);
         Assert.Equal(3, doc.SelectedBars.Count);
         Assert.Contains("группа", w.DetailsCaption.Text);
-        Shot(w, "group-selected");
+        TestShots.Shot(w, "group-selected");
 
         Drag(w, (7, 5.5), (5, 4.5));                      // справа налево поперёк ригеля — пересечение
         Assert.Empty(doc.SelectedNodes);
@@ -237,9 +226,9 @@ public class UiTests
         w.Document.LoadModel(Examples.PortalFrame());
         w.SchemeControl.ShowEnvelope = true;
         w.SelectView(ResultView.M);
-        Shot(w, "envelope-M");
+        TestShots.Shot(w, "envelope-M");
         w.SelectView(ResultView.N);
-        Shot(w, "envelope-N");
+        TestShots.Shot(w, "envelope-N");
         w.SchemeControl.ShowEnvelope = false;
     }
 
@@ -260,7 +249,7 @@ public class UiTests
             b => Assert.NotNull(b.MuFromFrame));
         w.SelectView(ResultView.Buckling);
         w.ShowPanel(MainWindow.PanelKey.Stability);
-        Shot(w, "stability");
+        TestShots.Shot(w, "stability");
 
         // μ правится в таблице устойчивости и меняет гибкость
         double before = doc.BucklingOf(1)!.Slenderness;
@@ -298,7 +287,7 @@ public class UiTests
         Assert.Equal(supports.Count, doc.Model.Supports.Count);
 
         w.ShowStep(WorkStep.Loads);
-        Shot(w, "tree-loads");
+        TestShots.Shot(w, "tree-loads");
     }
 
     [AvaloniaFact]
@@ -306,7 +295,7 @@ public class UiTests
     {
         var w = Open();
         Assert.Equal(WorkStep.Geometry, w.CurrentStep);
-        Shot(w, "step-empty");
+        TestShots.Shot(w, "step-empty");
         w.Document.LoadModel(Examples.PortalFrame());
         Dispatcher.UIThread.RunJobs();
         var tree = w.ModelTree;
@@ -341,16 +330,16 @@ public class UiTests
         Dispatcher.UIThread.RunJobs();
         Assert.Equal(MainWindow.PanelKey.Nodes, w.CurrentPanel);
         Assert.Equal(ResultView.None, w.SchemeControl.View);
-        Shot(w, "step-geometry");
+        TestShots.Shot(w, "step-geometry");
 
         w.ShowPanel(MainWindow.PanelKey.Sections);
         Assert.Equal(WorkStep.Sections, w.CurrentStep);
         Assert.Equal(ResultView.Sections, w.SchemeControl.View);
-        Shot(w, "step-sections");
+        TestShots.Shot(w, "step-sections");
 
         w.ShowPanel(MainWindow.PanelKey.Strength);
         Assert.Equal(WorkStep.Check, w.CurrentStep);
-        Shot(w, "step-check");
+        TestShots.Shot(w, "step-check");
     }
 
     [AvaloniaFact]
@@ -368,7 +357,7 @@ public class UiTests
         // Узлы стержня совмещены через таблицу: расчёт сообщает об ошибке, отрисовка не падает.
         new Sopromat.App.Tables.NodeRow(doc, 2).X = "0";
         Assert.NotNull(doc.Error);
-        Shot(w, "zero-length-bar");
+        TestShots.Shot(w, "zero-length-bar");
 
         // Ошибка внутри изменения откатывает модель целиком.
         string before = ProjectFile.Serialize(doc.Model);
@@ -425,7 +414,7 @@ public class UiTests
         doc.Edit(m => { foreach (var s in m.Supports) { s.FixX = false; s.FixRz = false; } });   // только катки
         Assert.True(doc.IsMechanism);
         Assert.Contains(doc.MechanismNode!.Value, doc.Model.Nodes.Select(n => n.Id));
-        Shot(w, "mechanism");
+        TestShots.Shot(w, "mechanism");
         doc.Undo();
         Assert.False(doc.IsMechanism);
     }
@@ -455,7 +444,7 @@ public class UiTests
 
         w.ShowPanel(MainWindow.PanelKey.Forces);
         Assert.True(w.SchemeControl.LoadsInContext);
-        Shot(w, "results-forces");
+        TestShots.Shot(w, "results-forces");
     }
 
     [AvaloniaFact]
@@ -476,7 +465,7 @@ public class UiTests
         Assert.IsType<Sopromat.Core.Model.BarTemperatureLoad>(doc.ActiveLoadCase.Loads[^2]);
         Assert.IsType<Sopromat.Core.Model.SupportDisplacement>(doc.ActiveLoadCase.Loads[^1]);
         Assert.Null(doc.Error);
-        Shot(w, "temperature-settlement");
+        TestShots.Shot(w, "temperature-settlement");
 
         // Осадка — только по закреплённым направлениям: узел без опоры не принимается.
         Click(w, 0, 5);
@@ -517,7 +506,7 @@ public class UiTests
             foreach (var view in new[] { ResultView.M, ResultView.Q, ResultView.N, ResultView.Deformed, ResultView.Stress })
             {
                 w.SelectView(view);
-                Shot(w, $"{name}-{view}");
+                TestShots.Shot(w, $"{name}-{view}");
             }
         }
         // Сочетание в примере рамы
@@ -526,15 +515,15 @@ public class UiTests
         w.SelectView(ResultView.M);
         Assert.True(w.Document.ActiveResult!.IsCombination);
         w.ShowPanel(MainWindow.PanelKey.Forces);
-        Shot(w, "frame-combination-M-results");
+        TestShots.Shot(w, "frame-combination-M-results");
         w.Document.SetActive(1);
         w.ShowPanel(MainWindow.PanelKey.Loads);
-        Shot(w, "frame-loads-table");
+        TestShots.Shot(w, "frame-loads-table");
         w.ShowPanel(MainWindow.PanelKey.Strength);
         w.SelectView(ResultView.Stress);
         Assert.Equal(3, w.Document.Strength.Count);
-        Shot(w, "frame-strength");
+        TestShots.Shot(w, "frame-strength");
         w.ShowPanel(MainWindow.PanelKey.Sections);
-        Shot(w, "frame-sections");
+        TestShots.Shot(w, "frame-sections");
     }
 }

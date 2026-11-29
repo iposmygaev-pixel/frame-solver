@@ -102,7 +102,7 @@ public sealed partial class ShaftWindow
         View.InvalidateVisual();
     }
 
-    private static string F(double v, string fmt) => double.IsFinite(v) ? v.ToString(fmt, Culture) : "∞";
+    private static string F(double v, string fmt) => Fmt.Num(v, fmt, Culture);
 
     /// <summary>Какие группы проверок не пройдены — для строки состояния и итогов.</summary>
     private static IEnumerable<string> Failed(ShaftResult r)

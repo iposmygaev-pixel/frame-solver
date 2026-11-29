@@ -160,44 +160,19 @@ public partial class MainWindow
         string name = _doc.FilePath is null ? "Отчёт" : Path.GetFileName(_doc.FilePath).Replace(ProjectFile.Extension, "");
         var (ok, stamp) = await Report.ReportOptions.AskAsync(this, _doc.FilePath is null ? "Расчёт стержневой системы" : name);
         if (!ok) return;
-        var file = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
-        {
-            Title = "Отчёт PDF", DefaultExtension = "pdf", SuggestedFileName = name + ".pdf",
-            FileTypeChoices = new[] { new FilePickerFileType("PDF") { Patterns = new[] { "*.pdf" } } },
-        });
-        if (file?.TryGetLocalPath() is not { } path) return;
-        try
-        {
-            using (var stream = File.Create(path))
-                Report.PdfReport.Write(stream, _doc, _doc.FilePath is null ? "Новый проект" : Path.GetFileName(_doc.FilePath), stamp);
-            ShowMessage($"Отчёт сохранён: {path}");
-        }
-        catch (Exception ex)
-        {
-            // Любая ошибка записи или построения отчёта — сообщение, а не тихий сбой фоновой задачи.
-            ShowMessage($"Не удалось сохранить отчёт: {ex.Message}", error: true);
-        }
+        string project = _doc.FilePath is null ? "Новый проект" : Path.GetFileName(_doc.FilePath);
+        await FileExport.Export(this, "Отчёт PDF", FileExport.Pdf, name, s => Report.PdfReport.Write(s, _doc, project, stamp),
+            (m, e) => ShowMessage(m, e), "Отчёт сохранён");
     }
 
     private async Task ExportCsv()
     {
         if (_doc.IsCalculating) { ShowMessage("Идёт расчёт — повторите экспорт после его завершения.", error: true); return; }
         if (_doc.Result is null) { ShowMessage("Нет результатов: расчёт не выполнен.", error: true); return; }
-        var file = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
-        {
-            Title = "Экспорт результатов", DefaultExtension = "csv", SuggestedFileName = "Результаты.csv",
-            FileTypeChoices = new[] { new FilePickerFileType("CSV (Excel)") { Patterns = new[] { "*.csv" } } },
-        });
-        if (file?.TryGetLocalPath() is not { } path) return;
-        try
-        {
-            File.WriteAllText(path, ResultsCsv.Build(_doc.Model, _doc.Result), new UTF8Encoding(true));
-            ShowMessage($"Результаты записаны: {path}");
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            ShowMessage($"Не удалось записать CSV: {ex.Message}", error: true);
-        }
+        string csv = ResultsCsv.Build(_doc.Model, _doc.Result);
+        await FileExport.Export(this, "Экспорт результатов", FileExport.Csv, "Результаты",
+            s => { var b = new UTF8Encoding(true); var pre = b.GetPreamble(); s.Write(pre); s.Write(b.GetBytes(csv)); },
+            (m, e) => ShowMessage(m, e), "Результаты записаны");
     }
 
     /// <summary>Последний файл: вал — в модуле «Вал», схема — здесь (с вопросом о несохранённых изменениях).</summary>

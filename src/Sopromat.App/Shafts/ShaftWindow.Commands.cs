@@ -177,35 +177,15 @@ public sealed partial class ShaftWindow
         if (_doc.Result is null) { ShowMessage("Нет результатов: " + _doc.Error, error: true); return; }
         var (ok, stamp) = await Report.ReportOptions.AskAsync(this, $"{_doc.Shaft.Name}. Расчёт на прочность");
         if (!ok) return;
-        var f = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
-        {
-            Title = "Отчёт PDF", DefaultExtension = "pdf", SuggestedFileName = _doc.Shaft.Name + ".pdf",
-            FileTypeChoices = new[] { new FilePickerFileType("PDF") { Patterns = new[] { "*.pdf" } } },
-        });
-        if (f?.TryGetLocalPath() is not { } path) return;
-        try
-        {
-            using (var stream = File.Create(path)) ShaftReport.Write(stream, _doc, stamp);
-            ShowMessage("Отчёт сохранён: " + path);
-        }
-        catch (Exception ex) { ShowMessage("Не удалось сохранить отчёт: " + ex.Message, error: true); }
+        await FileExport.Export(this, "Отчёт PDF", FileExport.Pdf, _doc.Shaft.Name, s => ShaftReport.Write(s, _doc, stamp),
+            (m, e) => ShowMessage(m, e), "Отчёт сохранён");
     }
 
     private async Task ExportDxf()
     {
         if (_doc.Shaft.Steps.Count == 0) { ShowMessage("У вала нет ступеней.", error: true); return; }
-        var f = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
-        {
-            Title = "Эскиз вала DXF", DefaultExtension = "dxf", SuggestedFileName = _doc.Shaft.Name + ".dxf",
-            FileTypeChoices = new[] { new FilePickerFileType("DXF (AutoCAD R12)") { Patterns = new[] { "*.dxf" } } },
-        });
-        if (f?.TryGetLocalPath() is not { } path) return;
-        try
-        {
-            ShaftDxf.Save(_doc.Shaft, path, _doc.Result);
-            ShowMessage("Эскиз сохранён: " + path + (_doc.Result is null ? " (без посадок — расчёт не выполнен)" : ""));
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { ShowMessage("Не удалось сохранить эскиз: " + ex.Message, error: true); }
+        await FileExport.Export(this, "Эскиз вала DXF", FileExport.Dxf, _doc.Shaft.Name, s => ShaftDxf.Write(s, _doc.Shaft, _doc.Result),
+            (m, e) => ShowMessage(m, e), _doc.Result is null ? "Эскиз сохранён без посадок (расчёт не выполнен)" : "Эскиз сохранён");
     }
 
     private async Task Help() => await Dialogs.Info(this, "Модуль «Вал»", """
