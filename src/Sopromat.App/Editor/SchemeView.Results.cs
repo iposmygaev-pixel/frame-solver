@@ -117,6 +117,69 @@ public sealed partial class SchemeView
     private LoadCaseResult? _deformedKey;
     private List<(BarResult bar, (double x, (double Dx, double Dy) d)[] pts)> _deformedData = new();
 
+    private (AnalysisResult? result, Quantity quantity) _envelopeKey;
+    private IReadOnlyDictionary<int, IReadOnlyList<EnvelopePoint>> _envelope = new Dictionary<int, IReadOnlyList<EnvelopePoint>>();
+
+    /// <summary>Огибающая эпюра по всем загружениям и сочетаниям: max — сплошной линией, min — штриховой.</summary>
+    private void DrawEnvelope(DrawingContext ctx, AnalysisResult all)
+    {
+        var quantity = View switch { ResultView.N => Quantity.N, ResultView.Q => Quantity.Q, _ => Quantity.M };
+        if (!ReferenceEquals(_envelopeKey.result, all) || _envelopeKey.quantity != quantity)
+        {
+            _envelope = Envelope.Of(all, quantity);
+            _envelopeKey = (all, quantity);
+        }
+        var (color, unit) = DiagramStyle[View];
+        var fill = new SolidColorBrush(Color.FromArgb(45, color.R, color.G, color.B));
+        var maxPen = new Pen(new SolidColorBrush(color), 1.5);
+        var minPen = new Pen(new SolidColorBrush(color), 1.5, new DashStyle(new double[] { 5, 3 }, 0));
+        var textBrush = new SolidColorBrush(color);
+        double max = _envelope.Values.SelectMany(v => v).Select(p => Math.Max(Math.Abs(p.Max), Math.Abs(p.Min))).DefaultIfEmpty(0).Max();
+        if (max < 1e-9) return;
+        double k = 55 * DiagramScale / max;
+        double sign = quantity == Quantity.M ? -1 : 1;
+        var placed = new List<Rect>();
+
+        foreach (var (barId, pts) in _envelope)
+        {
+            var bar = Ix.Bars.GetValueOrDefault(barId);
+            if (bar is null || !Drawable(bar) || pts.Count < 2) continue;
+            var (a, b) = BarScreen(bar);
+            double len = Ix.Length(bar), c = (b.X - a.X) / Dist(a, b), s = (b.Y - a.Y) / Dist(a, b);
+            var along = new Point(c * _scale, s * _scale);
+            var ey = new Point(s, -c);   // экранное направление местной оси y
+            Point Base(double x) => a + along * x;
+            Point Ord(double x, double v) => Base(x) + ey * (v * k * sign);
+
+            foreach (var (pick, pen) in new (Func<EnvelopePoint, double>, IPen)[] { (p => p.Max, maxPen), (p => p.Min, minPen) })
+            {
+                var poly = new List<Point> { Base(0) };
+                poly.AddRange(pts.Select(p => Ord(p.X, pick(p))));
+                poly.Add(Base(len));
+                ctx.DrawGeometry(fill, null, Poly(true, poly.ToArray()));
+                ctx.DrawGeometry(null, pen, Poly(false, pts.Select(p => Ord(p.X, pick(p))).ToArray()));
+            }
+
+            // Подписи: наибольшее и наименьшее значение по стержню.
+            var hi = pts.MaxBy(p => p.Max); var lo = pts.MinBy(p => p.Min);
+            foreach (var (x, v) in new[] { (hi.X, hi.Max), (lo.X, lo.Min) })
+            {
+                if (Math.Abs(v) < 1e-4 * max) continue;
+                var ft = Measure(Units.Short(v / Units.kN), 11, textBrush);
+                var o = Ord(x, v);
+                var dirOut = ey * (Math.Sign(v * sign) == 0 ? 1 : Math.Sign(v * sign));
+                var pos = o + dirOut * 8 - new Point(ft.Width / 2, ft.Height / 2);
+                var rect = new Rect(pos, new Size(ft.Width, ft.Height));
+                if (placed.Any(r => r.Intersects(rect))) continue;
+                placed.Add(rect);
+                ctx.FillRectangle(Palette.LabelBack, rect);
+                ctx.DrawText(ft, pos);
+            }
+        }
+        double gMax = _envelope.Values.SelectMany(v => v).Max(p => p.Max), gMin = _envelope.Values.SelectMany(v => v).Min(p => p.Min);
+        _legendExtra = $"Огибающая {View} по всем загружениям и сочетаниям, {unit}: max {Units.Short(gMax / Units.kN)}, min {Units.Short(gMin / Units.kN)} (min — штрихом)";
+    }
+
     private static readonly IPen BucklingPen = new Pen(new SolidColorBrush(Palette.BucklingMode), 2, new DashStyle(new double[] { 6, 3 }, 0));
 
     /// <summary>Форма потери устойчивости активного загружения и λкр в легенде.</summary>

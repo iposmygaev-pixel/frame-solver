@@ -23,7 +23,11 @@ public sealed partial class SchemeView
         if (ShowGrid) DrawGrid(ctx);
 
         var result = _doc.ActiveResult;
-        if (result is not null && View is ResultView.N or ResultView.Q or ResultView.M) DrawDiagrams(ctx, result);
+        if (result is not null && View is ResultView.N or ResultView.Q or ResultView.M)
+        {
+            if (ShowEnvelope && _doc.Result is { } all) DrawEnvelope(ctx, all);
+            else DrawDiagrams(ctx, result);
+        }
         if (View == ResultView.Stress) DrawStrength(ctx);
         if (View == ResultView.Buckling) DrawBuckling(ctx);
 

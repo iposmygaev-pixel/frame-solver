@@ -161,6 +161,19 @@ public class UiTests
     }
 
     [AvaloniaFact]
+    public void Envelope_RendersForAllCases()
+    {
+        var w = Open();
+        w.Document.LoadModel(Examples.PortalFrame());
+        w.SchemeControl.ShowEnvelope = true;
+        w.SelectView(ResultView.M);
+        Shot(w, "envelope-M");
+        w.SelectView(ResultView.N);
+        Shot(w, "envelope-N");
+        w.SchemeControl.ShowEnvelope = false;
+    }
+
+    [AvaloniaFact]
     public void Stability_ComputedInBackground_AndShown()
     {
         var w = Open();

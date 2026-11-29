@@ -63,6 +63,8 @@ public sealed partial class SchemeView : Control
     public bool ShowNodeIds { get; set; } = true;
     public bool ShowBarIds { get; set; } = true;
     public bool ShowGrid { get; set; } = true;
+    /// <summary>Вместо эпюры текущего загружения — огибающая по всем загружениям и сочетаниям.</summary>
+    public bool ShowEnvelope { get; set; }
     /// <summary>Множитель масштаба эпюр (кнопки «+»/«−»).</summary>
     public double DiagramScale { get; set; } = 1;
 
