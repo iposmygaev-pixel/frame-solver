@@ -74,7 +74,7 @@ public partial class MainWindow : Window
 
         Scheme.Document = _doc;
         Scheme.Settings = _settings;
-        Scheme.CursorMoved += (x, y) => CoordText.Text = $"X {x:F3}  Y {y:F3} м";
+        Scheme.CursorMoved += (x, y) => CoordText.Text = $"X {Current.FormatLength(x)}  Y {Current.FormatLength(y)} {L.Label}";
         Scheme.Message += msg => ShowMessage(msg);
 
         BuildRibbon();
@@ -133,6 +133,7 @@ public partial class MainWindow : Window
         try
         {
             Title = $"{_doc.Title} — Sopromat";
+            ApplyUnitSystem();
             var m = _doc.Model;
 
             var items = m.LoadCases.Select(c => new CaseItem(c.Id, $"{c.Id}. {c.Name}"))
@@ -191,6 +192,24 @@ public partial class MainWindow : Window
         }
         finally { _updating = false; }
     }
+
+    /// <summary>
+    /// Система единиц открытого проекта: при смене — заголовки таблиц, шаг сетки, поля инструментов.
+    /// </summary>
+    private void ApplyUnitSystem()
+    {
+        var system = Sopromat.Project.UnitSystem.Of(_doc.Model.Units);
+        if (ReferenceEquals(system, Current) && _unitsApplied) return;
+        _unitsApplied = true;
+        Current = system;
+        _settings.GridStep = L.To(system.DefaultGridStep);
+        GridFactory.RefreshUnitHeaders();
+        BuildParams();
+        SyncRibbon();
+        Scheme.InvalidateVisual();
+    }
+
+    private bool _unitsApplied;
 
     private void ShowMessage(string text, bool error = false)
     {

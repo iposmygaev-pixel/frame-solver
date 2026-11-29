@@ -33,12 +33,12 @@ public partial class MainWindow
         IEnumerable<string> Materials() => _doc.Model.Materials.Select(s => $"{s.Id}: {s.Name}");
 
         _nodesGrid = GridFactory.Grid(_nodes).Text("№", nameof(NodeRow.Id), true, 50)
-            .Text("X, м", nameof(NodeRow.X)).Text("Y, м", nameof(NodeRow.Y)).Text("Опора", nameof(NodeRow.Support), true, 170);
+            .Text("X, {L}", nameof(NodeRow.X)).Text("Y, {L}", nameof(NodeRow.Y)).Text("Опора", nameof(NodeRow.Support), true, 170);
         Register(_nodesGrid, rows => _doc.Edit(m => { foreach (NodeRow r in rows) m.DeleteNode(r.Id); }));
 
         _barsGrid = GridFactory.Grid(_bars).Text("№", nameof(BarRow.Id), true, 54)
             .Text("Нач.", nameof(BarRow.Start), width: 50).Text("Кон.", nameof(BarRow.End), width: 50)
-            .Text("L, м", nameof(BarRow.Length), true, 60)
+            .Text("L, {L}", nameof(BarRow.Length), true, 60)
             .Combo("Сечение", nameof(BarRow.Section), Sections, 170)
             .Combo("Материал", nameof(BarRow.Material), Materials, 120)
             .Check("Шарн. н.", nameof(BarRow.StartHinge)).Check("Шарн. к.", nameof(BarRow.EndHinge))
@@ -49,19 +49,19 @@ public partial class MainWindow
             .Combo("Тип", nameof(SupportRow.Kind), () => SupportRow.Kinds, 170)
             .Check("X", nameof(SupportRow.FixX), 36).Check("Y", nameof(SupportRow.FixY), 36).Check("φ", nameof(SupportRow.FixRz), 36)
             .Text("Угол, °", nameof(SupportRow.Angle), width: 60)
-            .Text("kx, кН/м", nameof(SupportRow.SpringX)).Text("ky, кН/м", nameof(SupportRow.SpringY))
-            .Text("kφ, кН·м/рад", nameof(SupportRow.SpringRz), width: 90);
+            .Text("kx, {K}", nameof(SupportRow.SpringX)).Text("ky, {K}", nameof(SupportRow.SpringY))
+            .Text("kφ, {KR}", nameof(SupportRow.SpringRz), width: 90);
         Register(supportsGrid, rows => _doc.Edit(m => { foreach (SupportRow r in rows) m.Supports.RemoveAll(s => s.NodeId == r.Node); }));
 
         _nodalGrid = GridFactory.Grid(_nodalLoads).Text("Узел", nameof(NodalLoadRow.Node), width: 50)
-            .Text("Fx, кН", nameof(NodalLoadRow.Fx)).Text("Fy, кН", nameof(NodalLoadRow.Fy)).Text("M, кН·м", nameof(NodalLoadRow.Mz));
+            .Text("Fx, {F}", nameof(NodalLoadRow.Fx)).Text("Fy, {F}", nameof(NodalLoadRow.Fy)).Text("M, {M}", nameof(NodalLoadRow.Mz));
         _pointGrid = GridFactory.Grid(_pointLoads).Text("Стерж.", nameof(PointLoadRow.Bar), width: 50)
-            .Text("a, м", nameof(PointLoadRow.Position), width: 60)
-            .Text("Fx, кН", nameof(PointLoadRow.Fx)).Text("Fy, кН", nameof(PointLoadRow.Fy)).Text("M, кН·м", nameof(PointLoadRow.Mz))
+            .Text("a, {L}", nameof(PointLoadRow.Position), width: 60)
+            .Text("Fx, {F}", nameof(PointLoadRow.Fx)).Text("Fy, {F}", nameof(PointLoadRow.Fy)).Text("M, {M}", nameof(PointLoadRow.Mz))
             .Check("Местн. оси", nameof(PointLoadRow.Local), 80);
         _distGrid = GridFactory.Grid(_distLoads).Text("Стерж.", nameof(DistributedLoadRow.Bar), width: 50)
-            .Text("от, м", nameof(DistributedLoadRow.Start), width: 55).Text("до, м", nameof(DistributedLoadRow.End), width: 55)
-            .Text("q1, кН/м", nameof(DistributedLoadRow.Q1)).Text("q2, кН/м", nameof(DistributedLoadRow.Q2))
+            .Text("от, {L}", nameof(DistributedLoadRow.Start), width: 55).Text("до, {L}", nameof(DistributedLoadRow.End), width: 55)
+            .Text("q1, {Q}", nameof(DistributedLoadRow.Q1)).Text("q2, {Q}", nameof(DistributedLoadRow.Q2))
             .Combo("Направл.", nameof(DistributedLoadRow.Direction), () => DistributedLoadRow.Directions, 90)
             .Check("Проекц.", nameof(DistributedLoadRow.Projected), 65);
         foreach (var g in new[] { _nodalGrid, _pointGrid, _distGrid })
@@ -69,9 +69,9 @@ public partial class MainWindow
 
         var sectionsGrid = _sectionsGrid = GridFactory.Grid(_sections).Text("№", nameof(SectionRow.Id), true, 48)
             .Text("Название", nameof(SectionRow.Name), width: 200)
-            .Text("A, см²", nameof(SectionRow.A)).Text("I, см⁴", nameof(SectionRow.I), width: 80)
-            .Text("W, см³", nameof(SectionRow.W), width: 76)
-            .Text("Imin, см⁴", nameof(SectionRow.IMin), width: 80)
+            .Text("A, {A}", nameof(SectionRow.A)).Text("I, {I}", nameof(SectionRow.I), width: 80)
+            .Text("W, {W}", nameof(SectionRow.W), width: 76)
+            .Text("Imin, {I}", nameof(SectionRow.IMin), width: 80)
             .Text("Стержней", nameof(SectionRow.Used), true, 70);
         Register(sectionsGrid, rows => DeleteUsed(rows.Cast<SectionRow>().Select(r => r.Id), isSection: true));
 
@@ -91,7 +91,7 @@ public partial class MainWindow
         Register(combosGrid, rows => _doc.Edit(m => { foreach (CombinationRow r in rows) m.Combinations.RemoveAll(c => c.Id == r.Id); }));
 
         var reactionsGrid = GridFactory.Grid(_reactions, readOnly: true).Text("Узел", "Node", true, 60)
-            .Text("Rx, кН", "Rx", true, 90).Text("Ry, кН", "Ry", true, 90).Text("M, кН·м", "Mz", true, 90);
+            .Text("Rx, {F}", "Rx", true, 90).Text("Ry, {F}", "Ry", true, 90).Text("M, {M}", "Mz", true, 90);
         var dispGrid = GridFactory.Grid(_displacements, readOnly: true).Text("Узел", "Node", true, 60)
             .Text("ux, мм", "Ux", true, 90).Text("uy, мм", "Uy", true, 90).Text("φ, мрад", "Rz", true, 90);
         var forcesGrid = GridFactory.Grid(_forces, readOnly: true).Text("Ст.", "Bar", true, 48).Text("L", "L", true, 50)
@@ -104,7 +104,7 @@ public partial class MainWindow
             .Text("Статус", "Status", true, 150)
             .Text("K = σ/[σ]", "K", true, 90).Text("n факт", "Safety", true, 80)
             .Text("σmax, МПа", "Sigma", true, 110).Text("[σ], МПа", "Allowable", true, 90)
-            .Text("x, м", "X", true, 64).Text("Загружение", "Case", true, 150)
+            .Text("x, {L}", "X", true, 64).Text("Загружение", "Case", true, 150)
             .Text("Сечение", "Section", true, 170).Text("Материал", "Material", true, 170);
         strengthGrid.LoadingRow += (_, e) =>
         {
@@ -156,9 +156,9 @@ public partial class MainWindow
         _panels[PanelKey.Cases] = ("Загружения", Panel(casesGrid, ("Добавить загружение", () => _doc.Edit(m => m.AddLoadCase($"Загружение {m.LoadCases.Count + 1}")))));
         _panels[PanelKey.Loads] = ("Нагрузки", LoadsPanel());
         _panels[PanelKey.Combos] = ("Сочетания", Panel(combosGrid, ("Добавить сочетание", AddCombination)));
-        _panels[PanelKey.Reactions] = ("Реакции опор, кН / кН·м", Panel(reactionsGrid, ("Экспорт всех результатов в CSV…", export)));
+        _panels[PanelKey.Reactions] = ("Реакции опор, {F} / {M}", Panel(reactionsGrid, ("Экспорт всех результатов в CSV…", export)));
         _panels[PanelKey.Displacements] = ("Перемещения узлов", Panel(dispGrid, ("Экспорт всех результатов в CSV…", export)));
-        _panels[PanelKey.Forces] = ("Усилия в стержнях: начало / конец, экстремумы M (кН, кН·м, м)", Panel(forcesGrid, ("Экспорт всех результатов в CSV…", export)));
+        _panels[PanelKey.Forces] = ("Усилия в стержнях: начало / конец, экстремумы M ({F}, {M}, {L})", Panel(forcesGrid, ("Экспорт всех результатов в CSV…", export)));
         _panels[PanelKey.Strength] = ("Проверка прочности по огибающей", new DockPanel { Children = { strengthHeader, strengthGrid } });
         _panels[PanelKey.Stability] = ("Устойчивость: рама в целом и сжатые стержни", StabilityPanel());
 
@@ -304,7 +304,7 @@ public partial class MainWindow
     private async void AddCatalogSection()
     {
         var all = Catalog.Families.SelectMany(f => f.Profiles).ToList();
-        var items = all.Select(p => $"{p.Name}   A = {Short(p.A / cm2)} см², I = {Short(p.I / cm4)} см⁴, W = {Short(p.W / cm3)} см³").ToList();
+        var items = all.Select(p => $"{p.Name}   A = {Short(Ar.From(p.A))} {Ar.Label}, I = {Short(In.From(p.I))} {In.Label}, W = {Short(Wm.From(p.W))} {Wm.Label}").ToList();
         int k = await Dialogs.Choose(this, "Сортамент", "Профиль (изгиб в плоскости стенки):", items);
         if (k < 0) return;
         _doc.Edit(m => m.AddSection(all[k].Clone(0)));
@@ -356,22 +356,25 @@ public partial class MainWindow
     private void RefreshResults()
     {
         var r = _doc.ActiveResult;
-        static string K(double v) => Math.Abs(v) < 5e-6 ? "0.000" : (v / kN).ToString("F3", Culture);
+        static string Fo(double v) => Math.Abs(v) < 5e-6 ? "0.000" : F.From(v).ToString("F3", Culture);
+        static string Mm(double v) => Math.Abs(v) < 5e-6 ? "0.000" : Mo.From(v).ToString("F3", Culture);
         if (r is null)
         {
             _reactions.Clear(); _displacements.Clear(); _forces.Clear();
             return;
         }
-        GridFactory.Replace(_reactions, r.Reactions.Select(x => new ReactionRow(x.NodeId, K(x.Rx), K(x.Ry), K(x.Mz))));
+        GridFactory.Replace(_reactions, r.Reactions.Select(x => new ReactionRow(x.NodeId, Fo(x.Rx), Fo(x.Ry), Mm(x.Mz))));
         GridFactory.Replace(_displacements, r.Displacements.Values.Select(d =>
             new DisplacementRow(d.NodeId, (d.Ux / mm).ToString("F3", Culture), (d.Uy / mm).ToString("F3", Culture), (d.Rz * 1e3).ToString("F3", Culture))));
-        static string K2(double v) => Math.Abs(v) < 5e-6 ? "0.00" : (v / kN).ToString("F2", Culture);
+        static string F2(double v) => Math.Abs(v) < 5e-6 ? "0.00" : F.From(v).ToString("F2", Culture);
+        static string M2(double v) => Math.Abs(v) < 5e-6 ? "0.00" : Mo.From(v).ToString("F2", Culture);
+        static string X(double v) => Current.FormatLength(v);
         // Сводки (экстремумы M и прогиба) считаются один раз — для больших моделей заранее, в фоне.
         GridFactory.Replace(_forces, _doc.SummaryFor(r).Select(b =>
         {
             var s = b.Start; var e = b.End; var mx = b.M;
-            return new ForceRow(b.BarId, b.Length.ToString("0.###", Culture), K2(s.N), K2(e.N), K2(s.Q), K2(e.Q), K2(s.M), K2(e.M),
-                K2(mx.Max), mx.XMax.ToString("F2", Culture), K2(mx.Min), mx.XMin.ToString("F2", Culture),
+            return new ForceRow(b.BarId, X(b.Length), F2(s.N), F2(e.N), F2(s.Q), F2(e.Q), M2(s.M), M2(e.M),
+                M2(mx.Max), X(mx.XMax), M2(mx.Min), X(mx.XMin),
                 (b.MaxDeflection / mm).ToString("F2", Culture));
         }));
     }
@@ -382,12 +385,12 @@ public partial class MainWindow
             .ColoredText("Статус", nameof(BucklingRow.Status), nameof(BucklingRow.StatusBrush), 120)
             .Text("μ", nameof(BucklingRow.Mu), width: 50)
             .Text("μ по раме", nameof(BucklingRow.MuFrame), true, 76)
-            .Text("L, м", nameof(BucklingRow.Length), true, 56)
-            .Text("N сжатия, кН", nameof(BucklingRow.N), true, 96)
+            .Text("L, {L}", nameof(BucklingRow.Length), true, 56)
+            .Text("N сжатия, {F}", nameof(BucklingRow.N), true, 96)
             .Text("λ", nameof(BucklingRow.Lambda), true, 60)
             .Text("Область", nameof(BucklingRow.Range), true, 90)
             .Text("σкр, МПа", nameof(BucklingRow.SigmaCr), true, 80)
-            .Text("Nкр, кН", nameof(BucklingRow.Ncr), true, 80)
+            .Text("Nкр, {F}", nameof(BucklingRow.Ncr), true, 80)
             .Text("nу", nameof(BucklingRow.Safety), true, 60)
             .Text("Загружение", nameof(BucklingRow.Case), true, 150);
         _stabilitySummary = new TextBlock { Margin = new Thickness(2, 4), TextWrapping = TextWrapping.Wrap };
@@ -473,7 +476,7 @@ public partial class MainWindow
                 data ? (b.Allowable / MPa).ToString("F1", Culture) : "—",
                 data ? b.Utilization.ToString("F2", Culture) : "—",
                 data ? (b.SigmaMax > 0 ? b.ActualSafety(mat.YieldStrength).ToString("F2", Culture) : "∞") : "—",
-                b.X.ToString("F2", Culture), b.CaseName, status, b.Status);
+                Current.FormatLength(b.X), b.CaseName, status, b.Status);
         }));
         var checkedBars = list.Where(b => b.Status != StrengthStatus.NoData).ToList();
         int bad = list.Count(b => b.Status == StrengthStatus.Exceeded), noData = list.Count(b => b.Status == StrengthStatus.NoData);

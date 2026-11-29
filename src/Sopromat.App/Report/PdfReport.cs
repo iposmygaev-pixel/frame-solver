@@ -98,20 +98,20 @@ public sealed class PdfReport : IDisposable
         Table(new[] { "№", "Название", "E, МПа", "σт, МПа", "σв, МПа", "ρ, кг/м³" }, new float[] { 30, 195, 75, 70, 70, 75 },
             m.Materials.Select(x => new[] { $"{x.Id}", x.Name, F(x.E / MPa, 0), F(x.YieldStrength / MPa, 0), F(x.UltimateStrength / MPa, 0), F(x.Density, 0) }));
         SubHeading("Сечения");
-        Table(new[] { "№", "Название", "A, см²", "I, см⁴", "W, см³", "Imin, см⁴" }, new float[] { 30, 195, 70, 75, 70, 75 },
-            m.Sections.Select(x => new[] { $"{x.Id}", x.Name, F(x.A / cm2, 2), F(x.I / cm4, 1), F(x.W / cm3, 1), F(x.EffectiveIMin / cm4, 1) }));
+        Table(new[] { "№", "Название", $"A, {Au.Label}", $"I, {Iu.Label}", $"W, {Wu.Label}", $"Imin, {Iu.Label}" }, new float[] { 30, 195, 70, 75, 70, 75 },
+            m.Sections.Select(x => new[] { $"{x.Id}", x.Name, F(Au.From(x.A), 2), F(Iu.From(x.I), 1), F(Wu.From(x.W), 1), F(Iu.From(x.EffectiveIMin), 1) }));
         SubHeading("Узлы и опоры");
-        Table(new[] { "№", "X, м", "Y, м", "Опора", "Угол, °" }, new float[] { 30, 70, 70, 235, 110 },
+        Table(new[] { "№", $"X, {Lu.Label}", $"Y, {Lu.Label}", "Опора", "Угол, °" }, new float[] { 30, 70, 70, 235, 110 },
             m.Nodes.Select(n =>
             {
                 var s = _doc.Index.SupportsByNode.GetValueOrDefault(n.Id);
-                return new[] { $"{n.Id}", F(n.X, 3), F(n.Y, 3), s is null ? "" : Tables.SupportRow.KindName(s), s is null || s.Angle == 0 ? "" : F(s.Angle, 1) };
+                return new[] { $"{n.Id}", F(Lu.From(n.X), Ld), F(Lu.From(n.Y), Ld), s is null ? "" : Tables.SupportRow.KindName(s), s is null || s.Angle == 0 ? "" : F(s.Angle, 1) };
             }));
         SubHeading("Стержни");
-        Table(new[] { "№", "Узлы", "L, м", "Сечение", "Материал", "Шарниры", "μ" }, new float[] { 30, 55, 50, 145, 125, 70, 40 },
+        Table(new[] { "№", "Узлы", $"L, {Lu.Label}", "Сечение", "Материал", "Шарниры", "μ" }, new float[] { 30, 55, 50, 145, 125, 70, 40 },
             m.Bars.Select(b => new[]
             {
-                $"{b.Id}", $"{b.StartNodeId}–{b.EndNodeId}", F(_doc.Index.Length(b), 3),
+                $"{b.Id}", $"{b.StartNodeId}–{b.EndNodeId}", F(Lu.From(_doc.Index.Length(b)), Ld),
                 _doc.Index.Sections.GetValueOrDefault(b.SectionId)?.Name ?? "?", _doc.Index.Materials.GetValueOrDefault(b.MaterialId)?.Name ?? "?",
                 b.StartHinge && b.EndHinge ? "оба" : b.StartHinge ? "начало" : b.EndHinge ? "конец" : "", F(b.BucklingFactor, 2),
             }));
@@ -139,36 +139,36 @@ public sealed class PdfReport : IDisposable
         {
             int key = c.IsCombination ? -c.Id : c.Id;
             Heading($"{(c.IsCombination ? "Сочетание" : "Загружение")} {c.Id}. {c.Name}", 2, keepWithNext: ImageHeight + 20);
-            Image(RenderScheme(key, ResultView.M, loads: !c.IsCombination, reactions: true), "Эпюра M, кН·м; нагрузки и реакции");
+            Image(RenderScheme(key, ResultView.M, loads: !c.IsCombination, reactions: true), $"Эпюра M, {Mu.Label}; нагрузки и реакции");
             SubHeading("Реакции опор");
-            Table(new[] { "Узел", "Rx, кН", "Ry, кН", "M, кН·м" }, new float[] { 60, 150, 150, 155 },
-                c.Reactions.Select(r => new[] { $"{r.NodeId}", F(r.Rx / kN, 2), F(r.Ry / kN, 2), F(r.Mz / kN, 2) }));
+            Table(new[] { "Узел", $"Rx, {Fu.Label}", $"Ry, {Fu.Label}", $"M, {Mu.Label}" }, new float[] { 60, 150, 150, 155 },
+                c.Reactions.Select(r => new[] { $"{r.NodeId}", F(Fu.From(r.Rx), 2), F(Fu.From(r.Ry), 2), F(Mu.From(r.Mz), 2) }));
             SubHeading("Усилия в стержнях");
-            Table(new[] { "Ст.", "N нач / кон, кН", "Q нач / кон, кН", "M нач / кон, кН·м", "M max (x), кН·м", "M min (x), кН·м", "|w|, мм" },
+            Table(new[] { "Ст.", $"N нач / кон, {Fu.Label}", $"Q нач / кон, {Fu.Label}", $"M нач / кон, {Mu.Label}", $"M max (x), {Mu.Label}", $"M min (x), {Mu.Label}", "|w|, мм" },
                 new float[] { 30, 85, 85, 90, 80, 80, 45 },
                 _doc.SummaryFor(c).Select(b => new[]
                 {
-                    $"{b.BarId}", $"{F(b.Start.N / kN, 2)} / {F(b.End.N / kN, 2)}", $"{F(b.Start.Q / kN, 2)} / {F(b.End.Q / kN, 2)}",
-                    $"{F(b.Start.M / kN, 2)} / {F(b.End.M / kN, 2)}", $"{F(b.M.Max / kN, 2)} ({F(b.M.XMax, 2)})",
-                    $"{F(b.M.Min / kN, 2)} ({F(b.M.XMin, 2)})", F(b.MaxDeflection / mm, 2),
+                    $"{b.BarId}", $"{F(Fu.From(b.Start.N), 2)} / {F(Fu.From(b.End.N), 2)}", $"{F(Fu.From(b.Start.Q), 2)} / {F(Fu.From(b.End.Q), 2)}",
+                    $"{F(Mu.From(b.Start.M), 2)} / {F(Mu.From(b.End.M), 2)}", $"{F(Mu.From(b.M.Max), 2)} ({F(Lu.From(b.M.XMax), Ld)})",
+                    $"{F(Mu.From(b.M.Min), 2)} ({F(Lu.From(b.M.XMin), Ld)})", F(b.MaxDeflection / mm, 2),
                 }));
         }
         if (result.All.Count() > 1)
         {
             Heading("Огибающая эпюра M", 2, keepWithNext: ImageHeight + 20);
             Image(RenderScheme(null, ResultView.M, loads: false, reactions: false, envelope: true),
-                "Огибающая M по всем загружениям и сочетаниям, кН·м (max — сплошной линией, min — штриховой)");
+                $"Огибающая M по всем загружениям и сочетаниям, {Mu.Label} (max — сплошной линией, min — штриховой)");
         }
 
         // ---- Прочность ----
         Heading("4. Проверка прочности");
         Paragraph($"σ = |N|/A + |M|/W ≤ [σ] = σт / n, n = {m.Design.SafetyFactor:0.##}. Наибольшее σ по длине стержня и по всем загружениям и сочетаниям.");
-        Table(new[] { "Ст.", "Сечение", "σmax, МПа", "[σ], МПа", "K", "x, м", "Загружение", "Итог" }, new float[] { 30, 120, 60, 55, 40, 40, 110, 60 },
+        Table(new[] { "Ст.", "Сечение", "σmax, МПа", "[σ], МПа", "K", $"x, {Lu.Label}", "Загружение", "Итог" }, new float[] { 30, 120, 60, 55, 40, 40, 110, 60 },
             _doc.Strength.Select(s => new[]
             {
                 $"{s.BarId}", _doc.Index.Sections.GetValueOrDefault(s.SectionId)?.Name ?? "",
                 s.Status == StrengthStatus.NoData ? "—" : F(s.SigmaMax / MPa, 1), s.Status == StrengthStatus.NoData ? "—" : F(s.Allowable / MPa, 1),
-                s.Status == StrengthStatus.NoData ? "—" : F(s.Utilization, 2), F(s.X, 2), s.CaseName,
+                s.Status == StrengthStatus.NoData ? "—" : F(s.Utilization, 2), F(Lu.From(s.X), Ld), s.CaseName,
                 s.Status switch { StrengthStatus.Ok => "OK", StrengthStatus.Exceeded => "превышение", _ => "нет данных" },
             }), highlight: row => row[^1] == "превышение");
 
@@ -188,12 +188,12 @@ public sealed class PdfReport : IDisposable
                 $"Форма потери устойчивости, «{governing.Name}», λкр = {governing.CriticalFactor:F2}");
         Paragraph("Сжатые стержни: λ = μL/i, i = √(Imin/A); σкр по Эйлеру при λ ≥ λпред = π√(E/σпц), " +
                   "линейно от σпц до σт при меньших λ, σт — для коротких; nу = σкр·A/|N|.");
-        Table(new[] { "Ст.", "N, кН", "μ", "λ", "σкр, МПа", "Nкр, кН", "nу", "μ по раме", "Итог" }, new float[] { 30, 60, 35, 45, 60, 65, 45, 60, 115 },
+        Table(new[] { "Ст.", $"N, {Fu.Label}", "μ", "λ", "σкр, МПа", $"Nкр, {Fu.Label}", "nу", "μ по раме", "Итог" }, new float[] { 30, 60, 35, 45, 60, 65, 45, 60, 115 },
             _doc.Buckling.Select(b => b.Status == BucklingStatus.NotCompressed
                 ? new[] { $"{b.BarId}", "—", F(b.Mu, 2), F(b.Slenderness, 0), "", "", "", "", "не сжат" }
                 : new[]
                 {
-                    $"{b.BarId}", F(b.N / kN, 2), F(b.Mu, 2), F(b.Slenderness, 0), F(b.CriticalStress / MPa, 1), F(b.CriticalForce / kN, 1),
+                    $"{b.BarId}", F(Fu.From(b.N), 2), F(b.Mu, 2), F(b.Slenderness, 0), F(b.CriticalStress / MPa, 1), F(Fu.From(b.CriticalForce), 1),
                     F(b.Safety, 2), b.MuFromFrame is { } mf ? F(mf, 2) : "—", b.Status == BucklingStatus.Ok ? "OK" : "недостаточно",
                 }), highlight: row => row[^1] == "недостаточно");
 
@@ -207,15 +207,25 @@ public sealed class PdfReport : IDisposable
 
     private string[] DescribeLoad(Load load) => load switch
     {
-        NodalLoad n => new[] { "Сила в узле", $"узел {n.NodeId}", $"Fx = {F(n.Fx / kN, 2)} кН, Fy = {F(n.Fy / kN, 2)} кН, M = {F(n.Mz / kN, 2)} кН·м" },
+        NodalLoad n => new[] { "Сила в узле", $"узел {n.NodeId}", $"Fx = {F(Fu.From(n.Fx), 2)} {Fu.Label}, Fy = {F(Fu.From(n.Fy), 2)} {Fu.Label}, M = {F(Mu.From(n.Mz), 2)} {Mu.Label}" },
         BarPointLoad p => new[] { "Сосредоточенная", $"стержень {p.BarId}",
-            $"a = {F(p.Position, 3)} м: Fx = {F(p.Fx / kN, 2)}, Fy = {F(p.Fy / kN, 2)} кН, M = {F(p.Mz / kN, 2)} кН·м ({(p.Axes == LoadAxes.Local ? "местные" : "глобальные")} оси)" },
+            $"a = {F(Lu.From(p.Position), Ld)} {Lu.Label}: Fx = {F(Fu.From(p.Fx), 2)}, Fy = {F(Fu.From(p.Fy), 2)} {Fu.Label}, M = {F(Mu.From(p.Mz), 2)} {Mu.Label} ({(p.Axes == LoadAxes.Local ? "местные" : "глобальные")} оси)" },
         BarDistributedLoad d => new[] { "Распределённая", $"стержень {d.BarId}",
-            $"q = {F(d.Q1 / kN, 2)}…{F(d.Q2 / kN, 2)} кН/м, участок {F(d.Start, 2)}…{(d.End is { } e ? F(e, 2) : "конец")} м, " +
+            $"q = {F(Qu.From(d.Q1), 2)}…{F(Qu.From(d.Q2), 2)} {Qu.Label}, участок {F(Lu.From(d.Start), Ld)}…{(d.End is { } e ? F(Lu.From(e), Ld) : "конец")} {Lu.Label}, " +
             $"{d.Direction switch { LoadDirection.GlobalX => "по X", LoadDirection.GlobalY => "по Y", LoadDirection.LocalX => "вдоль стержня", _ => "поперёк стержня" }}" +
             (d.Projected ? ", на проекцию" : "") },
         _ => new[] { "", "", "" },
     };
+
+    // Единицы проекта (у отчёта свой метод F, поэтому единицы — с явными именами).
+    private static Sopromat.Project.Unit Lu => Units.L;
+    private static Sopromat.Project.Unit Fu => Units.F;
+    private static Sopromat.Project.Unit Mu => Units.Mo;
+    private static Sopromat.Project.Unit Qu => Units.Q;
+    private static Sopromat.Project.Unit Au => Units.Ar;
+    private static Sopromat.Project.Unit Iu => Units.In;
+    private static Sopromat.Project.Unit Wu => Units.Wm;
+    private static int Ld => Units.Current.LengthDigits;
 
     private static string F(double v, int digits) =>
         double.IsInfinity(v) || double.IsNaN(v) ? "—" : (Math.Abs(v) < 0.5 * Math.Pow(10, -digits) ? 0 : v).ToString("F" + digits, Culture);

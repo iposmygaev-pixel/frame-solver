@@ -56,38 +56,71 @@ public class UiTests
     [AvaloniaFact]
     public void DrawBeamWithMouse_AndGetResults()
     {
+        // Новый проект — машиностроительные единицы (мм, Н): вал 200 мм, сетка 10 мм.
         var w = Open();
+        Assert.Equal(Sopromat.Core.Model.UnitPreset.Mechanical, w.Document.Model.Units);
         w.SelectTool(Tool.Bar);
         Click(w, 0, 0);
-        Click(w, 6, 0);
-        Click(w, 6, 0, MouseButton.Right);
+        Click(w, 0.2, 0);
+        Click(w, 0.2, 0, MouseButton.Right);
 
         w.SelectTool(Tool.Support);
         w.Settings.SupportKind = SupportKind.Pinned;
         Click(w, 0, 0);
         w.Settings.SupportKind = SupportKind.Roller;
-        Click(w, 6, 0);
+        Click(w, 0.2, 0);
 
         w.SelectTool(Tool.DistributedLoad);
-        w.Settings.Q1 = w.Settings.Q2 = -10;
-        Click(w, 3, 0);
+        w.Settings.Q1 = w.Settings.Q2 = -10_000;   // 10 Н/мм
+        Click(w, 0.1, 0);
 
         var doc = w.Document;
         Assert.Equal(2, doc.Model.Nodes.Count);
         Assert.Single(doc.Model.Bars);
         Assert.Null(doc.Error);
         var bar = doc.ActiveResult!.Bars.Values.Single();
-        Assert.Equal(45e3, bar.Extremes(Quantity.M).Max, 6);
+        Assert.Equal(10_000 * 0.2 * 0.2 / 8, bar.Extremes(Quantity.M).Max, 6);   // qL²/8 = 50 Н·м
 
         // Узел в середине пролёта делит стержень; нагрузка переносится, результат тот же.
         w.SelectTool(Tool.Node);
-        Click(w, 3, 0);
+        Click(w, 0.1, 0);
         Assert.Equal(2, doc.Model.Bars.Count);
-        Assert.Equal(45e3, doc.ActiveResult!.Bars.Values.Max(b => b.Extremes(Quantity.M).Max), 6);
+        Assert.Equal(50, doc.ActiveResult!.Bars.Values.Max(b => b.Extremes(Quantity.M).Max), 6);
 
         doc.Undo();
         Assert.Single(doc.Model.Bars);
         Shot(w, "01-beam-drawn");
+    }
+
+    [AvaloniaFact]
+    public void UnitSystem_SwitchesLabelsAndIsUndoable()
+    {
+        var w = Open();
+        var doc = w.Document;
+        doc.LoadModel(Examples.Shaft());
+        Assert.Equal("Н", Sopromat.App.Editor.Units.F.Label);
+        Assert.Equal("X, мм", (string)w.NodesGrid.Columns[1].Header!);
+        Assert.Equal("60", new Sopromat.App.Tables.NodeRow(doc, 2).X);          // 0.06 м → 60 мм
+        Assert.Equal("4000", Sopromat.App.Editor.Units.Short(4000));             // нули целой части не отрезаются
+        Assert.Equal("120", Sopromat.App.Editor.Units.Short(120));
+        Assert.Equal("2.5", Sopromat.App.Editor.Units.Short(2.5));
+        // Вал 380 мм вписывается в окно по ширине, а не теряется в «метровом» масштабе.
+        var left = w.SchemeControl.WorldToView(0, 0); var right = w.SchemeControl.WorldToView(0.38, 0);
+        Assert.True(right.X - left.X > 0.6 * w.SchemeControl.Bounds.Width, $"Ширина вала на экране: {right.X - left.X:F0} px");
+        Shot(w, "shaft-mm");
+
+        doc.Edit(m => m.Units = Sopromat.Core.Model.UnitPreset.Structural);
+        Assert.Equal("кН", Sopromat.App.Editor.Units.F.Label);
+        Assert.Equal("X, м", (string)w.NodesGrid.Columns[1].Header!);
+        Assert.Equal("0.06", new Sopromat.App.Tables.NodeRow(doc, 2).X);
+
+        doc.Undo();
+        Assert.Equal(Sopromat.Core.Model.UnitPreset.Mechanical, doc.Model.Units);
+        Assert.Equal("X, мм", (string)w.NodesGrid.Columns[1].Header!);
+
+        // Ввод в таблице — в единицах проекта.
+        new Sopromat.App.Tables.NodeRow(doc, 5).X = "400";
+        Assert.Equal(0.4, doc.Model.Nodes.Single(n => n.Id == 5).X, 12);
     }
 
     [AvaloniaFact]

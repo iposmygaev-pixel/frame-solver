@@ -16,6 +16,17 @@ public abstract class RowBase : INotifyPropertyChanged
     protected RowBase(EditorDocument doc) => Doc = doc;
     protected EditorDocument Doc { get; }
     protected StructuralModel M => Doc.Model;
+
+    // Множители единиц текущей системы (СИ в одной единице отображения).
+    protected static double SiLen => Units.L.Si;
+    protected static double SiForce => Units.F.Si;
+    protected static double SiMoment => Units.Mo.Si;
+    protected static double SiLine => Units.Q.Si;
+    protected static double SiArea => Units.Ar.Si;
+    protected static double SiInertia => Units.In.Si;
+    protected static double SiW => Units.Wm.Si;
+    protected static double SiSpring => Units.Ks.Si;
+    protected static double SiRotSpring => Units.Kr.Si;
     /// <summary>Индекс модели: чтение ячеек за O(1) вместо перебора списков.</summary>
     protected ModelIndex Ix => Doc.Index;
 
@@ -51,8 +62,8 @@ public sealed class NodeRow : RowBase
     public override string Key => _id.ToString();
 
     public int Id => _id;
-    public string X { get => F(N.X); set => SetNumber(value, 1, (m, v) => m.Nodes.First(n => n.Id == _id).X = v); }
-    public string Y { get => F(N.Y); set => SetNumber(value, 1, (m, v) => m.Nodes.First(n => n.Id == _id).Y = v); }
+    public string X { get => F(N.X, SiLen); set => SetNumber(value, SiLen, (m, v) => m.Nodes.First(n => n.Id == _id).X = v); }
+    public string Y { get => F(N.Y, SiLen); set => SetNumber(value, SiLen, (m, v) => m.Nodes.First(n => n.Id == _id).Y = v); }
     public string Support => Ix.SupportsByNode.GetValueOrDefault(_id) is { } s ? SupportRow.KindName(s) : "";
 }
 
@@ -79,7 +90,7 @@ public sealed class BarRow : RowBase
         }
         Do(b => { if (start) b.StartNodeId = id; else b.EndNodeId = id; });
     }
-    public string Length => Ix.TryGeometry(B, out _) ? F(Ix.Length(B)) : "—";
+    public string Length => Ix.TryGeometry(B, out _) ? F(Ix.Length(B), SiLen) : "—";
     public string Section
     {
         get => Ix.Sections.GetValueOrDefault(B.SectionId) is { } s ? $"{s.Id}: {s.Name}" : $"{B.SectionId}: ?";
@@ -129,9 +140,9 @@ public sealed class SupportRow : RowBase
     public bool FixY { get => S.FixY; set => Do(s => s.FixY = value); }
     public bool FixRz { get => S.FixRz; set => Do(s => s.FixRz = value); }
     public string Angle { get => F(S.Angle); set => SetNumber(value, 1, (m, v) => m.Supports.First(s => s.NodeId == _node).Angle = v); }
-    public string SpringX { get => F(S.SpringX, kN); set => SetNumber(value, kN, (m, v) => m.Supports.First(s => s.NodeId == _node).SpringX = v); }
-    public string SpringY { get => F(S.SpringY, kN); set => SetNumber(value, kN, (m, v) => m.Supports.First(s => s.NodeId == _node).SpringY = v); }
-    public string SpringRz { get => F(S.SpringRz, kN); set => SetNumber(value, kN, (m, v) => m.Supports.First(s => s.NodeId == _node).SpringRz = v); }
+    public string SpringX { get => F(S.SpringX, SiSpring); set => SetNumber(value, SiSpring, (m, v) => m.Supports.First(s => s.NodeId == _node).SpringX = v); }
+    public string SpringY { get => F(S.SpringY, SiSpring); set => SetNumber(value, SiSpring, (m, v) => m.Supports.First(s => s.NodeId == _node).SpringY = v); }
+    public string SpringRz { get => F(S.SpringRz, SiRotSpring); set => SetNumber(value, SiRotSpring, (m, v) => m.Supports.First(s => s.NodeId == _node).SpringRz = v); }
 }
 
 /// <summary>Строка нагрузки: загружение + индекс в списке нагрузок.</summary>
@@ -153,19 +164,19 @@ public sealed class NodalLoadRow : LoadRow<NodalLoad>
 {
     public NodalLoadRow(EditorDocument d, int c, int i) : base(d, c, i) { }
     public string Node { get => L.NodeId.ToString(); set { if (int.TryParse(value, out int v)) Do(l => l.NodeId = v); else Refresh(); } }
-    public string Fx { get => F(L.Fx, kN); set => Num(value, kN, (l, v) => l.Fx = v); }
-    public string Fy { get => F(L.Fy, kN); set => Num(value, kN, (l, v) => l.Fy = v); }
-    public string Mz { get => F(L.Mz, kN); set => Num(value, kN, (l, v) => l.Mz = v); }
+    public string Fx { get => F(L.Fx, SiForce); set => Num(value, SiForce, (l, v) => l.Fx = v); }
+    public string Fy { get => F(L.Fy, SiForce); set => Num(value, SiForce, (l, v) => l.Fy = v); }
+    public string Mz { get => F(L.Mz, SiMoment); set => Num(value, SiMoment, (l, v) => l.Mz = v); }
 }
 
 public sealed class PointLoadRow : LoadRow<BarPointLoad>
 {
     public PointLoadRow(EditorDocument d, int c, int i) : base(d, c, i) { }
     public string Bar { get => L.BarId.ToString(); set { if (int.TryParse(value, out int v)) Do(l => l.BarId = v); else Refresh(); } }
-    public string Position { get => F(L.Position); set => Num(value, 1, (l, v) => l.Position = v); }
-    public string Fx { get => F(L.Fx, kN); set => Num(value, kN, (l, v) => l.Fx = v); }
-    public string Fy { get => F(L.Fy, kN); set => Num(value, kN, (l, v) => l.Fy = v); }
-    public string Mz { get => F(L.Mz, kN); set => Num(value, kN, (l, v) => l.Mz = v); }
+    public string Position { get => F(L.Position, SiLen); set => Num(value, SiLen, (l, v) => l.Position = v); }
+    public string Fx { get => F(L.Fx, SiForce); set => Num(value, SiForce, (l, v) => l.Fx = v); }
+    public string Fy { get => F(L.Fy, SiForce); set => Num(value, SiForce, (l, v) => l.Fy = v); }
+    public string Mz { get => F(L.Mz, SiMoment); set => Num(value, SiMoment, (l, v) => l.Mz = v); }
     public bool Local { get => L.Axes == LoadAxes.Local; set => Do(l => l.Axes = value ? LoadAxes.Local : LoadAxes.Global); }
 }
 
@@ -177,19 +188,19 @@ public sealed class DistributedLoadRow : LoadRow<BarDistributedLoad>
     private static readonly LoadDirection[] DirValues = { LoadDirection.GlobalY, LoadDirection.GlobalX, LoadDirection.LocalY, LoadDirection.LocalX };
 
     public string Bar { get => L.BarId.ToString(); set { if (int.TryParse(value, out int v)) Do(l => l.BarId = v); else Refresh(); } }
-    public string Start { get => F(L.Start); set => Num(value, 1, (l, v) => l.Start = v); }
+    public string Start { get => F(L.Start, SiLen); set => Num(value, SiLen, (l, v) => l.Start = v); }
     /// <summary>Пусто — до конца стержня.</summary>
     public string End
     {
-        get => L.End is { } e ? F(e) : "";
+        get => L.End is { } e ? F(e, SiLen) : "";
         set
         {
             if (string.IsNullOrWhiteSpace(value)) Do(l => l.End = null);
-            else Num(value, 1, (l, v) => l.End = v);
+            else Num(value, SiLen, (l, v) => l.End = v);
         }
     }
-    public string Q1 { get => F(L.Q1, kN); set => Num(value, kN, (l, v) => l.Q1 = v); }
-    public string Q2 { get => F(L.Q2, kN); set => Num(value, kN, (l, v) => l.Q2 = v); }
+    public string Q1 { get => F(L.Q1, SiLine); set => Num(value, SiLine, (l, v) => l.Q1 = v); }
+    public string Q2 { get => F(L.Q2, SiLine); set => Num(value, SiLine, (l, v) => l.Q2 = v); }
     public string Direction
     {
         get => Directions[Array.IndexOf(DirValues, L.Direction)];
@@ -206,10 +217,10 @@ public sealed class SectionRow : RowBase
     public override string Key => _id.ToString();
     public int Id => _id;
     public string Name { get => S.Name; set => Doc.Edit(m => m.Sections.First(s => s.Id == _id).Name = value ?? ""); }
-    public string A { get => F(S.A, cm2); set => SetNumber(value, cm2, (m, v) => m.Sections.First(s => s.Id == _id).A = v); }
-    public string I { get => F(S.I, cm4); set => SetNumber(value, cm4, (m, v) => m.Sections.First(s => s.Id == _id).I = v); }
-    public string IMin { get => S.IMin > 0 ? F(S.IMin, cm4) : ""; set { if (string.IsNullOrWhiteSpace(value)) Doc.Edit(m => m.Sections.First(s => s.Id == _id).IMin = 0); else SetNumber(value, cm4, (m, v) => m.Sections.First(s => s.Id == _id).IMin = v); } }
-    public string W { get => F(S.W, cm3); set => SetNumber(value, cm3, (m, v) => m.Sections.First(s => s.Id == _id).W = v); }
+    public string A { get => F(S.A, SiArea); set => SetNumber(value, SiArea, (m, v) => m.Sections.First(s => s.Id == _id).A = v); }
+    public string I { get => F(S.I, SiInertia); set => SetNumber(value, SiInertia, (m, v) => m.Sections.First(s => s.Id == _id).I = v); }
+    public string IMin { get => S.IMin > 0 ? F(S.IMin, SiInertia) : ""; set { if (string.IsNullOrWhiteSpace(value)) Doc.Edit(m => m.Sections.First(s => s.Id == _id).IMin = 0); else SetNumber(value, SiInertia, (m, v) => m.Sections.First(s => s.Id == _id).IMin = v); } }
+    public string W { get => F(S.W, SiW); set => SetNumber(value, SiW, (m, v) => m.Sections.First(s => s.Id == _id).W = v); }
     public int Used => M.Bars.Count(b => b.SectionId == _id);   // только для таблицы сечений (их мало)
 }
 
@@ -289,7 +300,7 @@ public sealed class BucklingRow : RowBase
         get => Ix.Bars.TryGetValue(_id, out var b) ? F(b.BucklingFactor) : "";
         set => SetNumber(value, 1, (m, v) => m.Bars.First(b => b.Id == _id).BucklingFactor = v);
     }
-    public string Length => Ix.Bars.TryGetValue(_id, out var b) ? F(Ix.Length(b)) : "";
+    public string Length => Ix.Bars.TryGetValue(_id, out var b) ? F(Ix.Length(b), SiLen) : "";
     public string Status => Bk?.Status switch
     {
         Sopromat.Core.Design.BucklingStatus.Ok => "OK",
@@ -303,7 +314,7 @@ public sealed class BucklingRow : RowBase
         Sopromat.Core.Design.BucklingStatus.Insufficient => Palette.Error,
         _ => Palette.TextDim,
     };
-    public string N => Compressed ? (Bk!.N / kN).ToString("F2", Culture) : "—";
+    public string N => Compressed ? (Bk!.N / SiForce).ToString("F2", Culture) : "—";
     public string Lambda => Bk is { } b ? b.Slenderness.ToString("F1", Culture) : "—";
     public string Range => Bk?.Range switch
     {
@@ -313,7 +324,7 @@ public sealed class BucklingRow : RowBase
         _ => "—",
     };
     public string SigmaCr => Bk is { } b ? (b.CriticalStress / MPa).ToString("F1", Culture) : "—";
-    public string Ncr => Bk is { } b ? (b.CriticalForce / kN).ToString("F1", Culture) : "—";
+    public string Ncr => Bk is { } b ? (b.CriticalForce / SiForce).ToString("F1", Culture) : "—";
     public string Safety => Compressed ? Bk!.Safety.ToString("F2", Culture) : "—";
     public string MuFrame => Bk?.MuFromFrame is { } mu ? mu.ToString("F2", Culture) : "—";
     public string Case => Compressed ? Bk!.CaseName : "";

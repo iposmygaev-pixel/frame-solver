@@ -417,8 +417,10 @@ public sealed class EditorDocument
     public static StructuralModel DefaultModel()
     {
         var m = new StructuralModel();
-        m.AddMaterial(Material.Steel());
-        m.AddSection(Section.RectangularTube(0, 0.06, 0.06, 0.004));
+        // Машиностроительный проект по умолчанию: мм, Н, Н·м; сталь 45, круг ⌀40 (вал).
+        m.Units = UnitPreset.Mechanical;
+        m.AddMaterial(Sopromat.Core.Catalogs.Catalog.Materials.First(x => x.Name.StartsWith("Сталь 45")).Clone());
+        m.AddSection(Section.Circle(0, 0.04));
         m.AddLoadCase("Загружение 1");
         return m;
     }

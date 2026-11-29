@@ -326,6 +326,7 @@
     "design": {
       "safetyFactor": 1.5,
       "stabilitySafetyFactor": 2
-    }
+    },
+    "units": "structural"
   }
 }

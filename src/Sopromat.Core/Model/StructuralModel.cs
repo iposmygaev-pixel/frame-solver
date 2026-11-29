@@ -15,6 +15,8 @@ public sealed class StructuralModel
     public List<LoadCombination> Combinations { get; set; } = new();
     /// <summary>Параметры проверки прочности.</summary>
     public DesignOptions Design { get; set; } = new();
+    /// <summary>Система единиц ввода и вывода (расчёт всегда в СИ).</summary>
+    public UnitPreset Units { get; set; } = UnitPreset.Mechanical;
 
     /// <summary>Полная независимая копия модели (для расчётов «что если», подбора сечений и т. п.).</summary>
     public StructuralModel Clone() => new()
@@ -34,6 +36,7 @@ public sealed class StructuralModel
             Id = c.Id, Name = c.Name, Terms = c.Terms.Select(t => new CombinationTerm(t.LoadCaseId, t.Factor)).ToList(),
         }).ToList(),
         Design = new DesignOptions { SafetyFactor = Design.SafetyFactor, StabilitySafetyFactor = Design.StabilitySafetyFactor },
+        Units = Units,
     };
 
     // ---- Удобные методы построения (для кода и тестов) ----
@@ -105,4 +108,13 @@ public sealed class DesignOptions
     public double SafetyFactor { get; set; } = 1.5;
     /// <summary>Требуемый коэффициент запаса устойчивости [nу] (для сталей обычно 1.8–3).</summary>
     public double StabilitySafetyFactor { get; set; } = 2.0;
+}
+
+/// <summary>Система единиц интерфейса и отчётов.</summary>
+public enum UnitPreset
+{
+    /// <summary>Машиностроение: мм, Н, Н·м, Н/мм, мм², мм⁴.</summary>
+    Mechanical,
+    /// <summary>Строительство: м, кН, кН·м, кН/м, см², см⁴.</summary>
+    Structural,
 }

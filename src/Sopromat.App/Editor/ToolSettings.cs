@@ -37,11 +37,12 @@ public enum ResultView
     Buckling,
 }
 
-/// <summary>Параметры инструментов, задаваемые на панели (в единицах интерфейса).</summary>
+/// <summary>Параметры инструментов, задаваемые на панели. Все величины — в СИ (на панели — в единицах проекта).</summary>
 public sealed class ToolSettings
 {
     public Tool Tool { get; set; } = Tool.Select;
-    public double GridStep { get; set; } = 0.5;
+    /// <summary>Шаг сетки, м.</summary>
+    public double GridStep { get; set; } = 0.01;
 
     public int SectionId { get; set; } = 1;
     public int MaterialId { get; set; } = 1;
@@ -50,14 +51,14 @@ public sealed class ToolSettings
     public SupportKind SupportKind { get; set; } = SupportKind.Pinned;
     public double SupportAngle { get; set; }
 
-    /// <summary>кН, кН·м.</summary>
+    /// <summary>Н, Н·м.</summary>
     public double Fx { get; set; }
-    public double Fy { get; set; } = -10;
+    public double Fy { get; set; } = -1000;
     public double Mz { get; set; }
 
-    /// <summary>кН/м.</summary>
-    public double Q1 { get; set; } = -10;
-    public double Q2 { get; set; } = -10;
+    /// <summary>Н/м.</summary>
+    public double Q1 { get; set; } = -10000;
+    public double Q2 { get; set; } = -10000;
     public LoadDirection Direction { get; set; } = LoadDirection.GlobalY;
     public bool Projected { get; set; }
 

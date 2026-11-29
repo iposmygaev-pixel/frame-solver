@@ -56,7 +56,7 @@ public sealed partial class SchemeView
                 double lenN = Dist(a, b2);
                 var dirN = lenN > 0 ? (b2 - a) / lenN : new Point(1, 0);
                 var mid = (a + b2) / 2 + new Point(-br.Sin, -br.Cos) * 12 + dirN * Math.Min(28, lenN / 4);
-                var ftN = Measure(Units.Short(n / Units.kN), 11, new SolidColorBrush(c));
+                var ftN = Measure(Units.Short(Units.F.From(n)), 11, new SolidColorBrush(c));
                 var posN = mid - new Point(ftN.Width / 2, ftN.Height / 2);
                 ctx.FillRectangle(C.LabelBack, new Rect(posN, new Size(ftN.Width, ftN.Height)));
                 ctx.DrawText(ftN, posN);
@@ -89,7 +89,7 @@ public sealed partial class SchemeView
             foreach (var (x, v) in labels)
             {
                 if (Math.Abs(v) < 1e-4 * max) continue;
-                var ft = Measure(Units.Short(v / Units.kN), 11, textBrush);
+                var ft = Measure(Units.Short(unit.From(v)), 11, textBrush);
                 var o = Ord(x, v);
                 var dirOut = ey * (Math.Sign(v * sign) == 0 ? 1 : Math.Sign(v * sign));
                 var pos = o + dirOut * 8 - new Point(ft.Width / 2, ft.Height / 2);
@@ -100,7 +100,7 @@ public sealed partial class SchemeView
                 ctx.DrawText(ft, pos);
             }
         }
-        _legendExtra = $"{View}, {unit}: max {Units.Short(data.Max(d => d.ext.Max) / Units.kN)}, min {Units.Short(data.Min(d => d.ext.Min) / Units.kN)}";
+        _legendExtra = $"{View}, {unit.Label}: max {Units.Short(unit.From(data.Max(d => d.ext.Max)))}, min {Units.Short(unit.From(data.Min(d => d.ext.Min)))}";
     }
 
     private string? _legendExtra;
@@ -165,7 +165,7 @@ public sealed partial class SchemeView
             foreach (var (x, v) in new[] { (hi.X, hi.Max), (lo.X, lo.Min) })
             {
                 if (Math.Abs(v) < 1e-4 * max) continue;
-                var ft = Measure(Units.Short(v / Units.kN), 11, textBrush);
+                var ft = Measure(Units.Short(unit.From(v)), 11, textBrush);
                 var o = Ord(x, v);
                 var dirOut = ey * (Math.Sign(v * sign) == 0 ? 1 : Math.Sign(v * sign));
                 var pos = o + dirOut * 8 - new Point(ft.Width / 2, ft.Height / 2);
@@ -177,7 +177,7 @@ public sealed partial class SchemeView
             }
         }
         double gMax = _envelope.Values.SelectMany(v => v).Max(p => p.Max), gMin = _envelope.Values.SelectMany(v => v).Min(p => p.Min);
-        _legendExtra = $"Огибающая {View} по всем загружениям и сочетаниям, {unit}: max {Units.Short(gMax / Units.kN)}, min {Units.Short(gMin / Units.kN)} (min — штрихом)";
+        _legendExtra = $"Огибающая {View} по всем загружениям и сочетаниям, {unit.Label}: max {Units.Short(unit.From(gMax))}, min {Units.Short(unit.From(gMin))} (min — штрихом)";
     }
 
     private IPen BucklingPen => C.BucklingPen;
@@ -279,7 +279,7 @@ public sealed partial class SchemeView
                 var tip = p - d * 24;
                 var tail = tip - d * 34;
                 Arrow(ctx, tail, tip, ReactPen, ReactBrush);
-                Text(ctx, Units.Short(Math.Abs(v) / Units.kN), tail + labelShift, 11, ReactBrush);
+                Text(ctx, Units.Short(Units.F.From(Math.Abs(v))), tail + labelShift, 11, ReactBrush);
             }
             Force(r.Rx, new Point(1, 0), new Point(-12, 2));
             Force(r.Ry, new Point(0, -1), new Point(4, -6));
@@ -295,7 +295,7 @@ public sealed partial class SchemeView
                 }).ToArray();
                 ctx.DrawGeometry(null, ReactPen, Poly(false, pts));
                 Arrow(ctx, pts[^2], pts[^1], ReactPen, ReactBrush, 0);
-                Text(ctx, Units.Short(Math.Abs(r.Mz) / Units.kN) + " кН·м", p + new Point(-rad - 10, rad + 2), 11, ReactBrush);
+                Text(ctx, Units.Short(Units.Mo.From(Math.Abs(r.Mz))) + " " + Units.Mo.Label, p + new Point(-rad - 10, rad + 2), 11, ReactBrush);
             }
         }
     }
@@ -310,7 +310,7 @@ public sealed partial class SchemeView
         else if (ActiveLoadCase?.SelfWeight == true) caseName += "  + собственный вес";
         var lines = new List<string> { caseName };
         if (View != ResultView.None && _legendExtra is not null) lines.Add(_legendExtra);
-        if (ShowReactions && result is not null) lines.Add("Реакции — зелёным, кН / кН·м");
+        if (ShowReactions && result is not null) lines.Add($"Реакции — зелёным, {Units.F.Label} / {Units.Mo.Label}");
         _legendExtra = null;
         double y = 6;
         foreach (var line in lines)

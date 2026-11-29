@@ -89,7 +89,7 @@ public sealed partial class SchemeView
                 var a = ToScreen(cs.x, cs.y);
                 ctx.DrawLine(PreviewPen, a, sp);
                 double len = Math.Sqrt((sx - cs.x) * (sx - cs.x) + (sy - cs.y) * (sy - cs.y));
-                Text(ctx, $"L = {Units.Short(len)} м", sp + new Point(10, 6), 11, PreviewPen.Brush!);
+                Text(ctx, $"L = {Units.Short(Units.L.From(len))} {Units.L.Label}", sp + new Point(10, 6), 11, PreviewPen.Brush!);
             }
             ctx.DrawRectangle(null, PreviewPen, new Rect(sp.X - 4, sp.Y - 4, 8, 8));
         }
@@ -251,7 +251,7 @@ public sealed partial class SchemeView
         var tip = p - dir * 3;
         var tail = tip - dir * length;
         Arrow(ctx, tail, tip, pen, brush);
-        Text(ctx, $"{Units.Short(f / Units.kN)} кН", tail + new Point(4, -14), 11, brush);
+        Text(ctx, $"{Units.Short(Units.F.From(f))} {Units.F.Label}", tail + new Point(4, -14), 11, brush);
         return tail;
     }
 
@@ -268,7 +268,7 @@ public sealed partial class SchemeView
         }
         ctx.DrawGeometry(null, pen, Poly(false, pts.ToArray()));
         Arrow(ctx, pts[^2], pts[^1], pen, brush, 0);
-        Text(ctx, $"{Units.Short(Math.Abs(mz) / Units.kN)} кН·м", p + new Point(r + 2, -r - 12), 11, brush);
+        Text(ctx, $"{Units.Short(Units.Mo.From(Math.Abs(mz)))} {Units.Mo.Label}", p + new Point(r + 2, -r - 12), 11, brush);
         return pts[0];
     }
 
@@ -298,8 +298,8 @@ public sealed partial class SchemeView
         }
         ctx.DrawGeometry(null, pen, Poly(false, tails.ToArray()));
         string label = Math.Abs(d.Q1 - d.Q2) < 1e-9
-            ? $"q = {Units.Short(d.Q1 / Units.kN)} кН/м"
-            : $"q = {Units.Short(d.Q1 / Units.kN)}…{Units.Short(d.Q2 / Units.kN)} кН/м";
+            ? $"q = {Units.Short(Units.Q.From(d.Q1))} {Units.Q.Label}"
+            : $"q = {Units.Short(Units.Q.From(d.Q1))}…{Units.Short(Units.Q.From(d.Q2))} {Units.Q.Label}";
         if (d.Projected) label += " (на проекцию)";
         Text(ctx, label, tails[tails.Count / 2] + new Point(4, -16), 11, brush);
         return tails[tails.Count / 2];

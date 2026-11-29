@@ -11,6 +11,7 @@ public class ProjectFileTests
     [InlineData("beam")]
     [InlineData("frame")]
     [InlineData("truss")]
+    [InlineData("shaft")]
     public void RoundTrip_GivesSameResults(string example)
     {
         var original = Examples.All[example]();
@@ -30,6 +31,7 @@ public class ProjectFileTests
     [InlineData("beam")]
     [InlineData("frame")]
     [InlineData("truss")]
+    [InlineData("shaft")]
     public void ExampleFiles_AreUpToDate(string example)
     {
         var file = ProjectFile.ResolvePath(Path.Combine("examples", example + ProjectFile.Extension));

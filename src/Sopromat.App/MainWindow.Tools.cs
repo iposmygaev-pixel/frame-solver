@@ -76,14 +76,14 @@ public partial class MainWindow
                 break;
             case Tool.NodalLoad:
             case Tool.PointLoad:
-                AddNumber("Fx, кН", s.Fx, v => s.Fx = v);
-                AddNumber("Fy, кН", s.Fy, v => s.Fy = v);
-                AddNumber("M, кН·м", s.Mz, v => s.Mz = v);
+                AddNumber($"Fx, {F.Label}", F.From(s.Fx), v => s.Fx = F.To(v));
+                AddNumber($"Fy, {F.Label}", F.From(s.Fy), v => s.Fy = F.To(v));
+                AddNumber($"M, {Mo.Label}", Mo.From(s.Mz), v => s.Mz = Mo.To(v));
                 AddNote("Глобальные оси: X вправо, Y вверх, M > 0 против часовой стрелки.");
                 break;
             case Tool.DistributedLoad:
-                AddNumber("q1, кН/м", s.Q1, v => s.Q1 = v);
-                AddNumber("q2, кН/м", s.Q2, v => s.Q2 = v);
+                AddNumber($"q1, {Q.Label}", Q.From(s.Q1), v => s.Q1 = Q.To(v));
+                AddNumber($"q2, {Q.Label}", Q.From(s.Q2), v => s.Q2 = Q.To(v));
                 AddLabel("Направление");
                 var dirBox = new ComboBox { ItemsSource = DistributedLoadRow.Directions, Width = 100 };
                 dirBox.SelectedIndex = s.Direction switch { LoadDirection.GlobalY => 0, LoadDirection.GlobalX => 1, LoadDirection.LocalY => 2, _ => 3 };
@@ -99,12 +99,12 @@ public partial class MainWindow
         }
 
         if (p.Count > 0) p.Add(new Border { Width = 1, Background = Palette.Separator, Margin = new Thickness(10, 2) });
-        AddLabel("Шаг сетки, м");
-        var steps = new[] { "0.05", "0.1", "0.25", "0.5", "1", "2" };
-        var stepBox = new ComboBox { ItemsSource = steps, Width = 80, SelectedItem = s.GridStep.ToString(Culture) };
+        AddLabel($"Шаг сетки, {L.Label}");
+        var steps = Current.GridSteps.Select(x => x.ToString(Culture)).ToList();
+        var stepBox = new ComboBox { ItemsSource = steps, Width = 80, SelectedItem = L.From(s.GridStep).ToString(Culture) };
         stepBox.SelectionChanged += (_, _) =>
         {
-            if (TryParse(stepBox.SelectedItem as string, out double v)) { s.GridStep = v; Scheme.InvalidateVisual(); }
+            if (TryParse(stepBox.SelectedItem as string, out double v)) { s.GridStep = L.To(v); Scheme.InvalidateVisual(); }
         };
         p.Add(stepBox);
 
@@ -135,8 +135,8 @@ public partial class MainWindow
     /// <summary>Поле ввода координат: «x y» — абсолютные, «@dx dy» — от последней точки.</summary>
     private void AddCoordinateInput()
     {
-        ParamsPanel.Children.Add(new TextBlock { Text = "Точка (x y или @dx dy), Enter:", Classes = { "label" } });
-        var box = new TextBox { Width = 140, Watermark = "6 0" };
+        ParamsPanel.Children.Add(new TextBlock { Text = $"Точка, {L.Label} (x y или @dx dy), Enter:", Classes = { "label" } });
+        var box = new TextBox { Width = 140, Watermark = Current.Preset == Sopromat.Core.Model.UnitPreset.Mechanical ? "200 0" : "6 0" };
         box.KeyDown += (_, e) =>
         {
             if (e.Key != Key.Enter) return;
@@ -146,9 +146,10 @@ public partial class MainWindow
             var parts = text.TrimStart('@').Split(new[] { ' ', ';', '\t' }, StringSplitOptions.RemoveEmptyEntries);
             if (parts.Length != 2 || !TryParse(parts[0], out double x) || !TryParse(parts[1], out double y))
             {
-                ShowMessage("Введите координаты в виде «x y» или «@dx dy» (м).", error: true);
+                ShowMessage($"Введите координаты в виде «x y» или «@dx dy» ({L.Label}).", error: true);
                 return;
             }
+            x = L.To(x); y = L.To(y);
             if (relative)
             {
                 if (Scheme.LastPoint is not { } last) { ShowMessage("Нет предыдущей точки для относительного ввода.", error: true); return; }

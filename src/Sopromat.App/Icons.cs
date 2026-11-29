@@ -111,6 +111,12 @@ public static class Icons
     public static readonly IconLayer[] PointLoad = { L("M11,2 L13,2 L13,9 L11,9 Z M7.5,9 L16.5,9 L12,14 Z", Tone.Load), L("M2,15.5 L22,15.5 L22,18 L2,18 Z", Tone.Base) };
     /// <summary>Распределённая нагрузка.</summary>
     public static readonly IconLayer[] DistributedLoad = { L("M3,3 L21,3 L21,4.5 L3,4.5 Z M4.25,4.5 L5.75,4.5 L5.75,9 L4.25,9 Z M2.5,9 L7.5,9 L5,12.5 Z M11.25,4.5 L12.75,4.5 L12.75,9 L11.25,9 Z M9.5,9 L14.5,9 L12,12.5 Z M18.25,4.5 L19.75,4.5 L19.75,9 L18.25,9 Z M16.5,9 L21.5,9 L19,12.5 Z", Tone.Load), L("M2,14.5 L22,14.5 L22,17 L2,17 Z", Tone.Base) };
+    /// <summary>Пример: вал.</summary>
+    public static readonly IconLayer[] ExampleShaft = { L("M2,10 L6,10 L6,14 L2,14 Z M18,10 L22,10 L22,14 L18,14 Z", Tone.Base), L("M6,8 L18,8 L18,16 L6,16 Z", Tone.Accent), L("M4,16 L6,19 L2,19 Z M20,16 L22,19 L18,19 Z", Tone.Load) };
+    /// <summary>Единицы: миллиметры.</summary>
+    public static readonly IconLayer[] UnitsMm = { L("M2,15 L22,15 L22,19 L2,19 Z M4,19 L4,22 L5,22 L5,19 Z", Tone.Base), L("M3,4 H6.2 L8,9.2 L9.8,4 H13 V12 H11 V7 L9,12 H7 L5,7 V12 H3 Z M14,4 H17.2 L19,9.2 L20.8,4 H24 V12 H22 V7 L20,12 H18 L16,7 V12 H14 Z", Tone.Accent) };
+    /// <summary>Единицы: метры.</summary>
+    public static readonly IconLayer[] UnitsM = { L("M2,15 L22,15 L22,19 L2,19 Z M4,19 L4,22 L5,22 L5,19 Z M20,19 L20,22 L21,22 L21,19 Z", Tone.Base), L("M7,4 H10.2 L12,9.2 L13.8,4 H17 V12 H15 V7 L13,12 H11 L9,7 V12 H7 Z", Tone.Load) };
     /// <summary>Отчёт PDF.</summary>
     public static readonly IconLayer[] Report = { L("M19 3H5C3.9 3 3 3.9 3 5V19C3 20.1 3.9 21 5 21H19C20.1 21 21 20.1 21 19V5C21 3.9 20.1 3 19 3M9.5 11.5C9.5 12.3 8.8 13 8 13H7V15H5.5V9H8C8.8 9 9.5 9.7 9.5 10.5V11.5M14.5 13.5C14.5 14.3 13.8 15 13 15H10.5V9H13C13.8 9 14.5 9.7 14.5 10.5V13.5M18.5 10.5H17V11.5H18.5V13H17V15H15.5V9H18.5V10.5M12 10.5H13V13.5H12V10.5M7 10.5H8V11.5H7V10.5Z", Tone.Danger) };
     /// <summary>Огибающая эпюр.</summary>

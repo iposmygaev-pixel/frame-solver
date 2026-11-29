@@ -11,12 +11,40 @@ public static class Examples
         ["beam"] = ContinuousBeam,
         ["frame"] = PortalFrame,
         ["truss"] = Truss,
+        ["shaft"] = Shaft,
     };
+
+    /// <summary>
+    /// Ступенчатый вал на двух подшипниках (шарнирные опоры), сталь 45:
+    /// ⌀35 под подшипниками, ⌀45 в средней части; сила от зубчатого колеса и консольная сила от шкива.
+    /// </summary>
+    public static StructuralModel Shaft()
+    {
+        var m = new StructuralModel { Units = UnitPreset.Mechanical };
+        var steel = m.AddMaterial(Catalog.Materials.First(x => x.Name.StartsWith("Сталь 45")).Clone());
+        var d35 = m.AddSection(Section.Circle(0, 0.035));
+        var d45 = m.AddSection(Section.Circle(0, 0.045));
+        var a = m.AddNode(0, 0);          // левый подшипник
+        var b = m.AddNode(0.06, 0);       // уступ
+        var c = m.AddNode(0.24, 0);       // уступ
+        var d = m.AddNode(0.30, 0);       // правый подшипник
+        var e = m.AddNode(0.38, 0);       // шкив на консоли
+        m.AddBar(a, b, steel, d35);
+        var mid = m.AddBar(b, c, steel, d45);
+        m.AddBar(c, d, steel, d35);
+        m.AddBar(d, e, steel, d35);
+        m.AddSupport(Support.Pinned(a.Id));
+        m.AddSupport(Support.Roller(d.Id));
+        m.AddLoadCase("Колесо: радиальная сила").Add(new BarPointLoad(mid.Id, 0.06, fy: -4000));
+        m.AddLoadCase("Шкив: натяжение ремня").Add(new NodalLoad(e.Id, fy: -1500));
+        m.AddCombination("Работа", (m.LoadCases[0], 1.0), (m.LoadCases[1], 1.0));
+        return m;
+    }
 
     /// <summary>Двухпролётная неразрезная балка с консолью, два загружения и сочетание.</summary>
     public static StructuralModel ContinuousBeam()
     {
-        var m = new StructuralModel();
+        var m = new StructuralModel { Units = UnitPreset.Structural };
         var steel = m.AddMaterial(Catalog.Materials[0].Clone());
         var i20 = m.AddSection(Profile("Двутавр 20"));
         var a = m.AddNode(0, 0); var b = m.AddNode(6, 0); var c = m.AddNode(12, 0); var d = m.AddNode(14, 0);
@@ -36,7 +64,7 @@ public static class Examples
     /// <summary>Однопролётная рама с жёсткими узлами, заделками и ветровой нагрузкой.</summary>
     public static StructuralModel PortalFrame()
     {
-        var m = new StructuralModel();
+        var m = new StructuralModel { Units = UnitPreset.Structural };
         var steel = m.AddMaterial(Catalog.Materials[0].Clone());
         var col = m.AddSection(Profile("Двутавр 30"));
         var beam = m.AddSection(Profile("Двутавр 36"));
@@ -54,7 +82,7 @@ public static class Examples
     /// <summary>Ферма с параллельными поясами, 4 панели по 3 м, высота 3 м.</summary>
     public static StructuralModel Truss()
     {
-        var m = new StructuralModel();
+        var m = new StructuralModel { Units = UnitPreset.Structural };
         var steel = m.AddMaterial(Catalog.Materials[0].Clone());
         var chord = m.AddSection(Section.Pipe(0, 0.159, 0.006));
         var web = m.AddSection(Section.Pipe(0, 0.102, 0.004));

@@ -43,7 +43,7 @@ public partial class MainWindow
         var (minX, minY, maxX, maxY) = SelectionBounds();
         double width = maxX - minX;
         var r = await Dialogs.Form(this, "Массив", "Копии выделенных узлов и стержней со сдвигом. Совпадающие узлы сливаются — соседние пролёты получают общие стойки.",
-            new[] { new Dialogs.FormField("Сдвиг по X, м", N(width > 0 ? width : 1)), new Dialogs.FormField("Сдвиг по Y, м", "0"), new Dialogs.FormField("Число копий", "1") },
+            new[] { new Dialogs.FormField($"Сдвиг по X, {L.Label}", N(L.From(width > 0 ? width : L.To(Current.DefaultGridStep * 10)))), new Dialogs.FormField($"Сдвиг по Y, {L.Label}", "0"), new Dialogs.FormField("Число копий", "1") },
             checks: CopyChecks());
         if (r is null) return;
         if (!TryParse(r.Values[0], out double dx) || !TryParse(r.Values[1], out double dy) || !int.TryParse(r.Values[2], out int count))
@@ -51,6 +51,7 @@ public partial class MainWindow
             ShowMessage("Неверные параметры массива.", error: true);
             return;
         }
+        dx = L.To(dx); dy = L.To(dy);
         CopyResult? created = null;
         var nodes = _doc.SelectedNodes.ToList(); var bars = _doc.SelectedBars.ToList();
         _doc.Edit(m => created = m.Array(nodes, bars, dx, dy, count, new CopyOptions(r.Checks[0], r.Checks[1])));
@@ -66,11 +67,12 @@ public partial class MainWindow
         if (!RequireSelection()) return;
         var (_, _, maxX, maxY) = SelectionBounds();
         var r = await Dialogs.Form(this, "Зеркало", "Зеркальная копия выделенного. Нагрузки и наклонные опоры отражаются вместе с геометрией.",
-            new[] { new Dialogs.FormField("Положение оси, м", N(maxX)) },
+            new[] { new Dialogs.FormField($"Положение оси, {L.Label}", N(L.From(maxX))) },
             new[] { new Dialogs.FormChoice("Ось", new[] { "Вертикальная (x = …)", "Горизонтальная (y = …)" }, 0) },
             CopyChecks());
         if (r is null) return;
         if (!TryParse(r.Values[0], out double c)) { ShowMessage("Неверное положение оси.", error: true); return; }
+        c = L.To(c);
         var axis = r.Choices[0] == 1 ? MirrorAxis.Horizontal : MirrorAxis.Vertical;
         CopyResult? created = null;
         var nodes = _doc.SelectedNodes.ToList(); var bars = _doc.SelectedBars.ToList();
@@ -87,9 +89,10 @@ public partial class MainWindow
     {
         if (!RequireSelection()) return;
         var r = await Dialogs.Form(this, "Переместить", "Перемещает выделенные узлы (и концы выделенных стержней).",
-            new[] { new Dialogs.FormField("Сдвиг по X, м", "0"), new Dialogs.FormField("Сдвиг по Y, м", "0") });
+            new[] { new Dialogs.FormField($"Сдвиг по X, {L.Label}", "0"), new Dialogs.FormField($"Сдвиг по Y, {L.Label}", "0") });
         if (r is null) return;
         if (!TryParse(r.Values[0], out double dx) || !TryParse(r.Values[1], out double dy)) { ShowMessage("Неверный сдвиг.", error: true); return; }
+        dx = L.To(dx); dy = L.To(dy);
         bool moved = false;
         var nodes = _doc.SelectedNodes.ToList(); var bars = _doc.SelectedBars.ToList();
         _doc.Edit(m => moved = m.Move(nodes, bars, dx, dy));
@@ -120,9 +123,9 @@ public partial class MainWindow
             Info(p, "Загружение", lc.Name);
             Info(p, "Вид", lc.Loads[ls.Index] switch
             {
-                NodalLoad nl => $"в узле {nl.NodeId}: Fx {Short(nl.Fx / kN)}, Fy {Short(nl.Fy / kN)} кН, M {Short(nl.Mz / kN)} кН·м",
-                BarPointLoad bp => $"на стержне {bp.BarId}, a = {Short(bp.Position)} м: Fx {Short(bp.Fx / kN)}, Fy {Short(bp.Fy / kN)} кН",
-                BarDistributedLoad d => $"на стержне {d.BarId}: q {Short(d.Q1 / kN)}…{Short(d.Q2 / kN)} кН/м",
+                NodalLoad nl => $"в узле {nl.NodeId}: Fx {Short(F.From(nl.Fx))}, Fy {Short(F.From(nl.Fy))} {F.Label}, M {Short(Mo.From(nl.Mz))} {Mo.Label}",
+                BarPointLoad bp => $"на стержне {bp.BarId}, a = {Short(L.From(bp.Position))} {L.Label}: Fx {Short(F.From(bp.Fx))}, Fy {Short(F.From(bp.Fy))} {F.Label}",
+                BarDistributedLoad d => $"на стержне {d.BarId}: q {Short(Q.From(d.Q1))}…{Short(Q.From(d.Q2))} {Q.Label}",
                 _ => "",
             });
             p.Children.Add(Small("Изменить значения — в таблице нагрузок", () => ShowPanel(PanelKey.Loads)));
@@ -142,8 +145,8 @@ public partial class MainWindow
         if (_doc.Selected is Selection.NodeSel ns && _doc.Index.Nodes.TryGetValue(ns.Id, out var node))
         {
             Header(p, $"Узел {node.Id}");
-            Field(p, "X, м", N(node.X), v => { if (TryParse(v, out var x)) _doc.Edit(mm => mm.Nodes.First(n => n.Id == node.Id).X = x); });
-            Field(p, "Y, м", N(node.Y), v => { if (TryParse(v, out var y)) _doc.Edit(mm => mm.Nodes.First(n => n.Id == node.Id).Y = y); });
+            Field(p, $"X, {L.Label}", N(L.From(node.X)), v => { if (TryParse(v, out var x)) _doc.Edit(mm => mm.Nodes.First(n => n.Id == node.Id).X = L.To(x)); });
+            Field(p, $"Y, {L.Label}", N(L.From(node.Y)), v => { if (TryParse(v, out var y)) _doc.Edit(mm => mm.Nodes.First(n => n.Id == node.Id).Y = L.To(y)); });
             var support = _doc.Index.SupportsByNode.GetValueOrDefault(node.Id);
             var kinds = new[] { "Нет", "Шарнирно-неподвижная", "Шарнирно-подвижная", "Заделка", "Скользящая заделка" };
             int current = support is null ? 0 : Array.IndexOf(Tables.SupportRow.Kinds, Tables.SupportRow.KindName(support)) + 1;
@@ -164,7 +167,7 @@ public partial class MainWindow
         if (_doc.Selected is Selection.BarSel bs && _doc.Index.Bars.TryGetValue(bs.Id, out var bar))
         {
             Header(p, $"Стержень {bar.Id}");
-            Info(p, "Узлы", $"{bar.StartNodeId} → {bar.EndNodeId},  L = {Short(_doc.Index.Length(bar))} м");
+            Info(p, "Узлы", $"{bar.StartNodeId} → {bar.EndNodeId},  L = {Short(L.From(_doc.Index.Length(bar)))} {L.Label}");
             BarFields(p, bar.SectionId, bar.MaterialId, N(bar.BucklingFactor));
             Check(p, "Шарнир в начале", bar.StartHinge, v => ForSelectedBars(b => b.StartHinge = v));
             Check(p, "Шарнир в конце", bar.EndHinge, v => ForSelectedBars(b => b.EndHinge = v));
@@ -173,8 +176,8 @@ public partial class MainWindow
                 var sm = _doc.SummaryFor(r).FirstOrDefault(x => x.BarId == bar.Id);
                 if (sm is not null)
                 {
-                    Info(p, "N, кН", $"{Short(sm.Start.N / kN)} … {Short(sm.End.N / kN)}");
-                    Info(p, "M, кН·м", $"max {Short(sm.M.Max / kN)}, min {Short(sm.M.Min / kN)}");
+                    Info(p, $"N, {F.Label}", $"{Short(F.From(sm.Start.N))} … {Short(F.From(sm.End.N))}");
+                    Info(p, $"M, {Mo.Label}", $"max {Short(Mo.From(sm.M.Max))}, min {Short(Mo.From(sm.M.Min))}");
                 }
             }
             if (_doc.Strength.FirstOrDefault(x => x.BarId == bar.Id) is { Status: not Core.Design.StrengthStatus.NoData } st)

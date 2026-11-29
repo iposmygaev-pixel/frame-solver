@@ -6,7 +6,7 @@ namespace Sopromat.Project;
 /// <summary>
 /// История изменений модели для отмены и повтора. Хранит не копии всей модели, а только изменившиеся объекты:
 /// модель раскладывается на записи «ключ → JSON объекта» (каждый узел, стержень, сечение, материал, опора,
-/// загружение со своими нагрузками, сочетание, параметры проверки, а также порядок объектов в списках).
+/// загружение со своими нагрузками, сочетание, параметры проверки, система единиц, а также порядок объектов в списках).
 /// Шаг истории — список изменившихся записей (было / стало). Перенос одного узла занимает сотни байт,
 /// а не размер всей модели.
 /// </summary>
@@ -112,6 +112,7 @@ public sealed class ModelHistory
         Add(state, "C", m.LoadCases, x => x.Id);
         Add(state, "K", m.Combinations, x => x.Id);
         state["D"] = JsonSerializer.Serialize(m.Design, ProjectFile.Options);
+        state["U"] = JsonSerializer.Serialize(m.Units, ProjectFile.Options);
         return state;
     }
 
@@ -139,6 +140,7 @@ public sealed class ModelHistory
         LoadCases = Read<LoadCase>(state, "C"),
         Combinations = Read<LoadCombination>(state, "K"),
         Design = JsonSerializer.Deserialize<DesignOptions>(state["D"], ProjectFile.Options)!,
+        Units = JsonSerializer.Deserialize<UnitPreset>(state["U"], ProjectFile.Options),
     };
 
     private static List<T> Read<T>(Dictionary<string, string> state, string prefix)

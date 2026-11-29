@@ -201,7 +201,7 @@ public partial class MainWindow
 
     private void UpdatePanelTitle()
     {
-        var title = _panels[_panelKey].title;
+        var title = Format(_panels[_panelKey].title);
         if (ResultPanels.Contains(_panelKey) && _panelKey != PanelKey.Strength)
         {
             var r = _doc.ActiveResult;

@@ -23,22 +23,41 @@ public static class GridFactory
         };
     }
 
+    /// <summary>Колонки, заголовки которых содержат единицы ({L}, {F}…), — обновляются при смене системы единиц.</summary>
+    private static readonly List<(WeakReference<DataGridColumn> column, string template)> Templated = new();
+
+    private static string Header(DataGridColumn column, string header)
+    {
+        if (header.Contains('{')) Templated.Add((new WeakReference<DataGridColumn>(column), header));
+        return Editor.Units.Format(header);
+    }
+
+    /// <summary>Перерисовать заголовки с единицами по текущей системе единиц.</summary>
+    public static void RefreshUnitHeaders()
+    {
+        Templated.RemoveAll(t => !t.column.TryGetTarget(out _));
+        foreach (var (weak, template) in Templated)
+            if (weak.TryGetTarget(out var c)) c.Header = Editor.Units.Format(template);
+    }
+
     public static DataGrid Text(this DataGrid g, string header, string path, bool readOnly = false, double width = 76)
     {
-        g.Columns.Add(new DataGridTextColumn
-        {
-            Header = header,
-            // Значение записывается в модель только по окончании ввода (Enter, Tab, уход из ячейки).
-            // При записи на каждое нажатие «2.» сразу превращалось в 2 и точка исчезала.
-            Binding = new Binding(path)
-            {
-                Mode = readOnly ? BindingMode.OneWay : BindingMode.TwoWay,
-                UpdateSourceTrigger = UpdateSourceTrigger.LostFocus,
-            },
-            IsReadOnly = readOnly,
-            Width = new DataGridLength(width),
-        });
+        var column = new DataGridTextColumn();
+        g.Columns.Add(column);
+        column.Header = Header(column, header);
+        Configure(column, path, readOnly, width);
         return g;
+    }
+
+    private static void Configure(DataGridTextColumn column, string path, bool readOnly, double width)
+    {
+        column.Binding = new Binding(path)
+        {
+            Mode = readOnly ? BindingMode.OneWay : BindingMode.TwoWay,
+            UpdateSourceTrigger = UpdateSourceTrigger.LostFocus,
+        };
+        column.IsReadOnly = readOnly;
+        column.Width = new DataGridLength(width);
     }
 
     public static DataGrid Check(this DataGrid g, string header, string path, double width = 60)

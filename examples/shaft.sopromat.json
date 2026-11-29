@@ -1,0 +1,180 @@
+{
+  "format": "sopromat",
+  "version": 1,
+  "units": "SI: m, N, Pa, rad",
+  "model": {
+    "nodes": [
+      {
+        "id": 1,
+        "x": 0,
+        "y": 0
+      },
+      {
+        "id": 2,
+        "x": 0.06,
+        "y": 0
+      },
+      {
+        "id": 3,
+        "x": 0.24,
+        "y": 0
+      },
+      {
+        "id": 4,
+        "x": 0.3,
+        "y": 0
+      },
+      {
+        "id": 5,
+        "x": 0.38,
+        "y": 0
+      }
+    ],
+    "materials": [
+      {
+        "id": 1,
+        "name": "Сталь 45 (ГОСТ 1050), нормализ.",
+        "e": 200000000000,
+        "yieldStrength": 355000000,
+        "ultimateStrength": 600000000,
+        "density": 7850,
+        "proportionalLimit": 0
+      }
+    ],
+    "sections": [
+      {
+        "id": 1,
+        "name": "Круг ⌀35",
+        "a": 0.0009621127501618743,
+        "i": 7.366175743426852E-08,
+        "w": 4.2092432819582E-06,
+        "iMin": 0
+      },
+      {
+        "id": 2,
+        "name": "Круг ⌀45",
+        "a": 0.0015904312808798329,
+        "i": 2.012889589863538E-07,
+        "w": 8.946175954949059E-06,
+        "iMin": 0
+      }
+    ],
+    "bars": [
+      {
+        "id": 1,
+        "startNodeId": 1,
+        "endNodeId": 2,
+        "materialId": 1,
+        "sectionId": 1,
+        "startHinge": false,
+        "endHinge": false,
+        "bucklingFactor": 1
+      },
+      {
+        "id": 2,
+        "startNodeId": 2,
+        "endNodeId": 3,
+        "materialId": 1,
+        "sectionId": 2,
+        "startHinge": false,
+        "endHinge": false,
+        "bucklingFactor": 1
+      },
+      {
+        "id": 3,
+        "startNodeId": 3,
+        "endNodeId": 4,
+        "materialId": 1,
+        "sectionId": 1,
+        "startHinge": false,
+        "endHinge": false,
+        "bucklingFactor": 1
+      },
+      {
+        "id": 4,
+        "startNodeId": 4,
+        "endNodeId": 5,
+        "materialId": 1,
+        "sectionId": 1,
+        "startHinge": false,
+        "endHinge": false,
+        "bucklingFactor": 1
+      }
+    ],
+    "supports": [
+      {
+        "nodeId": 1,
+        "fixX": true,
+        "fixY": true,
+        "fixRz": false,
+        "angle": 0,
+        "springX": 0,
+        "springY": 0,
+        "springRz": 0
+      },
+      {
+        "nodeId": 4,
+        "fixX": false,
+        "fixY": true,
+        "fixRz": false,
+        "angle": 0,
+        "springX": 0,
+        "springY": 0,
+        "springRz": 0
+      }
+    ],
+    "loadCases": [
+      {
+        "id": 1,
+        "name": "Колесо: радиальная сила",
+        "loads": [
+          {
+            "type": "barPoint",
+            "barId": 2,
+            "position": 0.06,
+            "fx": 0,
+            "fy": -4000,
+            "mz": 0,
+            "axes": "global"
+          }
+        ],
+        "selfWeight": false
+      },
+      {
+        "id": 2,
+        "name": "Шкив: натяжение ремня",
+        "loads": [
+          {
+            "type": "nodal",
+            "nodeId": 5,
+            "fx": 0,
+            "fy": -1500,
+            "mz": 0
+          }
+        ],
+        "selfWeight": false
+      }
+    ],
+    "combinations": [
+      {
+        "id": 1,
+        "name": "Работа",
+        "terms": [
+          {
+            "loadCaseId": 1,
+            "factor": 1
+          },
+          {
+            "loadCaseId": 2,
+            "factor": 1
+          }
+        ]
+      }
+    ],
+    "design": {
+      "safetyFactor": 1.5,
+      "stabilitySafetyFactor": 2
+    },
+    "units": "mechanical"
+  }
+}

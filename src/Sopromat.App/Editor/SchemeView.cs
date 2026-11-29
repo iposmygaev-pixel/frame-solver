@@ -33,15 +33,17 @@ public sealed partial class SchemeView : Control
     private IPen DeformPen => C.DeformPen;
     private static readonly Typeface Font = new(FontFamily.Default);
 
-    private Dictionary<ResultView, (Color color, string unit)> DiagramStyle => new()
+    private Dictionary<ResultView, (Color color, Sopromat.Project.Unit unit)> DiagramStyle => new()
     {
-        [ResultView.N] = (C.DiagramN, "кН"),
-        [ResultView.Q] = (C.DiagramQ, "кН"),
-        [ResultView.M] = (C.DiagramM, "кН·м"),
+        [ResultView.N] = (C.DiagramN, Units.F),
+        [ResultView.Q] = (C.DiagramQ, Units.F),
+        [ResultView.M] = (C.DiagramM, Units.Mo),
     };
 
     private EditorDocument? _doc;
     private double _scale = 50;           // пикселей на метр
+    // Пределы масштаба: от схемы в сотни метров до детали в несколько миллиметров.
+    private const double MinScale = 0.5, MaxScale = 2e6;
     private Point _origin = new(80, 400); // экранная точка мирового (0,0)
     private bool _fitted;
     /// <summary>Пока пользователь сам не менял масштаб или сдвиг, схема вписывается при изменении размеров окна.</summary>
@@ -124,16 +126,20 @@ public sealed partial class SchemeView : Control
     {
         if (_doc is null || Bounds.Width < 10) return;
         var nodes = _doc.Model.Nodes;
-        double minX = 0, maxX = 10, minY = 0, maxY = 5;
+        double step0 = Units.Current.DefaultGridStep * Units.L.Si;   // пустая схема — 20 × 10 шагов сетки
+        double minX = 0, maxX = 20 * step0, minY = 0, maxY = 10 * step0;
         if (nodes.Count > 0)
         {
             minX = nodes.Min(n => n.X); maxX = nodes.Max(n => n.X);
             minY = nodes.Min(n => n.Y); maxY = nodes.Max(n => n.Y);
         }
-        double w = Math.Max(maxX - minX, 1), h = Math.Max(maxY - minY, 1);
+        // Размеры схемы; у прямого вала или стойки один из размеров нулевой — масштаб по другому.
+        double w = maxX - minX, h = maxY - minY;
+        if (w < 1e-9 && h < 1e-9) { w = 20 * step0; h = 10 * step0; }
+        w = Math.Max(w, 1e-9); h = Math.Max(h, 1e-9);
         const double margin = 90;
         _scale = Math.Min((Bounds.Width - 2 * margin) / w, (Bounds.Height - 2 * margin) / h);
-        _scale = Math.Clamp(_scale, 2, 2000);
+        _scale = Math.Clamp(_scale, MinScale, MaxScale);
         double cx = (minX + maxX) / 2, cy = (minY + maxY) / 2;
         _origin = new Point(Bounds.Width / 2 - cx * _scale, Bounds.Height / 2 + cy * _scale);
         _fitted = true;
@@ -141,7 +147,7 @@ public sealed partial class SchemeView : Control
         InvalidateVisual();
     }
 
-    /// <summary>Точка, введённая с клавиатуры (абсолютные координаты, м) — как щелчок.</summary>
+    /// <summary>Точка, введённая с клавиатуры (абсолютные координаты в СИ, м) — как щелчок.</summary>
     public void SubmitPoint(double x, double y) => ApplyTool(x, y, null);
 
     /// <summary>Последняя точка цепочки стержней (для относительного ввода «@dx dy»).</summary>
@@ -174,7 +180,7 @@ public sealed partial class SchemeView : Control
         var (wx, wy) = ToWorld(screen);
         var node = NearestNode(screen, 10, ignoreNode);
         if (node is not null) return (node.X, node.Y);
-        double step = Settings.GridStep > 0 ? Settings.GridStep : 0.5;
+        double step = Settings.GridStep > 0 ? Settings.GridStep : Units.Current.DefaultGridStep * Units.L.Si;
         double gx = Math.Round(wx / step) * step, gy = Math.Round(wy / step) * step;
         var g = ToScreen(gx, gy);
         if (Dist(g, screen) > 8 && NearestBar(screen, 6) is { } hit)
@@ -182,7 +188,8 @@ public sealed partial class SchemeView : Control
             Ix.TryGeometry(hit.bar, out var hg);
             var (x1, y1, x2, y2) = hg;
             double len = Ix.Length(hit.bar);
-            double pos = Math.Round(hit.pos / 0.01) * 0.01;
+            double fine = step / 10;   // привязка вдоль стержня — десятая доля шага сетки
+            double pos = Math.Round(hit.pos / fine) * fine;
             if (pos > 0 && pos < len)
                 return (x1 + (x2 - x1) * pos / len, y1 + (y2 - y1) * pos / len);
         }
@@ -375,7 +382,7 @@ public sealed partial class SchemeView : Control
         var pt = e.GetPosition(this);
         _autoFit = false;
         double factor = Math.Pow(1.2, e.Delta.Y);
-        double newScale = Math.Clamp(_scale * factor, 2, 5000);
+        double newScale = Math.Clamp(_scale * factor, MinScale, MaxScale);
         factor = newScale / _scale;
         _origin = new Point(pt.X - (pt.X - _origin.X) * factor, pt.Y - (pt.Y - _origin.Y) * factor);
         _scale = newScale;
@@ -448,24 +455,24 @@ public sealed partial class SchemeView : Control
                 if (!NeedCase()) break;
                 if (NearestNode(p, 10) is not { } ln) { Message?.Invoke("Щёлкните по узлу."); break; }
                 doc.Edit(m => m.LoadCases.First(c => c.Id == activeCase!.Id).Loads
-                    .Add(new NodalLoad(ln.Id, s.Fx * Units.kN, s.Fy * Units.kN, s.Mz * Units.kN)));
+                    .Add(new NodalLoad(ln.Id, s.Fx, s.Fy, s.Mz)));
                 break;
 
             case Tool.PointLoad:
                 if (!NeedCase()) break;
                 if (NearestBar(p, 8) is not { } pb) { Message?.Invoke("Щёлкните по стержню."); break; }
                 double len = Ix.Length(pb.bar);
-                double step = s.GridStep > 0 ? Math.Min(s.GridStep, 0.1) : 0.1;
+                double step = s.GridStep > 0 ? s.GridStep / 5 : 0.001;
                 double pos = Math.Clamp(Math.Round(pb.pos / step) * step, 0, len);
                 doc.Edit(m => m.LoadCases.First(c => c.Id == activeCase!.Id).Loads
-                    .Add(new BarPointLoad(pb.bar.Id, pos, s.Fx * Units.kN, s.Fy * Units.kN, s.Mz * Units.kN)));
+                    .Add(new BarPointLoad(pb.bar.Id, pos, s.Fx, s.Fy, s.Mz)));
                 break;
 
             case Tool.DistributedLoad:
                 if (!NeedCase()) break;
                 if (NearestBar(p, 8) is not { } db) { Message?.Invoke("Щёлкните по стержню."); break; }
                 doc.Edit(m => m.LoadCases.First(c => c.Id == activeCase!.Id).Loads
-                    .Add(new BarDistributedLoad(db.bar.Id, s.Q1 * Units.kN, s.Q2 * Units.kN, s.Direction, projected: s.Projected)));
+                    .Add(new BarDistributedLoad(db.bar.Id, s.Q1, s.Q2, s.Direction, projected: s.Projected)));
                 break;
 
             case Tool.Delete:
