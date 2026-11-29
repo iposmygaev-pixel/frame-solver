@@ -54,8 +54,8 @@ public static class ShaftFile
     public static Shaft Load(string path) => Deserialize(File.ReadAllText(ProjectFile.ResolvePath(path)));
 
     /// <summary>
-    /// Пример: тихоходный вал цилиндрического редуктора. Слева — выходной конец под полумуфту (шпонка),
-    /// подшипники ⌀45, колесо на ⌀52 (шпонка, посадка с натягом), буртик ⌀60, канавка под кольцо.
+    /// Пример: тихоходный вал цилиндрического редуктора, n = 190 об/мин. Слева — выходной конец ⌀45 под полумуфту (шпонка),
+    /// подшипники 211 (⌀55), колесо на ⌀62 (шпонка и посадка с натягом), буртик ⌀70.
     /// </summary>
     public static Shaft GearboxShaft()
     {
@@ -66,31 +66,32 @@ public static class ShaftFile
             Material = new Material(1, "Сталь 45 (ГОСТ 1050), улучш.", 2.0e11, 540 * MPa, 780 * MPa, 7850),
             Steps =
             {
-                new ShaftStep(60 * mm, 38 * mm, filletRight: 1.5 * mm) { ChamferLeft = 1.5 * mm },
-                new ShaftStep(40 * mm, 42 * mm, filletRight: 1.5 * mm),
-                new ShaftStep(25 * mm, 45 * mm, filletRight: 2 * mm),
-                new ShaftStep(60 * mm, 52 * mm, filletRight: 2 * mm),
-                new ShaftStep(10 * mm, 60 * mm, filletRight: 2 * mm) { ChamferLeft = 1 * mm, ChamferRight = 1 * mm },
-                new ShaftStep(25 * mm, 45 * mm) { ChamferRight = 1.5 * mm },
+                new ShaftStep(80 * mm, 45 * mm, filletRight: 1.5 * mm) { ChamferLeft = 1.5 * mm },
+                new ShaftStep(40 * mm, 50 * mm, filletRight: 2 * mm),
+                new ShaftStep(25 * mm, 55 * mm, filletRight: 2 * mm),
+                new ShaftStep(60 * mm, 62 * mm, filletRight: 2.5 * mm),
+                new ShaftStep(10 * mm, 70 * mm, filletRight: 2.5 * mm) { ChamferLeft = 1 * mm, ChamferRight = 1 * mm },
+                new ShaftStep(25 * mm, 55 * mm) { ChamferRight = 1.5 * mm },
             },
             Joints =
             {
-                new ShaftJoint { Kind = JointKind.Keyway, Start = 8 * mm, Length = 45 * mm, Width = 10 * mm, Depth = 5 * mm, Note = "под полумуфту" },
-                new ShaftJoint { Kind = JointKind.Keyway, Start = 132 * mm, Length = 45 * mm, Width = 16 * mm, Depth = 6 * mm, Note = "под колесо" },
-                new ShaftJoint { Kind = JointKind.PressFit, Start = 125 * mm, Length = 60 * mm, Note = "колесо H7/r6" },
+                new ShaftJoint { Kind = JointKind.Keyway, Start = 5 * mm, Length = 70 * mm, Width = 14 * mm, Depth = 5.5 * mm, Note = "под полумуфту" },
+                new ShaftJoint { Kind = JointKind.Keyway, Start = 150 * mm, Length = 50 * mm, Width = 18 * mm, Depth = 7 * mm, Note = "под колесо" },
+                new ShaftJoint { Kind = JointKind.PressFit, Start = 145 * mm, Length = 60 * mm, Note = "колесо H7/s6" },
             },
             Bearings =
             {
-                new ShaftBearing { X = 112.5 * mm, Note = "подшипник 209" },
-                new ShaftBearing { X = 207.5 * mm, Axial = true, Note = "подшипник 209" },
+                new ShaftBearing { X = 132.5 * mm, Designation = "211", C = 43600, C0 = 25000 },
+                new ShaftBearing { X = 227.5 * mm, Axial = true, Designation = "211", C = 43600, C0 = 25000 },
             },
             Loads =
             {
                 // Полумуфта: подводимый момент и консольная сила от несоосности.
-                new ShaftLoad { X = 30 * mm, Fv = -1200, T = 450, Note = "полумуфта" },
+                new ShaftLoad { X = 40 * mm, Fv = -1200, T = 450, Mass = 4, Note = "полумуфта" },
                 // Косозубое колесо d = 250 мм: Ft = 3600 Н, Fr = 1340 Н, Fa = 900 Н; момент Fa·d/2 = 112.5 Н·м.
-                new ShaftLoad { X = 155 * mm, Fv = -1340, Fh = 3600, Fa = 900, Mv = 112.5, T = -450, Note = "колесо" },
+                new ShaftLoad { X = 175 * mm, Fv = -1340, Fh = 3600, Fa = 900, Mv = 112.5, T = -450, Mass = 12, Module = 2.5 * mm, Note = "колесо" },
             },
+            Design = new ShaftDesign { Speed = 190 },
         };
         return s;
     }

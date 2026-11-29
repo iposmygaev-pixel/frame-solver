@@ -179,6 +179,9 @@ public class ShaftFileTests
         Assert.True(r.StaticOk);
         Assert.True(r.FatigueOk, string.Join("; ", r.Sections.Select(s => $"{s.Name}: S = {s.S:0.00}")));
         Assert.Contains(r.Sections, s => s.Kind == ShaftSectionKind.PressFit);
+        Assert.True(r.AllOk, "пример должен проходить все проверки");
+        Assert.Equal(3, r.Joints.Count);
+        Assert.All(r.Bearings, b => Assert.False(double.IsNaN(b.Lh)));
         Assert.Equal(900, Math.Abs(r.Reactions[1].Ra), 6);
     }
 

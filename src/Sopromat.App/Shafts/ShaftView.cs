@@ -8,7 +8,7 @@ using Sopromat.Core.Shafts;
 namespace Sopromat.App.Shafts;
 
 /// <summary>Эпюра под валом.</summary>
-public enum ShaftDiagram { Mv, Mh, M, T, Stress, Deflection }
+public enum ShaftDiagram { Mv, Mh, M, T, Stress, Deflection, Twist }
 
 /// <summary>
 /// Вал «как на чертеже» (ступени, фаски, галтели, пазы, шлицы, ступицы, канавки, опоры, нагрузки)
@@ -388,6 +388,7 @@ public sealed class ShaftView : Control
         ShaftDiagram.M => ("M", "Н·м", 1),
         ShaftDiagram.T => ("T", "Н·м", 1),
         ShaftDiagram.Stress => ("σэкв", "МПа", 1 / MPa),
+        ShaftDiagram.Twist => ("φ", "°", 180 / Math.PI),
         _ => ("f", "мм", 1 / mm),
     };
 
@@ -399,6 +400,7 @@ public sealed class ShaftView : Control
         ShaftDiagram.M => s.M,
         ShaftDiagram.T => s.T,
         ShaftDiagram.Stress => NominalStress(s, shaft),
+        ShaftDiagram.Twist => s.Phi,
         _ => s.W,
     };
 
@@ -418,6 +420,7 @@ public sealed class ShaftView : Control
         ShaftDiagram.M => C.DiagramN,
         ShaftDiagram.T => C.Load,
         ShaftDiagram.Stress => C.StressBad,
+        ShaftDiagram.Twist => C.Load,
         _ => C.Deformed,
     };
 
@@ -429,7 +432,7 @@ public sealed class ShaftView : Control
         var pts = r.Stations.Select(s => (s.X, v: Value(d, s, shaft) * scale)).ToList();
         double max = pts.Select(p => Math.Abs(p.v)).DefaultIfEmpty(0).Max();
         double half = band.Height / 2 - 12;
-        bool signed = d is ShaftDiagram.Mv or ShaftDiagram.Mh or ShaftDiagram.T;
+        bool signed = d is ShaftDiagram.Mv or ShaftDiagram.Mh or ShaftDiagram.T or ShaftDiagram.Twist;
         // Знакопостоянные эпюры (M суммарный, σ, f) — от оси вниз на всю высоту полосы.
         double zero = signed ? band.Top + band.Height / 2 : band.Top + 10;
         double k = max > 0 ? (signed ? half : band.Height - 22) / max : 0;

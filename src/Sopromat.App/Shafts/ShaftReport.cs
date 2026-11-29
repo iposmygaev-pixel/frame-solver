@@ -93,13 +93,59 @@ public sealed class ShaftReport : PdfWriter
         Paragraph("* — для посадки с натягом отношение K/Kd (масштабный фактор учтён). Галтель: ασ, ατ по Петерсону, K = 1 + q(α − 1). " +
                   "Шпоночный паз и шлицы: Kσ, Kτ по справочным таблицам (Дунаев, Леликов); канавка под стопорное кольцо — оценка сверху.", gray: true);
 
-        Heading("5. Вывод");
+        Heading("5. Шпонки, шлицы, посадки");
+        if (r.Joints.Count == 0) Paragraph("Соединений на валу нет.", gray: true);
+        else
+        {
+            Table(new[] { "Соединение", "T, Н·м", "lp, мм", "σсм / [σ]см", "τср / [τ]ср", "p, МПа", "натяг ≥, мкм", "Итог" },
+                new float[] { 150, 40, 36, 60, 60, 40, 50, 50 },
+                r.Joints.Select(j => new[]
+                {
+                    j.Name, F(j.Torque, "0"), (j.WorkingLength / mm).ToString("0.#", Culture),
+                    j.Kind == JointKind.PressFit ? "—" : $"{F(j.Crush / 1e6, "0")} / {F(j.AllowableCrush / 1e6, "0")}",
+                    j.Kind == JointKind.Keyway ? $"{F(j.Shear / 1e6, "0")} / {F(j.AllowableShear / 1e6, "0")}" : "—",
+                    j.Kind == JointKind.PressFit ? F(j.Pressure / 1e6, "0.0") : "—",
+                    j.Kind == JointKind.PressFit ? F(j.MeasuredInterference * 1e6, "0") : "—",
+                    j.Ok ? "OK" : "не проходит",
+                }), row => row[^1] != "OK");
+            foreach (var j in r.Joints.Where(j => j.Kind == JointKind.PressFit || !j.Ok)) Paragraph($"{j.Name}: {j.Detail}", red: !j.Ok, gray: j.Ok);
+        }
+
+        Heading("6. Подшипники");
+        Paragraph($"P = (X·Fr + Y·Fa)·Kб, Kб = {s.Design.BearingLoadFactor:0.##}; L10 = (C/P)^p; Lh = 10⁶·L10/(60·n), n = {s.Design.Speed:0} об/мин; требуемый ресурс {s.Design.RequiredLife:0} ч.");
+        Table(new[] { "Опора", "Fr, Н", "Fa, Н", "X / Y", "P, Н", "C, кН", "Lh, ч", "θ / [θ], мрад", "Итог" },
+            new float[] { 60, 45, 40, 45, 45, 40, 55, 65, 45 },
+            r.Bearings.Select(b => new[]
+            {
+                b.Name, F(b.Fr, "0"), F(b.Fa, "0"), $"{b.X:0.##} / {b.Y:0.##}", F(b.P, "0"), b.C > 0 ? F(b.C / 1e3, "0.#") : "—",
+                double.IsNaN(b.Lh) ? "—" : F(b.Lh, "0"), $"{b.Slope * 1e3:0.00} / {b.AllowableSlope * 1e3:0.0}",
+                b.LifeOk && b.SlopeOk ? "OK" : "не проходит",
+            }), row => row[^1] != "OK");
+
+        Heading("7. Жёсткость и колебания");
+        if (r.Stiffness is { } st)
+        {
+            const double deg = 180 / Math.PI;
+            var rows = st.Deflections.Select(d => new[] { "Прогиб: " + d.Name, $"{d.F / mm:0.0000} мм", $"{d.Allowable / mm:0.0000} мм", d.Ok ? "OK" : "не проходит" }).ToList();
+            rows.Add(new[] { "Угол закручивания φ0", $"{st.TwistRate * deg:0.000} °/м", $"{st.AllowableTwist * deg:0.##} °/м", st.TwistOk ? "OK" : "не проходит" });
+            rows.Add(new[] { "Полный угол закручивания", $"{st.TotalTwist * deg:0.000}°", "—", "" });
+            rows.Add(new[] { "Критическая частота nкр", st.CriticalSpeed is { } nc ? $"{nc:0} об/мин" : "—",
+                st.Speed > 0 && st.CriticalSpeed is { } c ? $"n = {st.Speed:0} вне {0.7 * c:0}…{1.3 * c:0}" : "—", st.CriticalOk ? "OK" : "резонанс" });
+            Table(new[] { "Проверка", "Значение", "Допускаемое", "Итог" }, new float[] { 200, 90, 130, 60 }, rows,
+                row => row[^1] is "не проходит" or "резонанс");
+            Paragraph("Критическая частота — по Рэлею по прогибу от веса вала и масс деталей при жёстких опорах (податливость подшипников снижает её).", gray: true);
+        }
+
+        Heading("8. Вывод");
         var crit = r.Critical;
         Paragraph(r.StaticOk ? "Статическая прочность обеспечена во всех расчётных сечениях." : "Статическая прочность НЕ обеспечена — см. сечения с σэкв > [σ].",
             red: !r.StaticOk);
         Paragraph(crit is null ? "Выносливость: нет нагруженных сечений." :
             (r.FatigueOk ? "Выносливость обеспечена" : "Выносливость НЕ обеспечена") +
             $": наименьший запас S = {crit.S:0.00} (требуется {r.RequiredFatigueSafety:0.##}) — {crit.Name}, x = {crit.X / mm:0.#} мм.", red: !r.FatigueOk);
+        Paragraph(r.JointsOk ? "Шпонки, шлицы и посадки проходят." : "Есть непрошедшие соединения — см. раздел 5.", red: !r.JointsOk);
+        Paragraph(r.BearingsOk ? "Ресурс и углы поворота подшипников в норме." : "Подшипники не проходят по ресурсу или перекосу — см. раздел 6.", red: !r.BearingsOk);
+        Paragraph(r.StiffnessOk ? "Жёсткость достаточна, резонанса нет." : "Жёсткость или запас по резонансу недостаточны — см. раздел 7.", red: !r.StiffnessOk);
         foreach (var w in r.Warnings) Paragraph("Замечание: " + w, gray: true);
     }
 

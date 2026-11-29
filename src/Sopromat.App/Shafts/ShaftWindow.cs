@@ -37,7 +37,9 @@ public sealed class ShaftWindow : Window
     private readonly ObservableCollection<BearingRow> _bearings = new();
     private readonly ObservableCollection<LoadRow> _loads = new();
     internal ObservableCollection<SectionCheckRow> Checks { get; } = new();
-    private readonly ObservableCollection<ReactionRow> _reactions = new();
+    private readonly ObservableCollection<BearingCheckRow> _bearingChecks = new();
+    private readonly ObservableCollection<JointCheckRow> _jointChecks = new();
+    private readonly ObservableCollection<StiffnessRow> _stiffness = new();
     internal DataGrid StepsGrid { get; private set; } = null!;
     private DataGrid _jointsGrid = null!, _bearingsGrid = null!, _loadsGrid = null!;
     internal DataGrid ChecksGrid { get; private set; } = null!;
@@ -155,7 +157,8 @@ public sealed class ShaftWindow : Window
                 Group("Кручение и напряжения",
                     DiagramToggle("T", Icons.DiagramQ, ShaftDiagram.T, "Крутящий момент"),
                     DiagramToggle("σэкв", Icons.Strength, ShaftDiagram.Stress, "Эквивалентное напряжение по III теории (номинальное, по диаметру ступени)"),
-                    DiagramToggle("Прогиб", Icons.Deformed, ShaftDiagram.Deflection, "Суммарный прогиб √(fв² + fг²)"))),
+                    DiagramToggle("Прогиб", Icons.Deformed, ShaftDiagram.Deflection, "Суммарный прогиб √(fв² + fг²)"),
+                    DiagramToggle("Закручивание", Icons.Buckling, ShaftDiagram.Twist, "Угол закручивания сечений относительно левого торца, °"))),
 
             Tab("Справка", null,
                 Group("Справка",
@@ -199,14 +202,20 @@ public sealed class ShaftWindow : Window
             .Text("от x, мм", nameof(JointRow.Start), width: 60).Text("Длина, мм", nameof(JointRow.Length), width: 70)
             .Text("Ширина b, мм", nameof(JointRow.Width), width: 80).Text("Глубина t, мм", nameof(JointRow.Depth), width: 80)
             .Combo("Паз выполнен", nameof(JointRow.Cutter), () => JointRow.Cutters, 120)
+            .Text("h шпонки, мм", nameof(JointRow.KeyHeight), width: 80).Text("z шлицев", nameof(JointRow.Teeth), width: 60)
+            .Text("⌀ ступицы, мм", nameof(JointRow.HubDiameter), width: 90)
             .Text("Примечание", nameof(JointRow.Note), width: 160);
         _bearingsGrid = GridFactory.Grid(_bearings).Text("Опора", nameof(BearingRow.Name), true, 50)
             .Text("x, мм", nameof(BearingRow.X), width: 70).Check("Осевая (фикс.)", nameof(BearingRow.Axial), 100)
-            .Text("Примечание", nameof(BearingRow.Note), width: 180);
+            .Combo("Подшипник (каталог)", nameof(BearingRow.Designation), BearingRow.Catalog, 120)
+            .Combo("Тип", nameof(BearingRow.Kind), () => BearingRow.Kinds, 170)
+            .Text("C, кН", nameof(BearingRow.C), width: 60).Text("C0, кН", nameof(BearingRow.C0), width: 60)
+            .Text("Примечание", nameof(BearingRow.Note), width: 160);
         _loadsGrid = GridFactory.Grid(_loads).Text("№", nameof(LoadRow.No), true, 36).Text("x, мм", nameof(LoadRow.X), width: 60)
             .Text("Fв, Н", nameof(LoadRow.Fv), width: 70).Text("Fг, Н", nameof(LoadRow.Fh), width: 70).Text("Fa, Н", nameof(LoadRow.Fa), width: 70)
             .Text("Mв, Н·м", nameof(LoadRow.Mv), width: 70).Text("Mг, Н·м", nameof(LoadRow.Mh), width: 70)
-            .Text("T, Н·м", nameof(LoadRow.T), width: 70).Text("Примечание", nameof(LoadRow.Note), width: 160);
+            .Text("T, Н·м", nameof(LoadRow.T), width: 70).Text("Масса, кг", nameof(LoadRow.Mass), width: 70)
+            .Text("Модуль m, мм", nameof(LoadRow.Module), width: 80).Text("Примечание", nameof(LoadRow.Note), width: 160);
         ChecksGrid = GridFactory.Grid(Checks, readOnly: true).Text("x, мм", "X", true, 54).Text("Сечение", "Name", true, 200)
             .Text("⌀, мм", "D", true, 50).Text("M, Н·м", "M", true, 60).Text("T, Н·м", "T", true, 60)
             .Text("σэкв, МПа", "SigmaEq", true, 70).Text("nт", "StaticSafety", true, 44)
@@ -220,9 +229,25 @@ public sealed class ShaftWindow : Window
             View.InvalidateVisual();
             RefreshSummary();
         };
-        var reactionsGrid = GridFactory.Grid(_reactions, readOnly: true).Text("Опора", "Name", true, 50).Text("x, мм", "X", true, 60)
-            .Text("Rв, Н", "Rv", true, 70).Text("Rг, Н", "Rh", true, 70).Text("R суммарная, Н", "R", true, 100)
-            .Text("Fa, Н", "Ra", true, 60).Text("Угол поворота, мрад", "Slope", true, 130);
+        var jointsCheckGrid = GridFactory.Grid(_jointChecks, readOnly: true).Text("Соединение", "Name", true, 220).Text("T, Н·м", "T", true, 60)
+            .Text("lp, мм", "Length", true, 50).Text("σсм, МПа", "Crush", true, 70).Text("[σ]см", "AllowCrush", true, 54)
+            .Text("τср, МПа", "Shear", true, 70).Text("[τ]ср", "AllowShear", true, 54)
+            .Text("p треб., МПа", "Pressure", true, 80).Text("Натяг ≥, мкм", "Interference", true, 80)
+            .Text("Итог", "Status", true, 70).Text("Пояснение", "Detail", true, 400);
+        var bearingsCheckGrid = GridFactory.Grid(_bearingChecks, readOnly: true).Text("Опора", "Name", true, 70).Text("x, мм", "X", true, 54)
+            .Text("Rв, Н", "Rv", true, 60).Text("Rг, Н", "Rh", true, 60).Text("Fr, Н", "Fr", true, 60).Text("Fa, Н", "Fa", true, 54)
+            .Text("X / Y", "XY", true, 70).Text("P, Н", "P", true, 60).Text("C, кН", "C", true, 54)
+            .Text("Lh, ч", "Lh", true, 70).Text("[Lh], ч", "RequiredLh", true, 60)
+            .Text("θ, мрад", "Slope", true, 60).Text("[θ], мрад", "AllowSlope", true, 66).Text("Итог", "Status", true, 70)
+            .Text("Примечание", "Note", true, 200);
+        var stiffnessGrid = GridFactory.Grid(_stiffness, readOnly: true).Text("Проверка", "Name", true, 300)
+            .Text("Значение", "Value", true, 120).Text("Допускаемое", "Allowable", true, 120).Text("Итог", "Status", true, 80);
+        foreach (var g in new[] { jointsCheckGrid, bearingsCheckGrid, stiffnessGrid })
+            g.LoadingRow += (_, e) => e.Row.Background = e.Row.DataContext switch
+            {
+                JointCheckRow { Bad: true } or BearingCheckRow { Bad: true } or StiffnessRow { Bad: true } => Palette.RowExceeded,
+                _ => Brushes.Transparent,
+            };
 
         _material = new StackPanel { Spacing = 4, Margin = new Thickness(6) };
         Tables.ItemsSource = new[]
@@ -233,7 +258,12 @@ public sealed class ShaftWindow : Window
             TableTab("Нагрузки", _loadsGrid, "Fв — в вертикальной плоскости (вниз — минус), Fг — в горизонтальной, Fa — осевая. T: подводимый — плюс, снимаемый — минус; сумма T = 0."),
             new TabItem { Header = "Материал и запасы", Content = new ScrollViewer { Content = _material } },
             TableTab("Проверка сечений", ChecksGrid, "Статика: σэкв = √(σ² + 4τ²) ≤ [σ] = σт/n. Выносливость: S = Sσ·Sτ/√(Sσ² + Sτ²) ≥ [S]. Щелчок по строке — сечение на схеме и подробности слева."),
-            TableTab("Реакции", reactionsGrid, "Реакции подшипников в двух плоскостях и суммарные — для подбора подшипников."),
+            TableTab("Шпонки и посадки", jointsCheckGrid,
+                "Шпонка: σсм = 2T/(d·lp·(h − t1)) ≤ [σ]см, τср = 2T/(d·b·lp) ≤ [τ]ср. Шлицы: σсм = 2T/(0.75·z·h·l·dср). Посадка: требуемые давление и натяг (Ляме)."),
+            TableTab("Подшипники", bearingsCheckGrid,
+                "Реакции и ресурс: P = (X·Fr + Y·Fa)·Kб, L10 = (C/P)^p (p = 3 — шарики, 10/3 — ролики), Lh = 10⁶·L10/(60·n). Угол поворота ≤ [θ]."),
+            TableTab("Жёсткость", stiffnessGrid,
+                "Прогиб в пролёте ≤ [f]/l·l, под колесом ≤ 0.01·m; закручивание φ0 ≤ [φ0]; рабочая частота вне 0.7…1.3 критической (метод Рэлея, опоры жёсткие)."),
         };
         Tables.SelectedIndex = 0;
     }
@@ -266,19 +296,30 @@ public sealed class ShaftWindow : Window
         RefreshSummary();
         var r = _doc.Result;
         _status.Text = _doc.Error is { } e ? "⚠ " + e
-            : r is null ? "" : $"Расчёт выполнен: ступеней {_doc.Shaft.Steps.Count}, расчётных сечений {r.Sections.Count}. " +
-                               (r.StaticOk && r.FatigueOk ? "Прочность и выносливость обеспечены." : "Есть непрошедшие сечения.");
-        _status.Foreground = _doc.Error is not null || r is { StaticOk: false } || r is { FatigueOk: false } ? Palette.Error : Palette.Ok;
+            : r is null ? "" : $"Расчёт выполнен: сечений {r.Sections.Count}, соединений {r.Joints.Count}, опор {r.Bearings.Count}. " +
+                               (r.AllOk ? "Все проверки пройдены." : "Не пройдено: " + string.Join(", ", Failed(r)) + ".");
+        _status.Foreground = _doc.Error is not null || r is { AllOk: false } ? Palette.Error : Palette.Ok;
         View.InvalidateVisual();
     }
 
     private static string F(double v, string fmt) => double.IsFinite(v) ? v.ToString(fmt, Culture) : "∞";
 
+    /// <summary>Какие группы проверок не пройдены — для строки состояния и итогов.</summary>
+    private static IEnumerable<string> Failed(ShaftResult r)
+    {
+        if (!r.StaticOk) yield return "статическая прочность";
+        if (!r.FatigueOk) yield return "выносливость";
+        if (!r.JointsOk) yield return "шпонки и посадки";
+        if (!r.BearingsOk) yield return "подшипники";
+        if (r.Stiffness is { } s && !(s.DeflectionOk && s.TwistOk)) yield return "жёсткость";
+        if (r.Stiffness is { CriticalOk: false }) yield return "резонанс";
+    }
+
     private void RefreshResults()
     {
         var r = _doc.Result;
         double? selected = (ChecksGrid.SelectedItem as SectionCheckRow)?.XValue;
-        Checks.Clear(); _reactions.Clear();
+        Checks.Clear(); _bearingChecks.Clear(); _jointChecks.Clear(); _stiffness.Clear();
         if (r is null) return;
         foreach (var c in r.Sections)
         {
@@ -289,9 +330,37 @@ public sealed class ShaftWindow : Window
                 F(c.KSigma, "0.00") + (c.KIncludesSize ? "*" : ""), F(c.KTau, "0.00") + (c.KIncludesSize ? "*" : ""),
                 F(c.KSigmaD, "0.00"), F(c.KTauD, "0.00"), F(c.SSigma, "0.0"), F(c.STau, "0.0"), F(c.S, "0.00"), status, sBad || tBad));
         }
-        foreach (var x in r.Reactions)
-            _reactions.Add(new ReactionRow(((char)('A' + x.Index)).ToString(), (x.X / mm).ToString("0.#", Culture), x.Rv.ToString("0", Culture),
-                x.Rh.ToString("0", Culture), x.R.ToString("0", Culture), x.Ra.ToString("0", Culture), (x.Slope * 1e3).ToString("0.000", Culture)));
+        foreach (var j in r.Joints)
+        {
+            bool fit = j.Kind == JointKind.PressFit;
+            _jointChecks.Add(new JointCheckRow(j.Name, F(j.Torque, "0"), (j.WorkingLength / mm).ToString("0.#", Culture),
+                fit ? "—" : F(j.Crush / 1e6, "0.0"), fit ? "—" : F(j.AllowableCrush / 1e6, "0"),
+                j.Kind == JointKind.Keyway ? F(j.Shear / 1e6, "0.0") : "—", j.Kind == JointKind.Keyway ? F(j.AllowableShear / 1e6, "0") : "—",
+                fit ? F(j.Pressure / 1e6, "0.0") : "—", fit ? F(j.MeasuredInterference * 1e6, "0") : "—",
+                j.Ok ? "OK" : "не проходит", j.Detail, !j.Ok));
+        }
+        foreach (var b in r.Bearings)
+        {
+            var re = r.Reactions[b.Index];
+            bool bad = !b.LifeOk || !b.SlopeOk;
+            _bearingChecks.Add(new BearingCheckRow(b.Name, (re.X / mm).ToString("0.#", Culture), F(re.Rv, "0"), F(re.Rh, "0"), F(b.Fr, "0"), F(b.Fa, "0"),
+                $"{b.X:0.##} / {b.Y:0.##}", F(b.P, "0"), b.C > 0 ? F(b.C / 1e3, "0.#") : "—",
+                double.IsNaN(b.Lh) ? "—" : F(b.Lh, "0"), F(b.RequiredLh, "0"), F(b.Slope * 1e3, "0.00"), F(b.AllowableSlope * 1e3, "0.0"),
+                !b.LifeOk ? "ресурс!" : !b.SlopeOk ? "перекос!" : "OK", b.Note, bad));
+        }
+        if (r.Stiffness is { } st)
+        {
+            foreach (var d in st.Deflections)
+                _stiffness.Add(new StiffnessRow($"Прогиб: {d.Name}", $"{d.F / mm:0.0000} мм", $"{d.Allowable / mm:0.0000} мм", d.Ok ? "OK" : "не проходит", !d.Ok));
+            const double deg = 180 / Math.PI;
+            _stiffness.Add(new StiffnessRow("Относительный угол закручивания φ0", $"{st.TwistRate * deg:0.000} °/м", $"{st.AllowableTwist * deg:0.##} °/м",
+                st.TwistOk ? "OK" : "не проходит", !st.TwistOk));
+            _stiffness.Add(new StiffnessRow("Полный угол закручивания вала", $"{st.TotalTwist * deg:0.000}°", "—", "", false));
+            _stiffness.Add(new StiffnessRow("Критическая частота вращения nкр (Рэлей)",
+                st.CriticalSpeed is { } nc ? $"{nc:0} об/мин" : "— (нет плотности)",
+                st.Speed > 0 ? $"n = {st.Speed:0} вне {(st.CriticalSpeed is { } c ? $"{0.7 * c:0}…{1.3 * c:0}" : "—")}" : "n не задана",
+                st.CriticalOk ? (st.Speed > 0 ? "OK" : "") : "резонанс!", !st.CriticalOk));
+        }
         if (selected is { } sx) ChecksGrid.SelectedItem = Checks.FirstOrDefault(c => Math.Abs(c.XValue - sx) < 1e-7);
     }
 
@@ -332,11 +401,29 @@ public sealed class ShaftWindow : Window
         Line(crit is null ? "—" : $"S min = {crit.S:0.00} при [S] = {r.RequiredFatigueSafety:0.0#}\n{crit.Name}, x = {crit.X / mm:0.#} мм",
             r.FatigueOk ? Palette.Ok : Palette.Error);
         Line($"σ−1 = {r.SigmaMinus1 / 1e6:0} МПа, τ−1 = {r.TauMinus1 / 1e6:0} МПа", Palette.TextDim);
-        Head("Опоры");
-        foreach (var x in r.Reactions)
-            Line($"{(char)('A' + x.Index)}: R = {x.R:0} Н" + (Math.Abs(x.Ra) > 0.5 ? $", Fa = {Math.Abs(x.Ra):0} Н" : "") + $", θ = {x.Slope * 1e3:0.00} мрад");
-        var fmax = r.MaxDeflection;
-        Line($"Прогиб max {fmax.W / mm:0.000} мм (x = {fmax.X / mm:0} мм)", Palette.TextDim);
+        if (r.Joints.Count > 0)
+        {
+            Head("Шпонки и посадки");
+            foreach (var j in r.Joints)
+                Line(j.Kind == JointKind.PressFit
+                        ? $"{j.Name}: натяг ≥ {j.MeasuredInterference * 1e6:0} мкм (p = {j.Pressure / 1e6:0.0} МПа)"
+                        : $"{j.Name}: σсм = {j.Crush / 1e6:0} МПа ≤ {j.AllowableCrush / 1e6:0}",
+                    j.Ok ? Palette.Ok : Palette.Error);
+        }
+        Head("Подшипники");
+        foreach (var b in r.Bearings)
+            Line($"{b.Name}: Fr = {b.Fr:0} Н" + (b.Fa > 0.5 ? $", Fa = {b.Fa:0} Н" : "") +
+                 (double.IsNaN(b.Lh) ? "" : $", Lh = {b.Lh:0} ч") + $", θ = {b.Slope * 1e3:0.00} мрад",
+                b.LifeOk && b.SlopeOk ? Palette.Ok : Palette.Error);
+        if (r.Stiffness is { } st)
+        {
+            Head("Жёсткость и колебания");
+            var fmax = r.MaxDeflection;
+            Line($"Прогиб max {fmax.W / mm:0.0000} мм (x = {fmax.X / mm:0} мм)", st.DeflectionOk ? Palette.Ok : Palette.Error);
+            Line($"φ0 = {st.TwistRate * 180 / Math.PI:0.00} °/м ≤ {st.AllowableTwist * 180 / Math.PI:0.##}", st.TwistOk ? Palette.Ok : Palette.Error);
+            if (st.CriticalSpeed is { } nc)
+                Line($"nкр = {nc:0} об/мин" + (st.Speed > 0 ? $", n = {st.Speed:0}" : ""), st.CriticalOk ? Palette.Ok : Palette.Error);
+        }
         foreach (var w in r.Warnings) Line("⚠ " + w, new SolidColorBrush(Palette.StressHigh));
 
         // Подробности выбранного сечения.
@@ -344,7 +431,8 @@ public sealed class ShaftWindow : Window
         {
             Head("Сечение: " + c.Name);
             Line($"x = {c.X / mm:0.#} мм, ⌀{c.D / mm:0.#} мм, W = {c.W / 1e-9:0} мм³, Wp = {c.Wp / 1e-9:0} мм³");
-            Line($"M = {c.M:0.0} Н·м, T = {c.T:0.0} Н·м, N = {c.N:0} Н");
+            static double Z(double v) => Math.Abs(v) < 0.05 ? 0 : v;   // без «−0»
+            Line($"M = {Z(c.M):0.0} Н·м, T = {Z(c.T):0.0} Н·м, N = {Z(c.N):0} Н");
             Line($"σи = {c.SigmaBend / 1e6:0.0} МПа, τ = {c.Tau / 1e6:0.0} МПа, σэкв = {c.SigmaEq / 1e6:0.0} МПа, nт = {F(c.StaticSafety, "0.0")}");
             Line(c.Basis, Palette.TextDim);
             if (c.AlphaSigma is { } a) Line($"Теоретический ασ = {a:0.00}; эффективный Kσ = {c.KSigma:0.00}, Kτ = {c.KTau:0.00}");
@@ -384,6 +472,7 @@ public sealed class ShaftWindow : Window
                 },
             });
         }
+        void Section(string title) => _material.Children.Add(new TextBlock { Text = title, FontWeight = FontWeight.SemiBold, Margin = new Thickness(0, 8, 0, 2) });
         _material.Children.Add(new TextBlock { Text = m.Name, FontWeight = FontWeight.SemiBold });
         Field("E, МПа", (m.E / 1e6).ToString("0", Culture), "", v => _doc.Edit(x => x.Material.E = v * 1e6));
         Field("σт, МПа", (m.YieldStrength / 1e6).ToString("0", Culture), "предел текучести", v => _doc.Edit(x => x.Material.YieldStrength = v * 1e6));
@@ -393,6 +482,18 @@ public sealed class ShaftWindow : Window
         Field("Запас по текучести n", d.StaticSafety.ToString("0.##", Culture), "[σ] = σт / n", v => { if (v > 0) _doc.Edit(x => x.Design.StaticSafety = v); });
         Field("Требуемый запас выносливости [S]", d.FatigueSafety.ToString("0.##", Culture), "обычно 1.5…2.5", v => { if (v > 0) _doc.Edit(x => x.Design.FatigueSafety = v); });
         Field("Упрочнение Kv", d.Hardening.ToString("0.##", Culture), "1 — нет; ТВЧ, накатка роликами — 1.3…2.5", v => { if (v > 0) _doc.Edit(x => x.Design.Hardening = v); });
+        Section("Работа вала и подшипники");
+        Field("Частота вращения n, об/мин", d.Speed.ToString("0.#", Culture), "для ресурса подшипников и резонанса", v => _doc.Edit(x => x.Design.Speed = v));
+        Field("Требуемый ресурс [Lh], ч", d.RequiredLife.ToString("0", Culture), "редукторы общего назначения — 10 000…25 000", v => { if (v > 0) _doc.Edit(x => x.Design.RequiredLife = v); });
+        Field("Коэффициент нагрузки Kб", d.BearingLoadFactor.ToString("0.##", Culture), "спокойная 1.0…1.2, умеренные толчки 1.3…1.8", v => { if (v > 0) _doc.Edit(x => x.Design.BearingLoadFactor = v); });
+        Section("Соединения");
+        Field("[σ]см, МПа", (d.AllowableCrush / 1e6).ToString("0", Culture), "стальная ступица 100…150, чугунная 60…80", v => { if (v > 0) _doc.Edit(x => x.Design.AllowableCrush = v * 1e6); });
+        Field("[τ]ср шпонки, МПа", (d.AllowableKeyShear / 1e6).ToString("0", Culture), "шпонки из стали 45 — 60…90", v => { if (v > 0) _doc.Edit(x => x.Design.AllowableKeyShear = v * 1e6); });
+        Field("Трение в посадке f", d.FitFriction.ToString("0.###", Culture), "сборка прессованием 0.08, нагревом 0.14", v => { if (v > 0) _doc.Edit(x => x.Design.FitFriction = v); });
+        Field("Запас сцепления посадки K", d.FitSafety.ToString("0.##", Culture), "1.5…3", v => { if (v > 0) _doc.Edit(x => x.Design.FitSafety = v); });
+        Section("Жёсткость");
+        Field("[f] / l между опорами", d.DeflectionRatio.ToString("0.#####", Culture), "0.0002…0.0003", v => { if (v > 0) _doc.Edit(x => x.Design.DeflectionRatio = v); });
+        Field("[φ0], °/м", (d.AllowableTwist * 180 / Math.PI).ToString("0.##", Culture), "0.5…1 °/м", v => { if (v > 0) _doc.Edit(x => x.Design.AllowableTwist = v * Math.PI / 180); });
         var finishes = new[] { "полирование Ra 0.4", "шлифование Ra 0.8", "чистовое точение Ra 1.6", "точение Ra 3.2", "черновое точение Ra 6.3" };
         var finish = new ComboBox { ItemsSource = finishes, SelectedIndex = (int)d.Finish, Width = 200 };
         finish.SelectionChanged += (_, _) => { if (!_updating && finish.SelectedIndex >= 0) _doc.Edit(x => x.Design.Finish = (SurfaceFinish)finish.SelectedIndex); };
@@ -439,13 +540,6 @@ public sealed class ShaftWindow : Window
         });
     }
 
-    /// <summary>Шпонка по ГОСТ 23360-78: ширина b и глубина паза вала t1 по диаметру, мм.</summary>
-    public static (double b, double t1) KeySize(double dmm) => dmm switch
-    {
-        < 12 => (4, 2.5), < 17 => (5, 3), < 22 => (6, 3.5), < 30 => (8, 4), < 38 => (10, 5), < 44 => (12, 5),
-        < 50 => (14, 5.5), < 58 => (16, 6), < 65 => (18, 7), < 75 => (20, 7.5), < 85 => (22, 9), < 95 => (25, 9), _ => (28, 10),
-    };
-
     private async Task AddJoint(JointKind kind)
     {
         var s = _doc.Shaft;
@@ -459,7 +553,7 @@ public sealed class ShaftWindow : Window
         switch (kind)
         {
             case JointKind.Keyway:
-                var (b, t1) = KeySize(d);
+                var (b, _, t1) = ShaftStandards.Key(d);
                 j.Width = b * mm; j.Depth = t1 * mm;
                 j.Length = Math.Max(len - 10 * mm, len * 0.7); j.Start = a + (len - j.Length) / 2;
                 break;
@@ -481,12 +575,24 @@ public sealed class ShaftWindow : Window
                     (kind == JointKind.Keyway ? $": {j.Width / mm:0.#}×{j.Depth / mm:0.#} мм по ГОСТ 23360." : ".") + " Размеры и положение — в таблице «Соединения».");
     }
 
-    private void AddBearing()
+    private async void AddBearing()
     {
-        _doc.Edit(s => s.Bearings.Add(new ShaftBearing { X = s.Length / 2, Axial = s.Bearings.Count == 0 }));
+        var items = BearingRow.Catalog().Prepend("— без каталога (задать C, C0 в таблице) —").ToList();
+        int k = await Dialogs.Choose(this, "Подшипник", "Шариковый радиальный (ГОСТ 8338), серии 200 и 300; уточняйте C, C0 по каталогу:", items);
+        if (k < 0) return;
+        var size = k == 0 ? null : ShaftStandards.Bearings.OrderBy(b => b.D).ThenBy(b => b.Designation).ElementAt(k - 1);
+        // Опору ставим на ступень с диаметром подшипника, если такая есть.
+        var s0 = _doc.Shaft;
+        int stepIdx = size is null ? -1 : s0.Steps.FindIndex(st => Math.Abs(st.Diameter - size.D * mm) < 1e-6);
+        double x = stepIdx >= 0 ? s0.StepStart(stepIdx) + s0.Steps[stepIdx].Length / 2 : s0.Length / 2;
+        _doc.Edit(s => s.Bearings.Add(new ShaftBearing
+        {
+            X = x, Axial = s.Bearings.Count == 0, Designation = size?.Designation ?? "",
+            Kind = size?.Kind ?? BearingKind.BallRadial, C = size?.C ?? 0, C0 = size?.C0 ?? 0,
+        }));
         Tables.SelectedIndex = TabBearings;
         _bearingsGrid.SelectedItem = _bearings.LastOrDefault();
-        ShowMessage("Опора добавлена в середине вала — задайте x в таблице «Опоры».");
+        ShowMessage("Опора добавлена — уточните x в таблице «Опоры».");
     }
 
     private void AddLoad()
@@ -509,6 +615,8 @@ public sealed class ShaftWindow : Window
                 new Dialogs.FormField("Крутящий момент T, Н·м", "300"),
                 new Dialogs.FormField("Угол наклона зуба β, °", "0"),
                 new Dialogs.FormField("Угол зацепления α, °", "20"),
+                new Dialogs.FormField("Модуль m, мм (для прогиба под колесом)", "2.5"),
+                new Dialogs.FormField("Масса колеса, кг (для резонанса)", "0"),
             },
             new[]
             {
@@ -516,8 +624,8 @@ public sealed class ShaftWindow : Window
                 new Dialogs.FormChoice("Зацепление", new[] { "сверху (Fr вниз)", "снизу (Fr вверх)" }, 0),
             });
         if (r is null) return;
-        var v = new double[5];
-        for (int i = 0; i < 5; i++)
+        var v = new double[7];
+        for (int i = 0; i < 7; i++)
             if (!TryParse(r.Values[i], out v[i])) { ShowMessage("Неверные параметры колеса.", error: true); return; }
         double x = v[0] * mm, d = v[1] * mm, T = v[2], beta = v[3] * Math.PI / 180, alpha = v[4] * Math.PI / 180;
         if (!(d > 0) || !(T > 0)) { ShowMessage("Диаметр и момент должны быть положительными.", error: true); return; }
@@ -526,6 +634,7 @@ public sealed class ShaftWindow : Window
         var load = new ShaftLoad
         {
             X = x, Fh = ft, Fv = up * fr, Fa = fa, Mv = fa * d / 2 * -up, T = r.Choices[0] == 0 ? T : -T,
+            Module = Math.Max(v[5], 0) * mm, Mass = Math.Max(v[6], 0),
             Note = $"колесо d = {v[1]:0}",
         };
         _doc.Edit(s => s.Loads.Add(load));
@@ -628,6 +737,13 @@ public sealed class ShaftWindow : Window
           посадка с натягом — Kσ/Kd по диаметру и σв (масштаб учтён, отмечено «*»);
           канавка под стопорное кольцо — Kσ = 5, Kτ = 3 (оценка сверху).
         В каждом сечении берётся свой концентратор; если их несколько в одном месте — проверяется каждый.
+
+        Соединения: шпонка — σсм = 2T/(d·lp·(h − t1)) и τср = 2T/(d·b·lp), lp = l − b для паза концевой фрезой;
+          шлицы — σсм = 2T/(0.75·z·h·l·dср); посадка — p = K·√(Ft² + Fa²)/(π·d·l·f), натяг по Ляме + поправка на шероховатость.
+        Подшипники: P = (X·Fr + Y·Fa)·Kб, X, Y — по Fa/C0 и e; L10 = (C/P)^p, Lh = 10⁶·L10/(60·n); угол поворота ≤ [θ].
+        Жёсткость: прогиб в пролёте ≤ [f]/l·l, под колесом ≤ 0.01·m; φ0 = T/(G·Ip) ≤ [φ0].
+        Колебания: первая критическая частота по Рэлею (прогиб от веса вала и масс деталей, опоры жёсткие);
+          рабочая частота должна быть вне 0.7…1.3·nкр.
 
         Схема: курсор показывает значения в сечении; щелчок — выбор расчётного сечения.
         """);

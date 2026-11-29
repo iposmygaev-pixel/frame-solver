@@ -11,6 +11,8 @@ public readonly record struct ShaftStation(double X, double Mv, double Mh, doubl
     public double M => Math.Sqrt(Mv * Mv + Mh * Mh);
     /// <summary>Суммарный прогиб, м.</summary>
     public double W => Math.Sqrt(Wv * Wv + Wh * Wh);
+    /// <summary>Угол закручивания сечения относительно левого торца, рад.</summary>
+    public double Phi { get; init; }
 }
 
 /// <summary>Реакция подшипника: в вертикальной и горизонтальной плоскостях, суммарная радиальная, осевая.</summary>
@@ -82,6 +84,18 @@ public sealed class ShaftResult
     public required double SigmaMinus1 { get; init; }
     public required double TauMinus1 { get; init; }
     public IReadOnlyList<string> Warnings { get; init; } = Array.Empty<string>();
+    /// <summary>Шпонки, шлицы, посадки.</summary>
+    public IReadOnlyList<ShaftJointCheck> Joints { get; init; } = Array.Empty<ShaftJointCheck>();
+    /// <summary>Подшипники: эквивалентная нагрузка, ресурс, угол поворота.</summary>
+    public IReadOnlyList<ShaftBearingCheck> Bearings { get; init; } = Array.Empty<ShaftBearingCheck>();
+    /// <summary>Прогибы, закручивание, критическая частота.</summary>
+    public ShaftStiffness? Stiffness { get; init; }
+
+    public bool JointsOk => Joints.All(j => j.Ok);
+    public bool BearingsOk => Bearings.All(b => b.LifeOk && b.SlopeOk);
+    public bool StiffnessOk => Stiffness is not { } s || s.DeflectionOk && s.TwistOk && s.CriticalOk;
+    /// <summary>Все проверки вала пройдены.</summary>
+    public bool AllOk => StaticOk && FatigueOk && JointsOk && BearingsOk && StiffnessOk;
 
     public ShaftStation MaxDeflection => Stations.MaxBy(s => s.W);
     /// <summary>Самое нагруженное сечение по выносливости (наименьший S).</summary>
@@ -194,6 +208,23 @@ public static class ShaftAnalysis
                 stations.Add(At(b, len * k / perBar, k == perBar ? Side.Left : Side.Right));
         }
 
+        // Угол закручивания: φ(x) = ∫ T / (G·Ip) dx от левого торца.
+        double gMod = shaft.Material.E / (2 * (1 + shaft.Design.Poisson)), phi = 0;
+        for (int i = 0; i < stations.Count; i++)
+        {
+            if (i > 0)
+            {
+                double dx = stations[i].X - stations[i - 1].X;
+                if (dx > 0)
+                {
+                    var st = shaft.Steps[shaft.StepAt((stations[i].X + stations[i - 1].X) / 2)];
+                    double ip = Math.PI * (Math.Pow(st.Diameter, 4) - Math.Pow(st.Bore, 4)) / 32;
+                    phi += stations[i - 1].T / (gMod * ip) * dx;
+                }
+            }
+            stations[i] = stations[i] with { Phi = phi };
+        }
+
         // Значения в сечении x (наибольшие по модулю слева и справа).
         (double m, double t, double n) Forces(double x)
         {
@@ -228,8 +259,25 @@ public static class ShaftAnalysis
                 warnings.Add($"Переход ступеней {i + 1}–{i + 2} без галтели: принят радиус {StressConcentration.SharpRadius * 1e3:0.#} мм (острый угол).");
 
         var checkedSections = sections.Select(s => Check(s, shaft, s1, t1)).ToList();
+
+        // Прогиб от собственного веса и масс деталей — для критической частоты (метод Рэлея).
+        var gravity = PlaneModel(shaft, points, axial, l => (0, -l.Mass * StaticAnalysis.Gravity, 0));
+        gravity.LoadCases[0].SelfWeight = true;
+        var rg = StaticAnalysis.Run(gravity).LoadCases[0];
+        var curve = new List<(double x, double y)>();
+        for (int b = 0; b + 1 < points.Count; b++)
+        {
+            var bar = rg.Bars[b + 1];
+            for (int k = 0; k <= 12; k++) curve.Add((points[b] + bar.Length * k / 12, bar.Evaluate(Quantity.Deflection, bar.Length * k / 12)));
+        }
+        double? critical = ShaftChecks.CriticalSpeed(shaft, curve);
+        if (shaft.Design.Speed <= 0) warnings.Add("Не задана частота вращения — ресурс подшипников в часах и запас по резонансу не проверяются.");
+
         return new ShaftResult
         {
+            Joints = ShaftChecks.Joints(shaft, stations),
+            Bearings = ShaftChecks.Bearings(shaft, reactions),
+            Stiffness = ShaftChecks.Stiffness(shaft, stations, critical),
             Stations = stations, Reactions = reactions, Sections = checkedSections,
             AllowableStress = mat.YieldStrength / shaft.Design.StaticSafety,
             RequiredFatigueSafety = shaft.Design.FatigueSafety, SigmaMinus1 = s1, TauMinus1 = t1, Warnings = warnings,

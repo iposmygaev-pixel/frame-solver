@@ -107,6 +107,12 @@ public sealed record ShaftJoint
     public double Width { get; set; }
     public double Depth { get; set; }
     public KeywayCutter Cutter { get; set; } = KeywayCutter.EndMill;
+    /// <summary>Шпонка: высота h, м (0 — по ГОСТ 23360 для диаметра вала).</summary>
+    public double KeyHeight { get; set; }
+    /// <summary>Шлицы: число зубьев z (0 — по ГОСТ 1139 / модулю 2 мм).</summary>
+    public int Teeth { get; set; }
+    /// <summary>Посадка с натягом: наружный диаметр ступицы, м (0 — 1.6·d).</summary>
+    public double HubDiameter { get; set; }
     /// <summary>Подпись: «под колесо», «под шкив» и т. п.</summary>
     public string Note { get; set; } = "";
 
@@ -119,6 +125,22 @@ public sealed record ShaftBearing
     public double X { get; set; }
     public bool Axial { get; set; }
     public string Note { get; set; } = "";
+    /// <summary>Тип подшипника: от него зависят X, Y, показатель степени ресурса и допускаемый угол поворота.</summary>
+    public BearingKind Kind { get; set; } = BearingKind.BallRadial;
+    /// <summary>Обозначение (например, «209»).</summary>
+    public string Designation { get; set; } = "";
+    /// <summary>Динамическая и статическая грузоподъёмность C, C0, Н (0 — не задана, ресурс не считается).</summary>
+    public double C { get; set; }
+    public double C0 { get; set; }
+}
+
+/// <summary>Тип подшипника качения.</summary>
+public enum BearingKind
+{
+    /// <summary>Шариковый радиальный однорядный (ГОСТ 8338).</summary>
+    BallRadial,
+    /// <summary>Роликовый радиальный с короткими цилиндрическими роликами (осевую силу не воспринимает).</summary>
+    CylindricalRoller,
 }
 
 /// <summary>
@@ -136,6 +158,10 @@ public sealed record ShaftLoad
     public double Mh { get; set; }
     public double T { get; set; }
     public string Note { get; set; } = "";
+    /// <summary>Масса детали на валу (колесо, шкив), кг — для критической частоты вращения.</summary>
+    public double Mass { get; set; }
+    /// <summary>Модуль зубчатого колеса, м (0 — не колесо): допускаемый прогиб под колесом 0.01·m.</summary>
+    public double Module { get; set; }
 }
 
 /// <summary>Шероховатость поверхности вала (Ra, мкм).</summary>
@@ -167,4 +193,29 @@ public sealed record ShaftDesign
     public SurfaceFinish Finish { get; set; } = SurfaceFinish.FineTurned;
     /// <summary>Коэффициент поверхностного упрочнения Kv (1 — без упрочнения; ТВЧ, накатка — 1.3…2.5).</summary>
     public double Hardening { get; set; } = 1;
+
+    // ---- Соединения ----
+    /// <summary>Допускаемое напряжение смятия [σ]см, Па (стальная ступица — 100…150 МПа).</summary>
+    public double AllowableCrush { get; set; } = 130e6;
+    /// <summary>Допускаемое напряжение среза шпонки [τ]ср, Па.</summary>
+    public double AllowableKeyShear { get; set; } = 80e6;
+    /// <summary>Посадка с натягом: коэффициент трения f и запас сцепления K.</summary>
+    public double FitFriction { get; set; } = 0.08;
+    public double FitSafety { get; set; } = 2.0;
+
+    // ---- Подшипники и колебания ----
+    /// <summary>Частота вращения вала, об/мин (0 — не задана: ресурс и критическая частота не считаются).</summary>
+    public double Speed { get; set; }
+    /// <summary>Требуемый ресурс подшипников, ч.</summary>
+    public double RequiredLife { get; set; } = 10000;
+    /// <summary>Коэффициент безопасности (динамичности) нагрузки на подшипник Kб.</summary>
+    public double BearingLoadFactor { get; set; } = 1.3;
+
+    // ---- Жёсткость ----
+    /// <summary>Допускаемый прогиб между опорами — доля пролёта ([f] = 0.0002…0.0003·l).</summary>
+    public double DeflectionRatio { get; set; } = 0.0002;
+    /// <summary>Допускаемый относительный угол закручивания [φ0], рад/м (1 °/м).</summary>
+    public double AllowableTwist { get; set; } = Math.PI / 180;
+    /// <summary>Коэффициент Пуассона (G = E / 2(1 + ν)).</summary>
+    public double Poisson { get; set; } = 0.3;
 }

@@ -59,6 +59,21 @@ public class ShaftUiTests
         Shot(w, "shaft-error");
         doc.Undo();
 
+        // Подшипник из каталога заполняет C и C0; без C ресурс не считается.
+        new BearingRow(doc, 0).Designation = "309  (d45×D100×B25, C = 52.7 кН)";
+        Assert.Equal(52700, doc.Shaft.Bearings[0].C, 6);
+        Assert.Equal(30000, doc.Shaft.Bearings[0].C0, 6);
+        Assert.Equal("309", doc.Shaft.Bearings[0].Designation);
+        doc.Undo();
+        Assert.True(doc.Result!.AllOk);
+        foreach (int tab in new[] { 6, 7, 8 })
+        {
+            w.Tables.SelectedIndex = tab;
+            Shot(w, $"shaft-result-{tab}");
+        }
+        w.View.Diagrams.Add(ShaftDiagram.Twist);
+        Shot(w, "shaft-twist");
+
         using var pdf = new MemoryStream();
         ShaftReport.Write(pdf, doc);
         Assert.True(pdf.Length > 20000);
