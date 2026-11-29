@@ -475,7 +475,7 @@ public static class ReducerAnalysis
                     var series = Series(d, tapered[i]);
                     int k = series.FindIndex(x => x.Designation == b.Designation);
                     BearingSize? next = k >= 0 && k + 1 < series.Count ? series[k + 1] : null;
-                    if (next is null && d + 5 <= 60)
+                    if (next is null && d + 5 <= 100)
                     {
                         next = Series(d + 5, tapered[i]).FirstOrDefault();
                         if (next is not null) shaft.Steps[step].Diameter = (d + 5) * mm;

@@ -235,7 +235,8 @@ public static class Gears
             if (aw == 0) aw = Math.Ceiling(awReq / 10) * 10;
             // Модуль ≈ 0.01…0.02·aw (меньше — для улучшенных колёс), не меньше 1.5 мм для силовых передач.
             double mTarget = Math.Max(1.5, (hard ? 0.016 : 0.0125) * aw);
-            m = Modules.First(x => x >= mTarget - 1e-9);
+            m = Modules.FirstOrDefault(x => x >= mTarget - 1e-9);
+            if (m == 0) throw new ArgumentException($"Момент слишком велик для одной ступени: требуется aw ≈ {awReq:0} мм, модуль больше {Modules[^1]} мм. Разбейте передаточное число на ступени или повысьте твёрдость.");
             double cosB = Math.Cos(Rad(beta));
             int zSum = (int)Math.Floor(2 * aw * cosB / m);
             if (helical) beta = Math.Acos(zSum * m / (2 * aw)) * 180 / Math.PI;

@@ -279,5 +279,5 @@ public class BearingsAndJointsTests
         Assert.Equal(fit, ShaftStandards.RingFits(p, c, d).shaft);
 
     [Fact]
-    public void HeavyLoad_TightHousingFit() => Assert.Equal("N7", ShaftStandards.RingFits(8000, 40000, 50).housing);
+    public void HeavyLoad_LocalOuterRing_Js7() => Assert.Equal("Js7", ShaftStandards.RingFits(8000, 40000, 50).housing);
 }

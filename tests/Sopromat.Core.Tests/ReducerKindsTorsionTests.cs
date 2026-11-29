@@ -152,4 +152,18 @@ public class ReducerKindsTorsionTests
         r.MotorInertia = 0;
         Assert.Throws<ModelValidationException>(() => ReducerAnalysis.Run(r));
     }
+
+    [Theory]
+    [InlineData(StageKind.Cylindrical)]
+    [InlineData(StageKind.Bevel)]
+    [InlineData(StageKind.Worm)]
+    public void HugeTorque_GivesReadableError_NotCrash(StageKind kind)
+    {
+        var r = ReducerAnalysis.Example(kind);
+        r.T1 = 5e6;
+        var ex = Record.Exception(() => ReducerAnalysis.Run(r));
+        // Либо понятный отказ (ArgumentException), либо результат с непрошедшими проверками — но не InvalidOperationException.
+        Assert.True(ex is null or ArgumentException or Sopromat.Core.Analysis.ModelValidationException, ex?.GetType().Name + ": " + ex?.Message);
+        if (ex is ArgumentException) Assert.Contains("слишком", ex.Message);
+    }
 }

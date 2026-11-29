@@ -208,6 +208,32 @@ public class ShaftDxfTests
     }
 
     [Fact]
+    public void Groove_InterruptsGeneratrix()
+    {
+        var s = new Shaft { Material = new Material(1, "Сталь 45", 2e11, 355 * MPa, 600 * MPa, 7850), Steps = { new ShaftStep(0.1, 0.03) } };
+        s.Joints.Add(new ShaftJoint { Kind = JointKind.RingGroove, Start = 0.04, Width = 0.002, Depth = 0.001 });
+        var top = Parse(ShaftDxf.Write(s)).Where(e => e.Type == "LINE" && e.Layer == "CONTOUR" && Math.Abs(e.D(20) - 15) < 1e-9 && Math.Abs(e.D(21) - 15) < 1e-9).ToList();
+        Assert.Equal(2, top.Count);
+        Assert.Contains(top, e => Math.Abs(e.D(10)) < 1e-9 && Math.Abs(e.D(11) - 40) < 1e-9);
+        Assert.Contains(top, e => Math.Abs(e.D(10) - 42) < 1e-9 && Math.Abs(e.D(11) - 100) < 1e-9);
+    }
+
+    [Fact]
+    public void BearingOnStepBoundary_MarkedOnce_AndOversizedChamferClamped()
+    {
+        var s = Sample();
+        s.Bearings[0].X = 0.05;                 // ровно на стыке ⌀40 и ⌀50 — относится к ⌀50
+        s.Steps[0].ChamferLeft = 0.05;          // фаска больше радиуса
+        var ents = Parse(ShaftDxf.Write(s, ShaftAnalysis.Run(s)));
+        Assert.Equal(2, ents.Count(e => e.Text == "Ra 0.8"));
+        Assert.Contains(ents, e => e.Text?.StartsWith("%%c50 ") == true);
+        Assert.Single(ents, e => e.Text?.StartsWith("%%c40 ") == true);   // только правая ⌀40
+        var c = ents.Where(e => e.Layer == "CONTOUR" && e.Type == "LINE").ToList();
+        Assert.All(c, e => Assert.True(e.D(10) >= -1e-9 && Math.Abs(e.D(20)) <= 30 + 1e-9));
+        Assert.Contains(c, e => Math.Abs(e.D(10)) < 1e-9 && Math.Abs(e.D(20) - 10) < 1e-9 && Math.Abs(e.D(11) - 10) < 1e-9 && Math.Abs(e.D(21) - 20) < 1e-9);
+    }
+
+    [Fact]
     public void Save_WritesCyrillicInWindows1251()
     {
         string path = Path.Combine(Path.GetTempPath(), $"shaft_{Guid.NewGuid():N}.dxf");

@@ -90,5 +90,6 @@ public sealed class ReducerDocument
         try { Result = ReducerAnalysis.Run(Reducer); }
         catch (ModelValidationException ex) { Error = string.Join(" ", ex.Errors); }
         catch (ArgumentException ex) { Error = ex.Message; }
+        catch (InvalidOperationException ex) { Error = ex.Message; }   // на всякий случай: расчёт не должен ронять окно
     }
 }

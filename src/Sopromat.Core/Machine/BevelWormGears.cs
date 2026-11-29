@@ -292,7 +292,10 @@ public static class WormGears
                 if (r.Ok) return r with { Notes = r.Notes.Prepend($"Требуемое aw ≈ {awReq:0} мм → стандартное {aw:0} мм (ГОСТ 2144), m = {m} мм, x = {x:0.###}.").ToList() };
             }
         }
-        return last ?? Check(i, Modules.First(m => m >= 2 * awReq / (i.Q + z2)), z1, z2, 0, designed: true);
+        if (last is not null) return last;
+        double mMin = Modules.FirstOrDefault(m => m >= 2 * awReq / (i.Q + z2));
+        if (mMin == 0) throw new ArgumentException($"Момент слишком велик для червячной передачи: требуется aw ≈ {awReq:0} мм > {CentreDistances[^1]} мм.");
+        return Check(i, mMin, z1, z2, 0, designed: true);
     }
 
     private static WormResult Check(WormInput i, double m, int z1, int z2, double x, bool designed, double awStd = 0)

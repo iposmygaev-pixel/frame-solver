@@ -75,6 +75,12 @@ public static class ShaftDxf
         for (int i = 0; i < n; i++) x[i + 1] = x[i] + s.Steps[i].Length / Mm;
         double L = x[n];
         var R = s.Steps.Select(st => st.Diameter / 2 / Mm).ToArray();
+        // Ступень, на которой стоит точка вала (подшипник на стыке — на следующей ступени, в конце — на последней).
+        int StepOf(double xm)
+        {
+            for (int i = 0; i < n; i++) if (xm * 1e3 < x[i + 1] - 1e-6) return i;
+            return n - 1;
+        }
         var topStart = new double[n];
         var topEnd = new double[n];
         for (int i = 0; i < n; i++) { topStart[i] = x[i]; topEnd[i] = x[i + 1]; }
@@ -86,22 +92,24 @@ public static class ShaftDxf
         void Across(double xx, double half) => e.Line("CONTOUR", xx, -half, xx, half);
 
         // Левый торец.
-        double c0 = s.Steps[0].ChamferLeft / Mm;
+        double Chamfer(int i, double c) => Math.Clamp(c / Mm, 0, Math.Min(R[i] * 0.5, (x[i + 1] - x[i]) * 0.5));
+        double c0 = Chamfer(0, s.Steps[0].ChamferLeft);
         Across(0, R[0] - c0);
         if (c0 > 0) { Both(0, R[0] - c0, c0, R[0]); Across(c0, R[0]); topStart[0] = c0; }
         // Правый торец.
-        double cn = s.Steps[^1].ChamferRight / Mm;
+        double cn = Chamfer(n - 1, s.Steps[^1].ChamferRight);
         Across(L, R[^1] - cn);
         if (cn > 0) { Both(L - cn, R[^1], L, R[^1] - cn); Across(L - cn, R[^1]); topEnd[^1] = L - cn; }
 
         // Переходы между ступенями: уступ, фаска на большей ступени, галтель на меньшей.
         for (int j = 1; j < n; j++)
         {
-            double X = x[j], ra = R[j - 1], rb = R[j], f = s.Steps[j - 1].FilletRight / Mm;
+            double X = x[j], ra = R[j - 1], rb = R[j];
+            double f = Math.Min(s.Steps[j - 1].FilletRight / Mm, 0.9 * (rb > ra ? x[j] - x[j - 1] : x[j + 1] - x[j]));
             if (Math.Abs(ra - rb) < 1e-9) continue;
             if (rb > ra)
             {
-                double cb = s.Steps[j].ChamferLeft / Mm;
+                double cb = Chamfer(j, s.Steps[j].ChamferLeft);
                 f = Math.Min(f, rb - ra - cb);
                 Across(X, rb - cb);
                 if (cb > 0) { Both(X, rb - cb, X + cb, rb); Across(X + cb, rb); topStart[j] = X + cb; }
@@ -109,7 +117,7 @@ public static class ShaftDxf
             }
             else
             {
-                double ca = s.Steps[j - 1].ChamferRight / Mm;
+                double ca = Chamfer(j - 1, s.Steps[j - 1].ChamferRight);
                 f = Math.Min(f, ra - rb - ca);
                 Across(X, ra - ca);
                 if (ca > 0) { Both(X - ca, ra, X, ra - ca); Across(X - ca, ra); topEnd[j - 1] = X - ca; }
@@ -118,7 +126,18 @@ public static class ShaftDxf
             if (f > 0)
                 e.Text("DIM", X + (rb > ra ? -f - 3 : f + 3), -(Math.Min(ra, rb) + f) - 5, "R" + F(f), TextH * 0.85);   // снизу: сверху — диаметры и шероховатость
         }
-        for (int i = 0; i < n; i++) Both(topStart[i], R[i], topEnd[i], R[i]);
+        // Образующие; канавки прерывают их.
+        var grooves = s.Joints.Where(j => j.Kind == JointKind.RingGroove).Select(j => (a: j.Start / Mm, b: j.Start / Mm + j.Width / Mm)).OrderBy(g => g.a).ToList();
+        for (int i = 0; i < n; i++)
+        {
+            double from = topStart[i];
+            foreach (var g in grooves.Where(g => g.b > topStart[i] && g.a < topEnd[i]))
+            {
+                if (g.a > from) Both(from, R[i], g.a, R[i]);
+                from = Math.Max(from, g.b);
+            }
+            if (topEnd[i] > from) Both(from, R[i], topEnd[i], R[i]);
+        }
 
         // Отверстие — штриховая.
         for (int i = 0; i < n; i++)
@@ -192,7 +211,7 @@ public static class ShaftDxf
             string fit = "";
             if (result is not null)
                 foreach (var b in s.Bearings.Select((b, k) => (b, k)))
-                    if (b.b.X >= x[i] * Mm - 1e-9 && b.b.X <= x[i + 1] * Mm + 1e-9 && result.Bearings.FirstOrDefault(c => c.Index == b.k) is { } bc)
+                    if (StepOf(b.b.X) == i && result.Bearings.FirstOrDefault(c => c.Index == b.k) is { } bc)
                         fit = " " + bc.ShaftFit;
             e.Line("DIM", mid, -R[i], mid, R[i]);
             foreach (var (yy, dir) in new[] { (-R[i], 1), (R[i], -1) })
@@ -208,7 +227,7 @@ public static class ShaftDxf
         for (int i = 0; i < n; i++)
         {
             double a = x[i] * Mm, b = x[i + 1] * Mm;
-            double ra = s.Bearings.Any(br => br.X >= a - 1e-9 && br.X <= b + 1e-9) ? 0.8
+            double ra = s.Bearings.Any(br => StepOf(br.X) == i) ? 0.8
                 : s.Joints.Any(j => j.Kind != JointKind.RingGroove && j.Start < b && j.End > a) ? 1.6 : 0;
             if (ra <= 0 || ra >= raRest) continue;
             double mid = (x[i] + x[i + 1]) / 2 + 4, top = R[i];
@@ -227,7 +246,6 @@ public static class ShaftDxf
         h.Pair(0, "SECTION"); h.Pair(2, "HEADER");
         h.Pair(9, "$ACADVER"); h.Pair(1, "AC1009");
         h.Pair(9, "$DWGCODEPAGE"); h.Pair(3, "ANSI_1251");
-        h.Pair(9, "$INSUNITS"); h.Pair(70, "4");
         h.Pair(9, "$EXTMIN"); h.Pair(10, -10); h.Pair(20, -(rMax + 45)); h.Pair(30, 0);
         h.Pair(9, "$EXTMAX"); h.Pair(10, L + 10); h.Pair(20, rMax + 30); h.Pair(30, 0);
         h.Pair(0, "ENDSEC");
