@@ -96,6 +96,21 @@ public static class ModelValidator
                     case NodalLoad n when !nodes.ContainsKey(n.NodeId):
                         errors.Add($"{where}: нагрузка на несуществующий узел {n.NodeId}.");
                         break;
+                    case SupportDisplacement sd:
+                        if (!m.Supports.Any(s => s.NodeId == sd.NodeId))
+                            errors.Add($"{where}: смещение задано в узле {sd.NodeId} без опоры.");
+                        if (!double.IsFinite(sd.Dx) || !double.IsFinite(sd.Dy) || !double.IsFinite(sd.Rz))
+                            errors.Add($"{where}: неверное смещение опоры в узле {sd.NodeId}.");
+                        break;
+                    case BarTemperatureLoad t:
+                        if (!bars.TryGetValue(t.BarId, out var tb)) { errors.Add($"{where}: температура на несуществующем стержне {t.BarId}."); break; }
+                        var tm = m.Materials.FirstOrDefault(x => x.Id == tb.MaterialId);
+                        var ts = m.Sections.FirstOrDefault(x => x.Id == tb.SectionId);
+                        if (tm is not null && !(tm.ThermalExpansion > 0))
+                            errors.Add($"{where}: у материала «{tm.Name}» не задан коэффициент температурного расширения α.");
+                        if (t.Gradient != 0 && ts is not null && !(ts.Height > 0))
+                            errors.Add($"{where}: для перепада температур по высоте у сечения «{ts.Name}» нужен W (высота h = 2I/W).");
+                        break;
                     case BarPointLoad p:
                         if (!barLength.TryGetValue(p.BarId, out double lp))
                             errors.Add($"{where}: нагрузка на несуществующий стержень {p.BarId}.");

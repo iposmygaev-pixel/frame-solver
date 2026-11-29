@@ -191,6 +191,9 @@ public sealed class PdfReport : PdfWriter
             $"q = {F(Qu.From(d.Q1), 2)}…{F(Qu.From(d.Q2), 2)} {Qu.Label}, участок {F(Lu.From(d.Start), Ld)}…{(d.End is { } e ? F(Lu.From(e), Ld) : "конец")} {Lu.Label}, " +
             $"{d.Direction switch { LoadDirection.GlobalX => "по X", LoadDirection.GlobalY => "по Y", LoadDirection.LocalX => "вдоль стержня", _ => "поперёк стержня" }}" +
             (d.Projected ? ", на проекцию" : "") },
+        BarTemperatureLoad t => new[] { "Температура", $"стержень {t.BarId}", $"ΔT = {F(t.DeltaT, 1)} °C, ΔTy = {F(t.Gradient, 1)} °C" },
+        SupportDisplacement sd => new[] { "Смещение опоры", $"узел {sd.NodeId}",
+            $"Δx = {F(sd.Dx / mm, 2)} мм, Δy = {F(sd.Dy / mm, 2)} мм, φ = {F(sd.Rz * 1e3, 3)} мрад" },
         _ => new[] { "", "", "" },
     };
 

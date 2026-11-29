@@ -13,6 +13,10 @@ public enum Tool
     PointLoad,
     DistributedLoad,
     Delete,
+    /// <summary>Температурное воздействие на стержень.</summary>
+    Temperature,
+    /// <summary>Смещение (осадка) опоры.</summary>
+    Settlement,
 }
 
 public enum SupportKind
@@ -64,6 +68,14 @@ public sealed class ToolSettings
     public LoadDirection Direction { get; set; } = LoadDirection.GlobalY;
     public bool Projected { get; set; }
 
+    /// <summary>Нагрев оси стержня ΔT и перепад по высоте ΔTy, °C.</summary>
+    public double DeltaT { get; set; } = 30;
+    public double Gradient { get; set; }
+    /// <summary>Смещение опоры: м, м, рад.</summary>
+    public double SettleDx { get; set; }
+    public double SettleDy { get; set; } = -0.005;
+    public double SettleRz { get; set; }
+
     public static Support MakeSupport(SupportKind kind, int nodeId, double angle) => kind switch
     {
         SupportKind.Pinned => new Support { NodeId = nodeId, FixX = true, FixY = true, Angle = angle },
@@ -84,6 +96,8 @@ public sealed class ToolSettings
         Tool.PointLoad => "Сила на стержне: щелчок по стержню в точке приложения.",
         Tool.DistributedLoad => "Распределённая нагрузка: щелчок по стержню (по всей длине; участок — в таблице).",
         Tool.Delete => "Удаление: щелчок по нагрузке, узлу или стержню.",
+        Tool.Temperature => "Температура: щелчок по стержню добавляет нагрев ΔT и перепад ΔTy в текущее загружение.",
+        Tool.Settlement => "Смещение опоры: щелчок по узлу с опорой задаёт осадку (только по закреплённым направлениям).",
         _ => "",
     };
 }

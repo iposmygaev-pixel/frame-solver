@@ -51,6 +51,9 @@ public partial class MainWindow
             _settings.Tool = tool;
         }
         _settings.Tool = tool;
+        // Таблица того вида нагрузки, который сейчас добавляется.
+        if (tool is Tool.Temperature or Tool.Settlement) _loadsInner.SelectedIndex = 1;
+        else if (tool is Tool.NodalLoad or Tool.PointLoad or Tool.DistributedLoad) _loadsInner.SelectedIndex = 0;
         SyncRibbon();
         Scheme.CancelOperation();
         HintText.Text = ToolSettings.Hint(tool);
@@ -63,7 +66,8 @@ public partial class MainWindow
     {
         Tool.Bar => "Стержень", Tool.Node => "Узел", Tool.Support => "Опора", Tool.Hinge => "Шарнир",
         Tool.NodalLoad => "Сила в узле", Tool.PointLoad => "Сила на стержне",
-        Tool.DistributedLoad => "Распределённая нагрузка", Tool.Delete => "Удаление", _ => "Выбор",
+        Tool.DistributedLoad => "Распределённая нагрузка", Tool.Delete => "Удаление",
+        Tool.Temperature => "Температура", Tool.Settlement => "Смещение опоры", _ => "Выбор",
     };
 
     /// <summary>Что делать на шаге, пока не выбран инструмент (строка параметров не пустует).</summary>
@@ -121,6 +125,17 @@ public partial class MainWindow
                 AddNumber($"M, {Mo.Label}", Mo.From(s.Mz), v => s.Mz = Mo.To(v));
                 AddNote("Глобальные оси: X вправо, Y вверх, M > 0 против часовой стрелки.");
                 break;
+            case Tool.Temperature:
+                AddNumber("ΔT, °C", s.DeltaT, v => s.DeltaT = v);
+                AddNumber("ΔTy, °C", s.Gradient, v => s.Gradient = v);
+                AddNote("ΔT — нагрев оси; ΔTy = T(+y) − T(−y) в местных осях (у стержня слева направо +y — верх).");
+                break;
+            case Tool.Settlement:
+                AddNumber("Δx, мм", s.SettleDx / mm, v => s.SettleDx = v * mm);
+                AddNumber("Δy, мм", s.SettleDy / mm, v => s.SettleDy = v * mm);
+                AddNumber("φ, мрад", s.SettleRz * 1e3, v => s.SettleRz = v / 1e3);
+                AddNote("Только по закреплённым направлениям опоры; осадка вниз — Δy < 0.");
+                break;
             case Tool.DistributedLoad:
                 AddNumber($"q1, {Q.Label}", Q.From(s.Q1), v => s.Q1 = Q.To(v));
                 AddNumber($"q2, {Q.Label}", Q.From(s.Q2), v => s.Q2 = Q.To(v));
@@ -139,7 +154,7 @@ public partial class MainWindow
         }
 
         // Шаг сетки нужен, только где щелчки привязываются к сетке: построение и нагрузки на стержнях.
-        if (_step is WorkStep.Geometry or WorkStep.Loads)
+        if (_step == WorkStep.Geometry || _step == WorkStep.Loads && s.Tool is Tool.Select or Tool.PointLoad)
         {
             if (p.Count > 0) p.Add(new Border { Width = 1, Background = Palette.Separator, Margin = new Thickness(10, 2) });
             AddLabel($"Шаг сетки, {L.Label}");

@@ -30,6 +30,9 @@ public sealed class Material
     /// <summary>Предел пропорциональности σпц, Па (0 — принимается 0.8·σт). Граница применимости формулы Эйлера.</summary>
     public double ProportionalLimit { get; set; }
 
+    /// <summary>Коэффициент линейного температурного расширения α, 1/°C (сталь — 1.2·10⁻⁵).</summary>
+    public double ThermalExpansion { get; set; } = 1.2e-5;
+
     /// <summary>σпц для расчёта: заданный или 0.8·σт.</summary>
     public double EffectiveProportionalLimit => ProportionalLimit > 0 ? ProportionalLimit : 0.8 * YieldStrength;
 
@@ -40,7 +43,8 @@ public sealed class Material
     }
 
     /// <summary>Копия (номер присваивается при добавлении в модель).</summary>
-    public Material Clone() => new(0, Name, E, YieldStrength, UltimateStrength, Density) { ProportionalLimit = ProportionalLimit };
+    public Material Clone() => new(0, Name, E, YieldStrength, UltimateStrength, Density)
+    { ProportionalLimit = ProportionalLimit, ThermalExpansion = ThermalExpansion };
 
     /// <summary>Сталь 20: E = 2·10⁵ МПа, σт = 245 МПа, σв = 410 МПа.</summary>
     public static Material Steel(int id = 1) => new(id, "Сталь 20", 2.0e11, 245e6, 410e6, 7850);
@@ -62,6 +66,10 @@ public sealed class Section
     public double W { get; set; }
     /// <summary>Наименьший момент инерции Imin, м⁴ (0 — принимается I). Для проверки устойчивости из плоскости.</summary>
     public double IMin { get; set; }
+
+    /// <summary>Высота сечения в плоскости изгиба h = 2I/W (для симметричных сечений), 0 — неизвестна.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public double Height => W > 0 ? 2 * I / W : 0;
 
     /// <summary>Imin для расчёта: заданный или I.</summary>
     public double EffectiveIMin => IMin > 0 ? Math.Min(IMin, I) : I;

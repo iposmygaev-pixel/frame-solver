@@ -37,6 +37,8 @@ public partial class MainWindow : Window
     private readonly ObservableCollection<NodalLoadRow> _nodalLoads = new();
     private readonly ObservableCollection<PointLoadRow> _pointLoads = new();
     private readonly ObservableCollection<DistributedLoadRow> _distLoads = new();
+    private readonly ObservableCollection<TemperatureRow> _tempLoads = new();
+    private readonly ObservableCollection<SettlementRow> _settlements = new();
     private readonly ObservableCollection<SectionRow> _sections = new();
     private readonly ObservableCollection<MaterialRow> _materials = new();
     private readonly ObservableCollection<LoadCaseRow> _cases = new();
@@ -56,10 +58,13 @@ public partial class MainWindow : Window
     private TextBox _safetyBox = null!;
 
     private readonly Dictionary<DataGrid, Action<IList<object>>> _deleteRows = new();
-    private DataGrid _nodesGrid = null!, _barsGrid = null!, _nodalGrid = null!, _pointGrid = null!, _distGrid = null!;
+    private DataGrid _nodesGrid = null!, _barsGrid = null!, _nodalGrid = null!, _pointGrid = null!, _distGrid = null!, _tempGrid = null!, _settleGrid = null!;
     // Панели таблиц (нижняя часть рабочей области), выбираются деревом модели.
     private readonly Dictionary<string, (string title, Control content)> _panels = new();
     private TextBlock _loadsCaption = null!;
+    /// <summary>Вкладки таблиц нагрузок: «Силы» и «Температура и смещения опор».</summary>
+    private TabControl _loadsInner = null!;
+    private TabItem _actionsTab = null!;
 
     private sealed record CaseItem(int Key, string Text)
     {
@@ -149,8 +154,12 @@ public partial class MainWindow : Window
             GridFactory.Sync(_nodalLoads, loads.Select((l, i) => (l, i)).Where(t => t.l is NodalLoad).Select(t => new NodalLoadRow(_doc, lc!.Id, t.i)).ToList());
             GridFactory.Sync(_pointLoads, loads.Select((l, i) => (l, i)).Where(t => t.l is BarPointLoad).Select(t => new PointLoadRow(_doc, lc!.Id, t.i)).ToList());
             GridFactory.Sync(_distLoads, loads.Select((l, i) => (l, i)).Where(t => t.l is BarDistributedLoad).Select(t => new DistributedLoadRow(_doc, lc!.Id, t.i)).ToList());
+            GridFactory.Sync(_tempLoads, loads.Select((l, i) => (l, i)).Where(t => t.l is BarTemperatureLoad).Select(t => new TemperatureRow(_doc, lc!.Id, t.i)).ToList());
+            GridFactory.Sync(_settlements, loads.Select((l, i) => (l, i)).Where(t => t.l is SupportDisplacement).Select(t => new SettlementRow(_doc, lc!.Id, t.i)).ToList());
             _loadsCaption.Text = "Выбрано сочетание: нагрузки задаются в загружениях — выберите загружение в списке сверху.";
             _loadsCaption.IsVisible = lc is null;
+            int actions = _tempLoads.Count + _settlements.Count;
+            _actionsTab.Header = actions > 0 ? $"Температура и смещения опор ({actions})" : "Температура и смещения опор";
 
             RefreshResults();
             RefreshStrength();

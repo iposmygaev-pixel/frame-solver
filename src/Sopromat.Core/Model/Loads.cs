@@ -131,3 +131,38 @@ public sealed class LoadCombination
         Terms = terms.Select(t => new CombinationTerm(t.loadCaseId, t.factor)).ToList();
     }
 }
+
+/// <summary>
+/// Температурное воздействие на стержень: равномерный нагрев ΔT (°C, удлинение α·ΔT) и перепад температур
+/// по высоте сечения ΔTy = T(+y) − T(−y) местных осей (изгиб с кривизной α·ΔTy / h).
+/// </summary>
+public sealed class BarTemperatureLoad : Load
+{
+    public int BarId { get; set; }
+    /// <summary>Изменение температуры оси стержня, °C.</summary>
+    public double DeltaT { get; set; }
+    /// <summary>Разность температур волокон со стороны +y и −y местных осей, °C.</summary>
+    public double Gradient { get; set; }
+
+    public BarTemperatureLoad() { }
+    public BarTemperatureLoad(int barId, double deltaT, double gradient = 0) { BarId = barId; DeltaT = deltaT; Gradient = gradient; }
+
+    public override Load Scaled(double f) => new BarTemperatureLoad(BarId, DeltaT * f, Gradient * f);
+}
+
+/// <summary>
+/// Заданное смещение опоры (осадка): перемещения Dx, Dy (м) в глобальных осях и поворот Rz (рад).
+/// Задаётся только по закреплённым направлениям опоры.
+/// </summary>
+public sealed class SupportDisplacement : Load
+{
+    public int NodeId { get; set; }
+    public double Dx { get; set; }
+    public double Dy { get; set; }
+    public double Rz { get; set; }
+
+    public SupportDisplacement() { }
+    public SupportDisplacement(int nodeId, double dx = 0, double dy = 0, double rz = 0) { NodeId = nodeId; Dx = dx; Dy = dy; Rz = rz; }
+
+    public override Load Scaled(double f) => new SupportDisplacement(NodeId, Dx * f, Dy * f, Rz * f);
+}

@@ -35,8 +35,8 @@ public sealed partial class SchemeView
         var hover = PrintMode ? null : Settings.Tool switch
         {
             Tool.Select or Tool.Delete => HitTest(_mouse),
-            Tool.Hinge or Tool.PointLoad or Tool.DistributedLoad => NearestBar(_mouse, 8) is { } hb ? new Selection.BarSel(hb.bar.Id) : null,
-            Tool.Support or Tool.NodalLoad => NearestNode(_mouse, 10) is { } hn ? new Selection.NodeSel(hn.Id) : null,
+            Tool.Hinge or Tool.PointLoad or Tool.DistributedLoad or Tool.Temperature => NearestBar(_mouse, 8) is { } hb ? new Selection.BarSel(hb.bar.Id) : null,
+            Tool.Support or Tool.NodalLoad or Tool.Settlement => NearestNode(_mouse, 10) is { } hn ? new Selection.NodeSel(hn.Id) : null,
             _ => null,
         };
 
@@ -288,6 +288,40 @@ public sealed partial class SchemeView
                 {
                     var anchor = DistributedArrows(ctx, bar, dl, qMax, pen, brush);
                     if (anchor is { } an) _loadAnchors.Add((an, lc.Id, i));
+                    break;
+                }
+                case BarTemperatureLoad tl when Ix.Bars.GetValueOrDefault(tl.BarId) is { } bar && Drawable(bar):
+                {
+                    // Подпись у середины стержня со стороны −y местных осей (сверху обычно рисуются нагрузки).
+                    var (a, b) = BarScreen(bar);
+                    var d = b - a; double len = Math.Max(1, Math.Sqrt(d.X * d.X + d.Y * d.Y));
+                    var normal = new Point(d.Y / len, -d.X / len);   // +y местной оси на экране
+                    var label = $"t {tl.DeltaT:+0.#;−0.#;0}°" + (tl.Gradient != 0 ? $"  Δ {tl.Gradient:+0.#;−0.#}°" : "");
+                    var ft = Measure(label, 11, sel ? SelPen.Brush : new SolidColorBrush(C.StressBad));
+                    var at = (a + b) / 2 - normal * 16 - new Point(ft.Width / 2, ft.Height / 2);
+                    ctx.FillRectangle(C.LabelBack, new Rect(at, new Size(ft.Width, ft.Height)).Inflate(2));
+                    ctx.DrawText(ft, at);
+                    _loadAnchors.Add((at + new Point(ft.Width / 2, ft.Height / 2), lc.Id, i));
+                    break;
+                }
+                case SupportDisplacement sd when Ix.Nodes.ContainsKey(sd.NodeId):
+                {
+                    var node = NodeById(sd.NodeId);
+                    var p = ToScreen(node.X, node.Y);
+                    double dl = Math.Sqrt(sd.Dx * sd.Dx + sd.Dy * sd.Dy);
+                    var dash = new Pen(brush, 1.4, new DashStyle(new double[] { 3, 2 }, 0));
+                    Point anchor = p + new Point(-30, 10);
+                    if (dl > 0)
+                    {
+                        var dir = new Point(sd.Dx / dl, -sd.Dy / dl);
+                        var from = p + dir * 8; var to = p + dir * 36;
+                        ctx.DrawLine(dash, from, to);
+                        Arrow(ctx, to - dir * 6, to, pen, brush);
+                        anchor = to;
+                    }
+                    var text = (dl > 0 ? $"Δ {dl / Units.mm:0.##} мм" : "") + (sd.Rz != 0 ? $" φ {sd.Rz * 1e3:0.##} мрад" : "");
+                    Text(ctx, text.Trim(), anchor + new Point(4, -6), 11, brush);
+                    _loadAnchors.Add((anchor, lc.Id, i));
                     break;
                 }
             }

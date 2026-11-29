@@ -18,7 +18,11 @@ internal sealed class LocalLoadSet
 {
     public List<LocalDistributed> Distributed { get; } = new();
     public List<LocalPoint> Points { get; } = new();
-    public bool IsEmpty => Distributed.Count == 0 && Points.Count == 0;
+    /// <summary>Температурная деформация оси α·ΔT.</summary>
+    public double ThermalStrain { get; set; }
+    /// <summary>Температурная кривизна (добавка к v'' = M/EI): −α·ΔTy/h.</summary>
+    public double ThermalCurvature { get; set; }
+    public bool IsEmpty => Distributed.Count == 0 && Points.Count == 0 && ThermalStrain == 0 && ThermalCurvature == 0;
 }
 
 /// <summary>
@@ -35,6 +39,8 @@ internal sealed class FrameElement
     public double E { get; }
     public double A { get; }
     public double I { get; }
+    public double Alpha { get; }
+    public double Height { get; }
     public double X1 { get; }
     public double Y1 { get; }
 
@@ -52,6 +58,7 @@ internal sealed class FrameElement
         L = Math.Sqrt(dx * dx + dy * dy);
         Cos = dx / L; Sin = dy / L;
         E = material.E; A = section.A; I = section.I;
+        Alpha = material.ThermalExpansion; Height = section.Height;
 
         double ea = E * A / L, ei = E * I;
         double k1 = 12 * ei / (L * L * L), k2 = 6 * ei / (L * L), k3 = 4 * ei / L, k4 = 2 * ei / L;
@@ -196,6 +203,10 @@ internal sealed class FrameElement
                         d.Q1 * factor * cy, d.Q2 * factor * cy));
                     break;
                 }
+                case BarTemperatureLoad t when t.BarId == Bar.Id:
+                    set.ThermalStrain += Alpha * t.DeltaT;
+                    if (t.Gradient != 0) set.ThermalCurvature += -Alpha * t.Gradient / Height;
+                    break;
             }
         }
         return set;
@@ -224,6 +235,9 @@ internal sealed class FrameElement
             f[4] += h3 * p.Py + d3 * p.M;
             f[5] += h4 * p.Py + d4 * p.M;
         }
+        // Начальные деформации от температуры: f = ∫Bᵀ·E·ε₀ — удлинение раздвигает узлы, кривизна поворачивает концы.
+        f[0] -= E * A * loads.ThermalStrain; f[3] += E * A * loads.ThermalStrain;
+        f[2] -= E * I * loads.ThermalCurvature; f[5] += E * I * loads.ThermalCurvature;
         return f;
     }
 

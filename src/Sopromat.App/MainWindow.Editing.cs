@@ -128,6 +128,8 @@ public partial class MainWindow
                 NodalLoad nl => $"в узле {nl.NodeId}: Fx {Short(F.From(nl.Fx))}, Fy {Short(F.From(nl.Fy))} {F.Label}, M {Short(Mo.From(nl.Mz))} {Mo.Label}",
                 BarPointLoad bp => $"на стержне {bp.BarId}, a = {Short(L.From(bp.Position))} {L.Label}: Fx {Short(F.From(bp.Fx))}, Fy {Short(F.From(bp.Fy))} {F.Label}",
                 BarDistributedLoad d => $"на стержне {d.BarId}: q {Short(Q.From(d.Q1))}…{Short(Q.From(d.Q2))} {Q.Label}",
+                BarTemperatureLoad t => $"температура стержня {t.BarId}: ΔT {Short(t.DeltaT)}°, ΔTy {Short(t.Gradient)}°",
+                SupportDisplacement sd => $"смещение опоры {sd.NodeId}: Δx {Short(sd.Dx / mm)}, Δy {Short(sd.Dy / mm)} мм, φ {Short(sd.Rz * 1e3)} мрад",
                 _ => "",
             });
             p.Children.Add(Small("Изменить значения — в таблице нагрузок", () => ShowPanel(PanelKey.Loads)));

@@ -58,7 +58,7 @@ public partial class MainWindow
         new(WorkStep.Supports, "Опоры", new[] { PanelKey.Supports }, ResultView.None,
             new[] { Tool.Select, Tool.Support, Tool.Delete }),
         new(WorkStep.Loads, "Нагрузки", new[] { PanelKey.Loads, PanelKey.Cases, PanelKey.Combos }, ResultView.None,
-            new[] { Tool.Select, Tool.NodalLoad, Tool.PointLoad, Tool.DistributedLoad, Tool.Delete }),
+            new[] { Tool.Select, Tool.NodalLoad, Tool.PointLoad, Tool.DistributedLoad, Tool.Temperature, Tool.Settlement, Tool.Delete }),
         new(WorkStep.Results, "Результаты", new[] { PanelKey.Forces, PanelKey.Reactions, PanelKey.Displacements }, ResultView.M,
             new[] { Tool.Select }),
         new(WorkStep.Check, "Проверка", new[] { PanelKey.Strength, PanelKey.Stability }, ResultView.Stress,
@@ -91,7 +91,7 @@ public partial class MainWindow
     {
         Tool.Bar or Tool.Node or Tool.Hinge => WorkStep.Geometry,
         Tool.Support => WorkStep.Supports,
-        Tool.NodalLoad or Tool.PointLoad or Tool.DistributedLoad => WorkStep.Loads,
+        Tool.NodalLoad or Tool.PointLoad or Tool.DistributedLoad or Tool.Temperature or Tool.Settlement => WorkStep.Loads,
         _ => null,
     };
 

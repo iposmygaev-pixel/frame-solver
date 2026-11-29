@@ -33,7 +33,8 @@
         "yieldStrength": 245000000,
         "ultimateStrength": 370000000,
         "density": 7850,
-        "proportionalLimit": 0
+        "proportionalLimit": 0,
+        "thermalExpansion": 1.2E-05
       }
     ],
     "sections": [

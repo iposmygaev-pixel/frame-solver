@@ -88,9 +88,11 @@ public sealed class BarResult
             Quantity.N => AxialForce(x, side),
             Quantity.Q => ShearForce(x, side),
             Quantity.M => Moment(x, side),
-            Quantity.AxialDisplacement => _u[0] + Integrate(0, x, s => AxialForce(s, Side.Right)) / (_el.E * _el.A),
-            Quantity.Rotation => _u[2] + Integrate(0, x, s => Moment(s, Side.Right)) / (_el.E * _el.I),
-            Quantity.Deflection => _u[1] + _u[2] * x + Integrate(0, x, s => (x - s) * Moment(s, Side.Right)) / (_el.E * _el.I),
+            // Температура добавляет свободные деформации: ε = N/EA + α·ΔT, v'' = M/EI + κт.
+            Quantity.AxialDisplacement => _u[0] + Integrate(0, x, s => AxialForce(s, Side.Right)) / (_el.E * _el.A) + _loads.ThermalStrain * x,
+            Quantity.Rotation => _u[2] + Integrate(0, x, s => Moment(s, Side.Right)) / (_el.E * _el.I) + _loads.ThermalCurvature * x,
+            Quantity.Deflection => _u[1] + _u[2] * x + Integrate(0, x, s => (x - s) * Moment(s, Side.Right)) / (_el.E * _el.I)
+                                   + _loads.ThermalCurvature * x * x / 2,
             _ => throw new ArgumentOutOfRangeException(nameof(quantity)),
         };
     }
@@ -204,8 +206,8 @@ public sealed class BarResult
         Quantity.N => -DistributedQx(x),
         Quantity.Q => DistributedQy(x),
         Quantity.M => ShearForce(x, Side.Right),
-        Quantity.AxialDisplacement => AxialForce(x, Side.Right) / (_el.E * _el.A),
-        Quantity.Rotation => Moment(x, Side.Right) / (_el.E * _el.I),
+        Quantity.AxialDisplacement => AxialForce(x, Side.Right) / (_el.E * _el.A) + _loads.ThermalStrain,
+        Quantity.Rotation => Moment(x, Side.Right) / (_el.E * _el.I) + _loads.ThermalCurvature,
         Quantity.Deflection => Evaluate(Quantity.Rotation, x),
         _ => 0,
     };

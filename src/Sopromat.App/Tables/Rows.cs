@@ -231,6 +231,23 @@ public sealed class DistributedLoadRow : LoadRow<BarDistributedLoad>
     public bool Projected { get => L.Projected; set => Do(l => l.Projected = value); }
 }
 
+public sealed class TemperatureRow : LoadRow<BarTemperatureLoad>
+{
+    public TemperatureRow(EditorDocument d, int c, int i) : base(d, c, i) { }
+    public string Bar { get => L.BarId.ToString(); set => Ref(value, BarExists, (l, id) => l.BarId = id); }
+    public string DeltaT { get => F(L.DeltaT); set => Num(value, 1, (l, v) => l.DeltaT = v); }
+    public string Gradient { get => F(L.Gradient); set => Num(value, 1, (l, v) => l.Gradient = v); }
+}
+
+public sealed class SettlementRow : LoadRow<SupportDisplacement>
+{
+    public SettlementRow(EditorDocument d, int c, int i) : base(d, c, i) { }
+    public string Node { get => L.NodeId.ToString(); set => Ref(value, id => Ix.SupportsByNode.ContainsKey(id), (l, id) => l.NodeId = id); }
+    public string Dx { get => F(L.Dx, mm); set => Num(value, mm, (l, v) => l.Dx = v); }
+    public string Dy { get => F(L.Dy, mm); set => Num(value, mm, (l, v) => l.Dy = v); }
+    public string Rz { get => F(L.Rz, 1e-3); set => Num(value, 1e-3, (l, v) => l.Rz = v); }
+}
+
 public sealed class SectionRow : EntityRow<Section>
 {
     private readonly int _id;
@@ -263,6 +280,8 @@ public sealed class MaterialRow : EntityRow<Material>
     public string ProportionalLimit { get => Mt.ProportionalLimit > 0 ? F(Mt.ProportionalLimit, MPa) : ""; set => Optional(value, MPa, (x, v) => x.ProportionalLimit = v); }
     public string Density { get => F(Mt.Density); set => Num(value, 1, (x, v) => x.Density = v); }
     public string Ultimate { get => F(Mt.UltimateStrength, MPa); set => Num(value, MPa, (x, v) => x.UltimateStrength = v); }
+    /// <summary>α·10⁶, 1/°C.</summary>
+    public string Alpha { get => F(Mt.ThermalExpansion, 1e-6); set => Num(value, 1e-6, (x, v) => x.ThermalExpansion = v); }
 }
 
 public sealed class LoadCaseRow : EntityRow<LoadCase>

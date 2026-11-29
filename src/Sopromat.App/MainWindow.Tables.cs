@@ -64,7 +64,12 @@ public partial class MainWindow
             .Text("q1, {Q}", nameof(DistributedLoadRow.Q1)).Text("q2, {Q}", nameof(DistributedLoadRow.Q2))
             .Combo("Направл.", nameof(DistributedLoadRow.Direction), () => DistributedLoadRow.Directions, 90)
             .Check("Проекц.", nameof(DistributedLoadRow.Projected), 65);
-        foreach (var g in new[] { _nodalGrid, _pointGrid, _distGrid })
+        _tempGrid = GridFactory.Grid(_tempLoads).Text("Стерж.", nameof(TemperatureRow.Bar), width: 50)
+            .Text("ΔT, °C", nameof(TemperatureRow.DeltaT), width: 60).Text("ΔTy = T(+y) − T(−y), °C", nameof(TemperatureRow.Gradient), width: 150);
+        _settleGrid = GridFactory.Grid(_settlements).Text("Узел", nameof(SettlementRow.Node), width: 50)
+            .Text("Δx, мм", nameof(SettlementRow.Dx), width: 60).Text("Δy, мм", nameof(SettlementRow.Dy), width: 60)
+            .Text("φ, мрад", nameof(SettlementRow.Rz), width: 60);
+        foreach (var g in new[] { _nodalGrid, _pointGrid, _distGrid, _tempGrid, _settleGrid })
             Register(g, rows => DeleteLoads(rows.Cast<object>()));
 
         var sectionsGrid = _sectionsGrid = GridFactory.Grid(_sections).Text("№", nameof(SectionRow.Id), true, 48)
@@ -79,7 +84,8 @@ public partial class MainWindow
             .Text("Название", nameof(MaterialRow.Name), width: 220).Text("E, МПа", nameof(MaterialRow.E), width: 90)
             .Text("σт, МПа", nameof(MaterialRow.Yield), width: 76).Text("σв, МПа", nameof(MaterialRow.Ultimate), width: 76)
             .Text("ρ, кг/м³", nameof(MaterialRow.Density), width: 80)
-            .Text("σпц, МПа", nameof(MaterialRow.ProportionalLimit), width: 80);
+            .Text("σпц, МПа", nameof(MaterialRow.ProportionalLimit), width: 80)
+            .Text("α·10⁶, 1/°C", nameof(MaterialRow.Alpha), width: 80);
         Register(materialsGrid, rows => DeleteUsed(rows.Cast<MaterialRow>().Select(r => r.Id), isSection: false));
 
         var casesGrid = GridFactory.Grid(_cases).Text("№", nameof(LoadCaseRow.Id), true, 48)
@@ -163,6 +169,8 @@ public partial class MainWindow
                      (_nodalGrid, o => new Selection.LoadSel(((NodalLoadRow)o).CaseId, ((NodalLoadRow)o).Index)),
                      (_pointGrid, o => new Selection.LoadSel(((PointLoadRow)o).CaseId, ((PointLoadRow)o).Index)),
                      (_distGrid, o => new Selection.LoadSel(((DistributedLoadRow)o).CaseId, ((DistributedLoadRow)o).Index)),
+                     (_tempGrid, o => new Selection.LoadSel(((TemperatureRow)o).CaseId, ((TemperatureRow)o).Index)),
+                     (_settleGrid, o => new Selection.LoadSel(((SettlementRow)o).CaseId, ((SettlementRow)o).Index)),
                  })
         {
             grid.SelectionChanged += (_, _) =>
@@ -188,12 +196,31 @@ public partial class MainWindow
         Add(0, "В узлах (глобальные оси)", _nodalGrid);
         Add(1, "Сосредоточенные на стержнях (a — от начала)", _pointGrid);
         Add(2, "Распределённые (пустое «до» — до конца стержня)", _distGrid);
+        // Воздействия — на второй вкладке: температура стержней и смещения опор.
+        var g2 = new Grid { ColumnDefinitions = new ColumnDefinitions("*,*"), RowDefinitions = new RowDefinitions("Auto,*") };
+        void Add2(int col, string caption, DataGrid grid)
+        {
+            var t = new TextBlock { Text = caption, Margin = new Thickness(2), Foreground = Palette.TextDim };
+            grid.Margin = new Thickness(0, 0, col == 0 ? 4 : 0, 0);
+            Grid.SetColumn(t, col); Grid.SetColumn(grid, col); Grid.SetRow(grid, 1);
+            g2.Children.Add(t); g2.Children.Add(grid);
+        }
+        Add2(0, "Температура стержней (α — в таблице материалов, h = 2I/W)", _tempGrid);
+        Add2(1, "Смещения опор (только по закреплённым направлениям)", _settleGrid);
         var top = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10 };
         top.Children.Add(_loadsCaption);   // видна, только если выбрано сочетание
         top.Children.Add(Buttons(("Удалить выбранные", () => DeleteLoads(
-            _nodalGrid.SelectedItems.Cast<object>().Concat(_pointGrid.SelectedItems.Cast<object>()).Concat(_distGrid.SelectedItems.Cast<object>())))));
+            new[] { _nodalGrid, _pointGrid, _distGrid, _tempGrid, _settleGrid }.SelectMany(x => x.SelectedItems.Cast<object>())))));
         DockPanel.SetDock(top, Dock.Top);
-        return new DockPanel { Children = { top, g } };
+        _actionsTab = new TabItem { Header = "Температура и смещения опор", Content = g2 };
+        _loadsInner = new TabControl
+        {
+            Classes = { "tables" },
+            ItemsSource = new[] { new TabItem { Header = "Силы", Content = g }, _actionsTab },
+            SelectedIndex = 0,
+        };
+        var inner = _loadsInner;
+        return new DockPanel { Children = { top, inner } };
     }
 
     private void Register(DataGrid grid, Action<IList<object>> delete) => _deleteRows[grid] = delete;
@@ -229,6 +256,8 @@ public partial class MainWindow
             NodalLoadRow n => (n.CaseId, n.Index),
             PointLoadRow p => (p.CaseId, p.Index),
             DistributedLoadRow d => (d.CaseId, d.Index),
+            TemperatureRow t => (t.CaseId, t.Index),
+            SettlementRow s => (s.CaseId, s.Index),
             _ => (-1, -1),
         }).Where(k => k.Item1 >= 0).OrderByDescending(k => k.Item2).ToList();
         if (keys.Count == 0) return;
@@ -557,6 +586,8 @@ public partial class MainWindow
                     SelectRow(_nodalGrid, _nodalLoads.FirstOrDefault(r => r.Index == l.Index));
                     SelectRow(_pointGrid, _pointLoads.FirstOrDefault(r => r.Index == l.Index));
                     SelectRow(_distGrid, _distLoads.FirstOrDefault(r => r.Index == l.Index));
+                    SelectRow(_tempGrid, _tempLoads.FirstOrDefault(r => r.Index == l.Index));
+                    SelectRow(_settleGrid, _settlements.FirstOrDefault(r => r.Index == l.Index));
                     break;
             }
         }

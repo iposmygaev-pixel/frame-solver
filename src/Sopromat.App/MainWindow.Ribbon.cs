@@ -96,7 +96,10 @@ public partial class MainWindow
                 Group("Нагрузки в текущее загружение",
                     ToolButton("В узле", Icons.NodalLoad, Tool.NodalLoad, "F", "Сосредоточенная сила или момент в узле"),
                     ToolButton("На стержне", Icons.PointLoad, Tool.PointLoad, "P", "Сосредоточенная сила или момент на стержне"),
-                    ToolButton("Распределённая", Icons.DistributedLoad, Tool.DistributedLoad, "Q", "Распределённая нагрузка на стержень"))),
+                    ToolButton("Распределённая", Icons.DistributedLoad, Tool.DistributedLoad, "Q", "Распределённая нагрузка на стержень")),
+                Group("Воздействия",
+                    ToolButton("Температура", Icons.Temperature, Tool.Temperature, "T", "Нагрев стержня ΔT и перепад температур по высоте ΔTy"),
+                    ToolButton("Смещение опоры", Icons.Settlement, Tool.Settlement, "O", "Осадка или сдвиг опоры, поворот заделки"))),
 
             Tab("Результаты", WorkStep.Results,
                 Group("Эпюры",

@@ -81,8 +81,32 @@ public static class StaticAnalysis
             for (int i = 0; i < nn; i++)
                 if (Rotated(i)) RotateVector(f, Dof(i, 0), nodeAxes[i].c, nodeAxes[i].s);
 
-            var uf = kff.Solve(freeDofs.Select(d => f[d]).ToArray());
+            // Заданные смещения опор: перемещения закреплённых направлений известны, их влияние — в правую часть.
             var u = new double[ndof];
+            foreach (var sd in loads.OfType<SupportDisplacement>())
+            {
+                int i = nodeIndex[sd.NodeId];
+                var given = new[] { sd.Dx, sd.Dy, sd.Rz };
+                if (Rotated(i)) RotateVector(given, 0, nodeAxes[i].c, nodeAxes[i].s);
+                for (int c = 0; c < 3; c++)
+                {
+                    if (Math.Abs(given[c]) < 1e-15) continue;
+                    int d = Dof(i, c);
+                    if (!restrained[d])
+                        throw new ModelValidationException(new[]
+                        {
+                            $"Загружение «{name}»: смещение опоры в узле {sd.NodeId} задано по незакреплённому направлению " +
+                            $"({(c == 0 ? "X" : c == 1 ? "Y" : "поворот")} в осях опоры).",
+                        });
+                    u[d] += given[c];
+                }
+            }
+            foreach (var (d, row) in restrainedRows)
+                if (u[d] != 0)
+                    foreach (var (j, kdj) in row)
+                        if (sys.FreeIndex[j] >= 0) f[j] -= kdj * u[d];
+
+            var uf = kff.Solve(freeDofs.Select(d => f[d]).ToArray());
             for (int i = 0; i < freeDofs.Count; i++) u[freeDofs[i]] = uf[i];
 
             // Реакции в осях опор: R = K·U − F по закреплённым направлениям, −k·u по пружинам.

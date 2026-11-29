@@ -91,7 +91,7 @@ public static class ModelEditing
         foreach (var bar in m.Bars.Where(b => b.StartNodeId == nodeId || b.EndNodeId == nodeId).ToList())
             m.DeleteBar(bar.Id, removeOrphanNodes: false);
         m.Supports.RemoveAll(s => s.NodeId == nodeId);
-        foreach (var lc in m.LoadCases) lc.Loads.RemoveAll(l => l is NodalLoad n && n.NodeId == nodeId);
+        foreach (var lc in m.LoadCases) lc.Loads.RemoveAll(l => l is NodalLoad n && n.NodeId == nodeId || l is SupportDisplacement d && d.NodeId == nodeId);
         m.Nodes.RemoveAll(n => n.Id == nodeId);
     }
 
@@ -170,6 +170,10 @@ public static class ModelEditing
                         }
                         break;
                     }
+                    case BarTemperatureLoad tl when tl.BarId == barId:
+                        result.Add(tl);
+                        result.Add(new BarTemperatureLoad(second.Id, tl.DeltaT, tl.Gradient));
+                        break;
                     default:
                         result.Add(load);
                         break;
@@ -185,6 +189,7 @@ public static class ModelEditing
     {
         BarPointLoad p => p.BarId,
         BarDistributedLoad d => d.BarId,
+        BarTemperatureLoad t => t.BarId,
         _ => null,
     };
 

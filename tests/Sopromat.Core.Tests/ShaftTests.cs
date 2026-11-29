@@ -166,4 +166,13 @@ public class ShaftFileTests
         Assert.Contains(r.Sections, s => s.Kind == ShaftSectionKind.PressFit);
         Assert.Equal(900, Math.Abs(r.Reactions[1].Ra), 6);
     }
+
+    [Fact]
+    public void ExampleFile_IsUpToDate()
+    {
+        var file = Sopromat.Project.ProjectFile.ResolvePath(Path.Combine("examples", "gearbox" + Sopromat.Project.ShaftFile.Extension));
+        Assert.True(File.Exists(file), file);
+        static string Norm(string t) => t.Replace("\r\n", "\n").TrimEnd('\n');
+        Assert.Equal(Norm(Sopromat.Project.ShaftFile.Serialize(Sopromat.Project.ShaftFile.GearboxShaft())), Norm(File.ReadAllText(file)));
+    }
 }

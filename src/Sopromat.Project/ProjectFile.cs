@@ -113,6 +113,8 @@ public static class ProjectFile
                         new JsonDerivedType(typeof(NodalLoad), "nodal"),
                         new JsonDerivedType(typeof(BarPointLoad), "barPoint"),
                         new JsonDerivedType(typeof(BarDistributedLoad), "barDistributed"),
+                        new JsonDerivedType(typeof(BarTemperatureLoad), "temperature"),
+                        new JsonDerivedType(typeof(SupportDisplacement), "supportDisplacement"),
                     },
                 };
             }

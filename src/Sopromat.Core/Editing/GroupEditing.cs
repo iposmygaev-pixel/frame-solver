@@ -134,6 +134,10 @@ public static class GroupEditing
                             added.Add(new BarPointLoad(nb, p.Position, fx, fy, mz, p.Axes));
                             break;
                         }
+                        case BarTemperatureLoad t when barMap.TryGetValue(t.BarId, out int nb):
+                            // Отражение меняет направление местной оси y — перепад меняет знак.
+                            added.Add(new BarTemperatureLoad(nb, t.DeltaT, reflection == Reflection.None ? t.Gradient : -t.Gradient));
+                            break;
                         case BarDistributedLoad d when barMap.TryGetValue(d.BarId, out int nb):
                         {
                             double sign = reflection == Reflection.None ? 1 : d.Direction switch

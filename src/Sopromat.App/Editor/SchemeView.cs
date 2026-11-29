@@ -486,6 +486,18 @@ public sealed partial class SchemeView : Control
                     .Add(new BarDistributedLoad(db.bar.Id, s.Q1, s.Q2, s.Direction, projected: s.Projected)));
                 break;
 
+            case Tool.Temperature:
+                if (!NeedCase()) break;
+                if (NearestBar(p, 8) is not { } tb) { Message?.Invoke("Щёлкните по стержню."); break; }
+                doc.Edit(m => m.LoadCases.First(c => c.Id == activeCase!.Id).Loads.Add(new BarTemperatureLoad(tb.bar.Id, s.DeltaT, s.Gradient)));
+                break;
+
+            case Tool.Settlement:
+                if (!NeedCase()) break;
+                if (NearestNode(p, 10) is not { } sn2 || !Ix.SupportsByNode.ContainsKey(sn2.Id)) { Message?.Invoke("Щёлкните по узлу с опорой."); break; }
+                doc.Edit(m => m.LoadCases.First(c => c.Id == activeCase!.Id).Loads.Add(new SupportDisplacement(sn2.Id, s.SettleDx, s.SettleDy, s.SettleRz)));
+                break;
+
             case Tool.Delete:
                 var hit = HitTest(p);
                 if (hit is null) break;

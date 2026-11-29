@@ -1,0 +1,139 @@
+{
+  "format": "sopromat-shaft",
+  "version": 1,
+  "units": "SI: m, N, Pa, rad",
+  "shaft": {
+    "name": "Тихоходный вал редуктора",
+    "material": {
+      "id": 1,
+      "name": "Сталь 45 (ГОСТ 1050), улучш.",
+      "e": 200000000000,
+      "yieldStrength": 540000000,
+      "ultimateStrength": 780000000,
+      "density": 7850,
+      "proportionalLimit": 0,
+      "thermalExpansion": 1.2E-05
+    },
+    "steps": [
+      {
+        "length": 0.06,
+        "diameter": 0.038,
+        "bore": 0,
+        "filletRight": 0.0015,
+        "chamferLeft": 0.0015,
+        "chamferRight": 0
+      },
+      {
+        "length": 0.04,
+        "diameter": 0.042,
+        "bore": 0,
+        "filletRight": 0.0015,
+        "chamferLeft": 0,
+        "chamferRight": 0
+      },
+      {
+        "length": 0.025,
+        "diameter": 0.045,
+        "bore": 0,
+        "filletRight": 0.002,
+        "chamferLeft": 0,
+        "chamferRight": 0
+      },
+      {
+        "length": 0.06,
+        "diameter": 0.052000000000000005,
+        "bore": 0,
+        "filletRight": 0.002,
+        "chamferLeft": 0,
+        "chamferRight": 0
+      },
+      {
+        "length": 0.01,
+        "diameter": 0.06,
+        "bore": 0,
+        "filletRight": 0.002,
+        "chamferLeft": 0.001,
+        "chamferRight": 0.001
+      },
+      {
+        "length": 0.025,
+        "diameter": 0.045,
+        "bore": 0,
+        "filletRight": 0,
+        "chamferLeft": 0,
+        "chamferRight": 0.0015
+      }
+    ],
+    "joints": [
+      {
+        "kind": "keyway",
+        "start": 0.008,
+        "length": 0.045,
+        "width": 0.01,
+        "depth": 0.005,
+        "cutter": "endMill",
+        "note": "под полумуфту"
+      },
+      {
+        "kind": "keyway",
+        "start": 0.132,
+        "length": 0.045,
+        "width": 0.016,
+        "depth": 0.006,
+        "cutter": "endMill",
+        "note": "под колесо"
+      },
+      {
+        "kind": "pressFit",
+        "start": 0.125,
+        "length": 0.06,
+        "width": 0,
+        "depth": 0,
+        "cutter": "endMill",
+        "note": "колесо H7/r6"
+      }
+    ],
+    "bearings": [
+      {
+        "x": 0.1125,
+        "axial": false,
+        "note": "подшипник 209"
+      },
+      {
+        "x": 0.20750000000000002,
+        "axial": true,
+        "note": "подшипник 209"
+      }
+    ],
+    "loads": [
+      {
+        "x": 0.03,
+        "fv": -1200,
+        "fh": 0,
+        "fa": 0,
+        "mv": 0,
+        "mh": 0,
+        "t": 450,
+        "note": "полумуфта"
+      },
+      {
+        "x": 0.155,
+        "fv": -1340,
+        "fh": 3600,
+        "fa": 900,
+        "mv": 112.5,
+        "mh": 0,
+        "t": -450,
+        "note": "колесо"
+      }
+    ],
+    "design": {
+      "staticSafety": 1.5,
+      "fatigueSafety": 2,
+      "sigmaMinus1": 0,
+      "tauMinus1": 0,
+      "finish": "fineTurned",
+      "hardening": 1
+    }
+  }
+}

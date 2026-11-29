@@ -410,6 +410,39 @@ public class UiTests
     }
 
     [AvaloniaFact]
+    public void TemperatureAndSettlement_AddedWithToolsAndCalculated()
+    {
+        var w = Open();
+        var doc = w.Document;
+        doc.LoadModel(Examples.PortalFrame());          // узлы (0,0) (0,5) (12,5) (12,0); 1 — заделка, 4 — шарнир
+        Dispatcher.UIThread.RunJobs();
+        int before = doc.ActiveLoadCase!.Loads.Count;
+
+        w.SelectTool(Tool.Temperature);
+        Assert.Equal(WorkStep.Loads, w.CurrentStep);
+        Click(w, 6, 5);                                  // ригель
+        w.SelectTool(Tool.Settlement);
+        Click(w, 12, 0);                                 // шарнирная опора: осадка по Y
+        Assert.Equal(before + 2, doc.ActiveLoadCase!.Loads.Count);
+        Assert.IsType<Sopromat.Core.Model.BarTemperatureLoad>(doc.ActiveLoadCase.Loads[^2]);
+        Assert.IsType<Sopromat.Core.Model.SupportDisplacement>(doc.ActiveLoadCase.Loads[^1]);
+        Assert.Null(doc.Error);
+        Shot(w, "temperature-settlement");
+
+        // Осадка — только по закреплённым направлениям: узел без опоры не принимается.
+        Click(w, 0, 5);
+        Assert.Equal(before + 2, doc.ActiveLoadCase!.Loads.Count);
+
+        // В таблице: α материала и строки воздействий.
+        new Sopromat.App.Tables.TemperatureRow(doc, doc.ActiveLoadCase.Id, doc.ActiveLoadCase.Loads.Count - 2).DeltaT = "50";
+        Assert.Equal(50, ((Sopromat.Core.Model.BarTemperatureLoad)doc.ActiveLoadCase.Loads[^2]).DeltaT);
+        new Sopromat.App.Tables.MaterialRow(doc, doc.Model.Materials[0].Id).Alpha = "11";
+        Assert.Equal(11e-6, doc.Model.Materials[0].ThermalExpansion, 12);
+        w.ShowPanel(MainWindow.PanelKey.Loads);
+        Shot(w, "temperature-table");
+    }
+
+    [AvaloniaFact]
     public void Examples_RenderAllViews()
     {
         var w = Open();
