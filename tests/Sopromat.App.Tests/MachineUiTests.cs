@@ -37,6 +37,13 @@ public class MachineUiTests
         Assert.Equal(0.004, w.SpringResult!.Spring.WireD, 12);
         Shot(w, "machine-spring");
 
+        w.Tabs.SelectedIndex = 3;
+        Dispatcher.UIThread.RunJobs();
+        Assert.NotNull(w.GearResult);
+        Assert.True(w.GearResult!.Designed && w.GearResult.Ok);
+        Assert.Equal(160, w.GearResult.Aw, 9);                 // T1 = 120 Н·м, u = 4, HB 280/250, прямозубая
+        Shot(w, "machine-gears");
+
         // Неверный ввод — сообщение, а не падение.
         w.BoltRows[0].X1 = "abc";
         w.Tabs.SelectedIndex = 0;

@@ -1,0 +1,307 @@
+namespace Sopromat.Core.Machine;
+
+/// <summary>Термообработка зубьев: от неё зависят пределы выносливости σHlim, σFlim и коэффициенты запаса.</summary>
+public enum GearTreatment
+{
+    /// <summary>Улучшение, нормализация (HB 180…350).</summary>
+    Improvement,
+    /// <summary>Объёмная закалка (HRC 38…50).</summary>
+    Hardening,
+    /// <summary>Поверхностная закалка ТВЧ (HRC 40…56).</summary>
+    SurfaceHardening,
+    /// <summary>Цементация и закалка (HRC 56…63).</summary>
+    Carburizing,
+}
+
+/// <summary>Расположение колеса относительно опор вала — влияет на неравномерность нагрузки по ширине KHβ.</summary>
+public enum GearPlacement
+{
+    Symmetric,
+    Asymmetric,
+    Cantilever,
+}
+
+/// <summary>Материал колеса: твёрдость (HB для улучшения, HRC для закалённых) и термообработка.</summary>
+public sealed record GearMaterial(GearTreatment Treatment, double Hardness)
+{
+    /// <summary>Твёрдость сердцевины/поверхности по Бринеллю (для HRC — приближённо 10·HRC).</summary>
+    public double HB => Treatment == GearTreatment.Improvement ? Hardness : 10 * Hardness;
+    public bool Hard => Treatment != GearTreatment.Improvement;
+}
+
+/// <summary>Исходные данные: момент на шестерне, частота, передаточное число, материалы, ресурс, геометрия (для проверки).</summary>
+public sealed record GearInput
+{
+    /// <summary>Крутящий момент на шестерне, Н·м.</summary>
+    public double T1 { get; init; }
+    /// <summary>Частота вращения шестерни, об/мин.</summary>
+    public double N1 { get; init; }
+    public double U { get; init; } = 4;
+    public double Life { get; init; } = 10000;
+    public GearMaterial Pinion { get; init; } = new(GearTreatment.Improvement, 270);
+    public GearMaterial Wheel { get; init; } = new(GearTreatment.Improvement, 240);
+    /// <summary>Угол наклона зуба β, °; 0 — прямозубая.</summary>
+    public double Beta { get; init; }
+    /// <summary>Коэффициент ширины ψba = b/aw (0.2…0.5).</summary>
+    public double PsiBa { get; init; } = 0.315;
+    public GearPlacement Placement { get; init; } = GearPlacement.Symmetric;
+    /// <summary>Коэффициент внешней динамической нагрузки KA (1 — равномерная, электродвигатель).</summary>
+    public double KA { get; init; } = 1;
+    /// <summary>Проверочный расчёт: модуль, мм; числа зубьев; ширина колеса, мм (0 — проектировочный расчёт).</summary>
+    public double Module { get; init; }
+    public int Z1 { get; init; }
+    public int Z2 { get; init; }
+    public double Width { get; init; }
+}
+
+/// <summary>Результат: геометрия, силы, напряжения и допускаемые, коэффициенты.</summary>
+public sealed record GearResult
+{
+    public bool Designed { get; init; }
+    public double Module { get; init; }
+    public int Z1 { get; init; }
+    public int Z2 { get; init; }
+    public double Beta { get; init; }
+    public double Aw { get; init; }
+    public double D1 { get; init; }
+    public double D2 { get; init; }
+    public double Da1 { get; init; }
+    public double Da2 { get; init; }
+    public double Df1 { get; init; }
+    public double Df2 { get; init; }
+    public double B1 { get; init; }
+    public double B2 { get; init; }
+    public double U { get; init; }
+    public double EpsAlpha { get; init; }
+    public double EpsBeta { get; init; }
+    public double V { get; init; }
+    public int Accuracy { get; init; }
+    public double Ft { get; init; }
+    public double Fr { get; init; }
+    public double Fa { get; init; }
+    public double KHv { get; init; }
+    public double KHbeta { get; init; }
+    public double KHalpha { get; init; }
+    public double KFv { get; init; }
+    public double KFbeta { get; init; }
+    public double SigmaH { get; init; }
+    public double AllowH { get; init; }
+    public double SigmaF1 { get; init; }
+    public double SigmaF2 { get; init; }
+    public double AllowF1 { get; init; }
+    public double AllowF2 { get; init; }
+    public double YFS1 { get; init; }
+    public double YFS2 { get; init; }
+    public IReadOnlyList<string> Notes { get; init; } = Array.Empty<string>();
+    public bool ContactOk => SigmaH <= AllowH * 1.05;   // недогрузка/перегрузка в пределах 5 % допускается
+    public bool BendingOk => SigmaF1 <= AllowF1 && SigmaF2 <= AllowF2;
+    public bool Ok => ContactOk && BendingOk;
+}
+
+/// <summary>
+/// Цилиндрическая эвольвентная передача внешнего зацепления без смещения (ГОСТ 21354-87, упрощённо по Дунаеву, Леликову):
+/// проектировочный расчёт межосевого расстояния по контактной прочности и проверка по контактным и изгибным напряжениям.
+/// Единицы: моменты — Н·м, длины — мм, напряжения — МПа, силы — Н.
+/// </summary>
+public static class Gears
+{
+    /// <summary>Стандартные межосевые расстояния (ГОСТ 2185, ряд 1 и 2), мм.</summary>
+    public static readonly double[] CentreDistances = { 40, 50, 63, 71, 80, 90, 100, 112, 125, 140, 160, 180, 200, 224, 250, 280, 315, 355, 400, 450, 500, 560, 630, 710, 800 };
+    /// <summary>Модули (ГОСТ 9563, ряд 1), мм.</summary>
+    public static readonly double[] Modules = { 1, 1.25, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10, 12, 16, 20 };
+
+    private static double Rad(double deg) => deg * Math.PI / 180;
+
+    /// <summary>Предел контактной выносливости σHlim, МПа.</summary>
+    public static double SigmaHLim(GearMaterial m) => m.Treatment switch
+    {
+        GearTreatment.Improvement => 2 * m.Hardness + 70,
+        GearTreatment.Carburizing => 23 * m.Hardness,
+        _ => 17 * m.Hardness + 200,
+    };
+
+    /// <summary>Предел изгибной выносливости σFlim, МПа (нереверсивная нагрузка).</summary>
+    public static double SigmaFLim(GearMaterial m) => m.Treatment switch
+    {
+        GearTreatment.Improvement => 1.75 * m.Hardness,
+        GearTreatment.Hardening => 500,
+        GearTreatment.SurfaceHardening => 600,
+        _ => 800,
+    };
+
+    /// <summary>Допускаемое контактное напряжение колеса, МПа: σHlim·ZN·ZR/SH.</summary>
+    public static double AllowableContact(GearMaterial m, double cycles)
+    {
+        double nLim = Math.Min(30 * Math.Pow(m.HB, 2.4), 1.2e8);
+        double zn = cycles <= nLim ? Math.Min(Math.Pow(nLim / cycles, 1.0 / 6), m.Hard ? 1.8 : 2.6) : Math.Max(Math.Pow(nLim / cycles, 1.0 / 20), 0.75);
+        double sh = m.Hard ? 1.2 : 1.1;
+        return SigmaHLim(m) * zn * 0.95 / sh;   // ZR = 0.95 (Ra 1.25…2.5)
+    }
+
+    /// <summary>Допускаемое изгибное напряжение, МПа: σFlim·YN/SF, YN = (4·10⁶/N)^(1/q) ≥ 1.</summary>
+    public static double AllowableBending(GearMaterial m, double cycles)
+    {
+        double q = m.Hard ? 9 : 6;
+        double yn = cycles < 4e6 ? Math.Min(Math.Pow(4e6 / cycles, 1 / q), m.Hard ? 2.5 : 4) : 1;
+        return SigmaFLim(m) * yn / 1.7;
+    }
+
+    /// <summary>Коэффициент формы зуба и концентрации YFS по эквивалентному числу зубьев (без смещения).</summary>
+    public static double Yfs(double zv) => 3.47 + 13.2 / zv;
+
+    /// <summary>Неравномерность нагрузки по ширине: KHβ ≈ 1 + c·ψbd (c — по расположению и твёрдости).</summary>
+    public static double KHBeta(double psiBd, GearPlacement p, bool hard)
+    {
+        double c = p switch { GearPlacement.Symmetric => 0.06, GearPlacement.Asymmetric => 0.15, _ => 0.35 } * (hard ? 2 : 1);
+        return 1 + c * psiBd;
+    }
+
+    /// <summary>Степень точности по окружной скорости (ГОСТ 1643): чем быстрее, тем точнее.</summary>
+    public static int Accuracy(double v, bool helical) => helical
+        ? (v <= 10 ? 8 : v <= 15 ? 7 : 6)
+        : (v <= 6 ? 8 : v <= 10 ? 7 : 6);
+
+    private static double G0(int accuracy, double m) => accuracy switch
+    {
+        <= 6 => m <= 3.55 ? 38 : 42,
+        7 => m <= 3.55 ? 47 : 53,
+        _ => m <= 3.55 ? 56 : 61,
+    };
+
+    public static GearResult Run(GearInput i)
+    {
+        if (!(i.T1 > 0) || !double.IsFinite(i.T1)) throw new ArgumentException("Задайте момент на шестерне T1 > 0.");
+        if (!(i.N1 > 0)) throw new ArgumentException("Задайте частоту вращения шестерни n1 > 0.");
+        if (!(i.U >= 1 && i.U <= 12)) throw new ArgumentException("Передаточное число u — от 1 до 12 (больше — двухступенчатая передача).");
+        if (!(i.Beta >= 0 && i.Beta <= 40)) throw new ArgumentException("Угол наклона β — от 0 до 40°.");
+        if (!(i.PsiBa >= 0.1 && i.PsiBa <= 0.8)) throw new ArgumentException("ψba — от 0.1 до 0.8 (обычно 0.25…0.4).");
+        if (!(i.Life > 0) || !(i.KA >= 1)) throw new ArgumentException("Ресурс > 0, KA ≥ 1.");
+        foreach (var mat in new[] { i.Pinion, i.Wheel })
+        {
+            bool okHardness = mat.Treatment == GearTreatment.Improvement ? mat.Hardness is >= 150 and <= 400 : mat.Hardness is >= 30 and <= 65;
+            if (!okHardness) throw new ArgumentException("Твёрдость: улучшение — HB 150…400, закалка и цементация — HRC 30…65.");
+        }
+
+        bool helical = i.Beta > 0;
+        var notes = new List<string>();
+        double n2 = i.N1 / i.U;
+        double cyc1 = 60 * i.N1 * i.Life, cyc2 = 60 * n2 * i.Life;
+        double ah1 = AllowableContact(i.Pinion, cyc1), ah2 = AllowableContact(i.Wheel, cyc2);
+        double allowH = helical ? Math.Min(0.45 * (ah1 + ah2), 1.23 * Math.Min(ah1, ah2)) : Math.Min(ah1, ah2);
+        bool hard = i.Pinion.Hard && i.Wheel.Hard;
+        if (!i.Pinion.Hard && !i.Wheel.Hard && i.Pinion.Hardness - i.Wheel.Hardness < 20)
+            notes.Add("Твёрдость шестерни должна быть на 20…50 HB выше колеса — для равной долговечности и приработки.");
+
+        double m, beta = i.Beta, aw; int z1, z2; double b2;
+        bool designed = !(i.Module > 0 && i.Z1 > 0 && i.Z2 > 0 && i.Width > 0);
+        if (designed)
+        {
+            // aw ≥ Ka·(u + 1)·∛(T2·KH/(ψba·u²·[σH]²)), T2 — Н·м. Ka = ∛(500·(ZE·ZH·Zε)²) — из той же формулы σH, что и проверка
+            // (ZE = 190, ZH = 1.76 / 1.71, Zε ≈ 0.87 / 0.78 для прямых / косых): 350 и 315 МПа^(1/3); KH = KA·KHβ·1.1 (динамика — с запасом).
+            double psiBd = 0.5 * i.PsiBa * (i.U + 1);
+            double khb = KHBeta(psiBd, i.Placement, hard);
+            double t2 = i.T1 * i.U;
+            double ka = helical ? 315 : 350;
+            double awReq = ka * (i.U + 1) * Math.Cbrt(t2 * khb * 1.1 * i.KA / (i.PsiBa * i.U * i.U * allowH * allowH));
+            aw = CentreDistances.FirstOrDefault(a => a >= awReq);
+            if (aw == 0) aw = Math.Ceiling(awReq / 10) * 10;
+            // Модуль ≈ 0.01…0.02·aw (меньше — для улучшенных колёс), не меньше 1.5 мм для силовых передач.
+            double mTarget = Math.Max(1.5, (hard ? 0.016 : 0.0125) * aw);
+            m = Modules.First(x => x >= mTarget - 1e-9);
+            double cosB = Math.Cos(Rad(beta));
+            int zSum = (int)Math.Floor(2 * aw * cosB / m);
+            if (helical) beta = Math.Acos(zSum * m / (2 * aw)) * 180 / Math.PI;
+            z1 = (int)Math.Round(zSum / (i.U + 1));
+            int zMin = (int)Math.Ceiling(17 * Math.Pow(Math.Cos(Rad(beta)), 3));
+            if (z1 < zMin) { z1 = zMin; notes.Add($"z1 увеличено до {zMin} — без подрезания ножки зуба."); }
+            z2 = zSum - z1;
+            if (!helical)
+            {
+                double awStd = aw;
+                aw = m * (z1 + z2) / 2;
+                if (Math.Abs(aw - awStd) > 1e-9)
+                    notes.Add($"Прямозубая: 2·aw/m не целое — aw = {aw:0.##} мм вместо {awStd:0}; для стандартного aw возьмите другой модуль, смещение или косой зуб.");
+            }
+            b2 = Math.Round(i.PsiBa * aw);
+            notes.Add($"Требуемое aw = {awReq:0.#} мм → стандартное {aw:0} мм (ГОСТ 2185); m = {m} мм (ГОСТ 9563).");
+        }
+        else
+        {
+            m = i.Module; z1 = i.Z1; z2 = i.Z2; b2 = i.Width;
+            aw = m * (z1 + z2) / (2 * Math.Cos(Rad(beta)));
+            if (z1 < 17 * Math.Pow(Math.Cos(Rad(beta)), 3)) notes.Add("z1 меньше 17·cos³β — возможно подрезание ножки без смещения.");
+        }
+
+        double cb = Math.Cos(Rad(beta));
+        double d1 = m * z1 / cb, d2 = m * z2 / cb, b1 = b2 + 5;
+        double u = (double)z2 / z1;
+        if (Math.Abs(u - i.U) / i.U > 0.04) notes.Add($"Фактическое u = {u:0.###} отличается от заданного более чем на 4 %.");
+        double v = Math.PI * d1 * i.N1 / 60000;
+        int acc = Accuracy(v, helical);
+        double ft = 2000 * i.T1 / d1;
+        double alphaT = Math.Atan(Math.Tan(Rad(20)) / cb);
+        double fr = ft * Math.Tan(alphaT), fa = ft * Math.Tan(Rad(beta));
+        double epsA = (1.88 - 3.2 * (1.0 / z1 + 1.0 / z2)) * cb;
+        double epsB = b2 * Math.Sin(Rad(beta)) / (Math.PI * m);
+        if (helical && epsB < 1) notes.Add($"Коэффициент осевого перекрытия εβ = {epsB:0.##} < 1 — увеличьте ширину или угол β.");
+
+        // Коэффициенты нагрузки.
+        double psiBdAct = b2 / d1;
+        double khBeta = KHBeta(psiBdAct, i.Placement, hard);
+        double kfBeta = 1 + 1.5 * (khBeta - 1);
+        double khAlpha = helical ? acc switch { <= 6 => 1.02, 7 => 1.05, _ => 1.09 } : 1;
+        double deltaH = helical ? 0.002 : 0.006, deltaF = helical ? 0.006 : 0.016;
+        double g0 = G0(acc, m);
+        double whv = deltaH * g0 * v * Math.Sqrt(aw / u), wfv = deltaF * g0 * v * Math.Sqrt(aw / u);
+        double khv = 1 + whv * b2 / (ft * i.KA), kfv = 1 + wfv * b2 / (ft * i.KA);
+        double kh = i.KA * khv * khBeta * khAlpha, kf = i.KA * kfv * kfBeta;
+
+        // Контактные напряжения: σH = ZE·ZH·Zε·√(Ft·KH·(u + 1)/(b·d1·u)).
+        double betaB = Math.Asin(Math.Sin(Rad(beta)) * Math.Cos(Rad(20)));
+        double zh = Math.Sqrt(2 * Math.Cos(betaB) / Math.Sin(2 * alphaT));
+        double ze = 190;
+        double zeps = helical && epsB >= 1 ? Math.Sqrt(1 / epsA) : Math.Sqrt((4 - epsA) / 3);
+        double sigmaH = ze * zh * zeps * Math.Sqrt(ft * kh * (u + 1) / (b2 * d1 * u));
+
+        // Изгиб: σF = YFS·Yβ·Yε·Ft·KF/(b·m).
+        double zv1 = z1 / Math.Pow(cb, 3), zv2 = z2 / Math.Pow(cb, 3);
+        double yfs1 = Yfs(zv1), yfs2 = Yfs(zv2);
+        double yBeta = Math.Max(0.7, 1 - epsB * beta / 120);
+        double yEps = helical && epsB >= 1 ? 1 / epsA : 1;
+        double sigmaF2 = yfs2 * yBeta * yEps * ft * kf / (b2 * m);
+        double sigmaF1 = sigmaF2 * yfs1 / yfs2;
+        double af1 = AllowableBending(i.Pinion, cyc1), af2 = AllowableBending(i.Wheel, cyc2);
+
+        // Проектировочный расчёт: если по изгибу модуля мало — следующий стандартный при том же aw.
+        if (designed && (sigmaF1 > af1 || sigmaF2 > af2) && Modules.FirstOrDefault(x => x > m + 1e-9) is var next && next > 0)
+        {
+            double cosB0 = Math.Cos(Rad(i.Beta));
+            int zs = (int)Math.Floor(2 * aw * cosB0 / next);
+            double bn = i.Beta > 0 ? Math.Acos(Math.Min(1, zs * next / (2 * aw))) * 180 / Math.PI : 0;
+            int zn1 = (int)Math.Round(zs / (i.U + 1));
+            if (zn1 >= 17 * Math.Pow(Math.Cos(Rad(bn)), 3) && zs - zn1 > zn1)
+            {
+                var r = Run(i with { Module = next, Z1 = zn1, Z2 = zs - zn1, Width = b2, Beta = bn });
+                return r with
+                {
+                    Designed = true,
+                    Notes = notes.Where(n => n.StartsWith("Требуемое")).Append($"Модуль увеличен до {next} мм по изгибной прочности.").Concat(r.Notes).ToList(),
+                };
+            }
+        }
+
+        if (sigmaH < 0.8 * allowH && !designed) notes.Add($"Недогрузка по контакту {100 * (1 - sigmaH / allowH):0} % — передачу можно уменьшить.");
+        if (sigmaH > allowH * 1.05) notes.Add("Контактная прочность не обеспечена: увеличьте aw (модуль, числа зубьев), ширину или твёрдость.");
+        if (sigmaF1 > af1 || sigmaF2 > af2) notes.Add("Изгибная прочность не обеспечена: увеличьте модуль или ширину.");
+
+        return new GearResult
+        {
+            Designed = designed, Module = m, Z1 = z1, Z2 = z2, Beta = beta, Aw = aw, D1 = d1, D2 = d2,
+            Da1 = d1 + 2 * m, Da2 = d2 + 2 * m, Df1 = d1 - 2.5 * m, Df2 = d2 - 2.5 * m, B1 = b1, B2 = b2, U = u,
+            EpsAlpha = epsA, EpsBeta = epsB, V = v, Accuracy = acc, Ft = ft, Fr = fr, Fa = fa,
+            KHv = khv, KHbeta = khBeta, KHalpha = khAlpha, KFv = kfv, KFbeta = kfBeta,
+            SigmaH = sigmaH, AllowH = allowH, SigmaF1 = sigmaF1, SigmaF2 = sigmaF2, AllowF1 = af1, AllowF2 = af2,
+            YFS1 = yfs1, YFS2 = yfs2, Notes = notes,
+        };
+    }
+}

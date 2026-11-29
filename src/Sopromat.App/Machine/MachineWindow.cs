@@ -51,7 +51,7 @@ public sealed class CoordRow : INotifyPropertyChanged
 }
 
 /// <summary>
-/// Модуль «Детали машин»: резьбовые соединения (группа болтов), сварные швы, пружины сжатия.
+/// Модуль «Детали машин»: резьбовые соединения (группа болтов), сварные швы, пружины сжатия, зубчатые передачи.
 /// Ввод — в мм, Н, Н·м, МПа; пересчёт — сразу при изменении любого значения.
 /// </summary>
 public sealed partial class MachineWindow : Window
@@ -71,6 +71,7 @@ public sealed partial class MachineWindow : Window
             new TabItem { Header = "Резьбовое соединение", Content = BoltsPage() },
             new TabItem { Header = "Сварное соединение", Content = WeldsPage() },
             new TabItem { Header = "Пружина сжатия", Content = SpringPage() },
+            new TabItem { Header = "Зубчатая передача", Content = GearsPage() },
         };
         var status = new Border { Child = _status, Padding = new Thickness(8, 3), BorderThickness = new Thickness(0, 1, 0, 0), MinHeight = 24 };
         DockPanel.SetDock(status, Dock.Bottom);
