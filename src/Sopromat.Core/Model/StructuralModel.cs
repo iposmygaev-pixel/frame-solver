@@ -22,7 +22,7 @@ public sealed class StructuralModel
     public StructuralModel Clone() => new()
     {
         Nodes = Nodes.Select(n => new Node(n.Id, n.X, n.Y)).ToList(),
-        Materials = Materials.Select(m => new Material(m.Id, m.Name, m.E, m.YieldStrength, m.UltimateStrength, m.Density) { ProportionalLimit = m.ProportionalLimit }).ToList(),
+        Materials = Materials.Select(m => { var c = m.Clone(); c.Id = m.Id; return c; }).ToList(),   // все свойства, включая α
         Sections = Sections.Select(x => x.Clone(x.Id)).ToList(),
         Bars = Bars.Select(b => new Bar(b.Id, b.StartNodeId, b.EndNodeId, b.MaterialId, b.SectionId, b.StartHinge, b.EndHinge) { BucklingFactor = b.BucklingFactor }).ToList(),
         Supports = Supports.Select(x => new Support

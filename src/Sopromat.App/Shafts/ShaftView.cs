@@ -30,6 +30,8 @@ public sealed class ShaftView : Control
     public HashSet<ShaftDiagram> Diagrams { get; } = new() { ShaftDiagram.Mv, ShaftDiagram.Mh, ShaftDiagram.M, ShaftDiagram.T, ShaftDiagram.Stress };
     /// <summary>Выделенное расчётное сечение (x, м) — подсвечивается.</summary>
     public double? SelectedX { get; set; }
+    /// <summary>Выделенный в таблице элемент вала — участок [a; b], м (точка — a = b): подсвечивается на чертеже.</summary>
+    public (double a, double b)? Highlight { get; set; }
     /// <summary>Щелчок по валу или эпюре: координата x, м.</summary>
     public event Action<double>? Clicked;
 
@@ -81,6 +83,16 @@ public sealed class ShaftView : Control
         _axisY = above + maxD / 2 * _s;
 
         DrawShaft(ctx, shaft);
+        if (!PrintMode && Highlight is { } hl)
+        {
+            double r0 = maxD / 2 * _s + 14;
+            var sel = new SolidColorBrush(Color.FromArgb(50, C.Selection.R, C.Selection.G, C.Selection.B));
+            var pen = new Pen(new SolidColorBrush(C.Selection), 1.5);
+            double xa = X(Math.Min(hl.a, hl.b)), xb = X(Math.Max(hl.a, hl.b));
+            if (xb - xa < 3) { xa -= 2; xb += 2; }
+            var rect = new Rect(xa, _axisY - r0, xb - xa, 2 * r0);
+            ctx.DrawRectangle(sel, pen, rect);
+        }
 
         var r = _doc.Result;
         if (r is not null && shown.Count > 0)

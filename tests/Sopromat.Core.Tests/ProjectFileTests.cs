@@ -1,4 +1,5 @@
 using Sopromat.Core.Analysis;
+using Sopromat.Core.Model;
 using Sopromat.Core.Results;
 using Sopromat.Project;
 using Xunit;
@@ -69,5 +70,24 @@ public class ProjectFileTests
         Assert.Single(m.LoadCases);
         Assert.Empty(m.LoadCases[0].Loads);
         Assert.Equal(1.5, m.Design.SafetyFactor);
+    }
+
+    /// <summary>Копия модели совпадает с оригиналом во всех сохраняемых свойствах (ловит забытые при копировании поля).</summary>
+    [Fact]
+    public void Clone_PreservesEverySerializedProperty()
+    {
+        foreach (var create in Examples.All.Values)
+        {
+            var m = create();
+            m.Materials[0].ThermalExpansion = 1.1e-5;
+            m.Materials[0].ProportionalLimit = 200e6;
+            m.Sections[0].IMin = m.Sections[0].I / 3;
+            m.Design.SafetyFactor = 1.7;
+            m.Design.StabilitySafetyFactor = 2.5;
+            m.LoadCases[0].Loads.Add(new BarTemperatureLoad(m.Bars[0].Id, 25, -10));
+            m.LoadCases[0].Loads.Add(new SupportDisplacement(m.Supports[0].NodeId, 0, -0.002, 0));
+            m.LoadCases[0].SelfWeight = true;
+            Assert.Equal(ProjectFile.Serialize(m), ProjectFile.Serialize(m.Clone()));
+        }
     }
 }

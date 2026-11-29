@@ -338,7 +338,7 @@ public partial class MainWindow
     {
         if (st[WorkStep.Geometry].Mark == Mark.Todo)
             return new("Начните с геометрии: вкладка «Геометрия» → «Стержень» (клавиша B), затем щелчками задайте точки на сетке. " +
-                       "Точные координаты можно ввести в строке параметров над схемой.", WorkStep.Geometry);
+                       "Точные координаты можно ввести в строке параметров над схемой.\nВал машины — отдельный модуль: «Файл» → «Расчёт вала».", WorkStep.Geometry);
         if (st[WorkStep.Supports].Mark == Mark.Todo)
             return new("Дальше — опоры: выберите тип опоры и щёлкните по узлу.", WorkStep.Supports);
         if (st[WorkStep.Supports].Mark == Mark.Error)

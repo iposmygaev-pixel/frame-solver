@@ -210,6 +210,9 @@ public static class Icons
     /// <summary>Нагрузка на вал (силы и момент).</summary>
     public static readonly IconLayer[] ShaftLoad = { L("M2,15 H22 V19 H2 Z", Tone.Base), L("M11,2 H13 V9 H11 Z M7.5,9 H16.5 L12,14 Z", Tone.Load) };
 
+    /// <summary>Последние файлы.</summary>
+    public static readonly IconLayer[] Recent = { L(Mdi.FileOutline, Tone.Base), Badge("M12,2A10,10 0 1,0 22,12A10,10 0 0,0 12,2M16.2,16.2L11,13V7H12.5V12.2L17,14.9L16.2,16.2Z", Tone.Accent) };
+
     /// <summary>Справка.</summary>
     public static readonly IconLayer[] Help = { L(Mdi.HelpCircle, Tone.Accent) };
 }

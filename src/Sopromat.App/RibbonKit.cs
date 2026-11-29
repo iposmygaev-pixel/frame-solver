@@ -62,6 +62,33 @@ internal static class RibbonKit
         return $"{text} ({shortcut})";
     }
 
+    /// <summary>
+    /// Кнопка «Последние»: при нажатии — список последних файлов (схемы и валы); выбор вызывает open(путь).
+    /// </summary>
+    public static Button Recent(Action<string> open)
+    {
+        var b = new Button { Content = ButtonContent("Последние", Icons.Recent), Classes = { "ribbon" } };
+        ToolTip.SetTip(b, "Последние открытые и сохранённые файлы");
+        var menu = new MenuFlyout();
+        b.Flyout = menu;
+        menu.Opening += (_, _) =>
+        {
+            var items = RecentFiles.Items.Select(path =>
+            {
+                var mi = new MenuItem { Header = $"{Path.GetFileName(path)}   —   {Path.GetDirectoryName(path)}" };
+                mi.Click += (_, _) =>
+                {
+                    if (File.Exists(path)) open(path);
+                    else RecentFiles.Remove(path);
+                };
+                return (object)mi;
+            }).ToList();
+            if (items.Count == 0) items.Add(new MenuItem { Header = "(список пуст)", IsEnabled = false });
+            menu.ItemsSource = items;
+        };
+        return b;
+    }
+
     public static Button Large(string text, IconLayer[] icon, Action action, string? shortcut = null, string? tip = null)
     {
         var b = new Button { Content = ButtonContent(text, icon), Classes = { "ribbon" } };

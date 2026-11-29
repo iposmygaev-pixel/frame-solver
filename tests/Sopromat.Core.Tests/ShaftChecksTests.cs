@@ -135,3 +135,45 @@ public class ShaftChecksTests
         Assert.Equal(3000 * 0.01 * 0.04 / (3 * 2e11 * i * 0.3), gear.F, 9);
     }
 }
+
+public class ShaftRegressionTests
+{
+    [Fact]
+    public void MaterialWithoutDensity_DoesNotBreakAnalysis()
+    {
+        var s = Sopromat.Project.ShaftFile.GearboxShaft();
+        s.Material.Density = 0;
+        foreach (var l in s.Loads) l.Mass = 0;
+        var r = ShaftAnalysis.Run(s);
+        Assert.Null(r.Stiffness!.CriticalSpeed);
+        s.Loads[1].Mass = 12;                                     // только масса колеса — частота считается
+        Assert.NotNull(ShaftAnalysis.Run(s).Stiffness!.CriticalSpeed);
+    }
+
+    [Fact]
+    public void CylindricalRollerUnderAxialForce_FailsCheck()
+    {
+        var s = Sopromat.Project.ShaftFile.GearboxShaft();
+        s.Bearings[1].Kind = BearingKind.CylindricalRoller;      // осевая опора B
+        var r = ShaftAnalysis.Run(s);
+        Assert.False(r.Bearings[1].AxialOk);
+        Assert.False(r.BearingsOk);
+    }
+
+    [Fact]
+    public void ShaftClone_PreservesEverything()
+    {
+        var s = Sopromat.Project.ShaftFile.GearboxShaft();
+        s.Design = s.Design with { Hardening = 1.4, SigmaMinus1 = 300e6, FitFriction = 0.12 };
+        s.Joints[0] = s.Joints[0] with { KeyHeight = 0.009, Teeth = 0 };
+        Assert.Equal(Sopromat.Project.ShaftFile.Serialize(s), Sopromat.Project.ShaftFile.Serialize(s.Clone()));
+    }
+
+    [Fact]
+    public void HubSmallerThanShaft_IsInputError()
+    {
+        var s = Sopromat.Project.ShaftFile.GearboxShaft();
+        s.Joints[2] = s.Joints[2] with { HubDiameter = 0.05 };
+        Assert.Throws<Sopromat.Core.Analysis.ModelValidationException>(() => ShaftAnalysis.Run(s));
+    }
+}

@@ -130,6 +130,10 @@ public static class ShaftAnalysis
             e.Add($"Опора в x = {b.X * 1e3:0.#} мм — вне вала.");
         if (shaft.Bearings.GroupBy(b => Math.Round(b.X, 9)).Any(g => g.Count() > 1)) e.Add("Две опоры в одном сечении.");
         if (shaft.Bearings.Count(b => b.Axial) > 1) e.Add("Осевую силу воспринимает только одна опора — отметьте одну.");
+        foreach (var l in shaft.Loads.Where(l => l.Mass < 0 || l.Module < 0))
+            e.Add($"Нагрузка в x = {l.X * 1e3:0.#} мм: масса и модуль не могут быть отрицательными.");
+        foreach (var b in shaft.Bearings.Where(b => b.C < 0 || b.C0 < 0))
+            e.Add($"Опора в x = {b.X * 1e3:0.#} мм: грузоподъёмность не может быть отрицательной.");
         foreach (var l in shaft.Loads.Where(l => l.X < -Tol || l.X > length + Tol))
             e.Add($"Нагрузка в x = {l.X * 1e3:0.#} мм — вне вала.");
         foreach (var j in shaft.Joints)
@@ -145,6 +149,10 @@ public static class ShaftAnalysis
                     e.Add($"{JointName(j.Kind)} в x = {j.Start * 1e3:0.#} мм: глубина {j.Depth * 1e3:0.#} мм слишком велика для ⌀{d * 1e3:0.#}.");
                 if (j.Kind == JointKind.Keyway && j.Width >= d)
                     e.Add($"Шпоночный паз в x = {j.Start * 1e3:0.#} мм шире вала.");
+                if (j.Kind == JointKind.PressFit && j.HubDiameter > 0 && j.HubDiameter <= d)
+                    e.Add($"Посадка в x = {j.Start * 1e3:0.#} мм: наружный диаметр ступицы ⌀{j.HubDiameter * 1e3:0.#} должен быть больше вала ⌀{d * 1e3:0.#}.");
+                if (j.Kind is JointKind.Keyway && j.KeyHeight > 0 && j.KeyHeight <= j.Depth)
+                    e.Add($"Шпонка в x = {j.Start * 1e3:0.#} мм: высота h должна быть больше глубины паза t1.");
             }
         }
         double tSum = shaft.Loads.Sum(l => l.T), tMax = shaft.Loads.Select(l => Math.Abs(l.T)).DefaultIfEmpty(0).Max();
@@ -261,16 +269,22 @@ public static class ShaftAnalysis
         var checkedSections = sections.Select(s => Check(s, shaft, s1, t1)).ToList();
 
         // Прогиб от собственного веса и масс деталей — для критической частоты (метод Рэлея).
-        var gravity = PlaneModel(shaft, points, axial, l => (0, -l.Mass * StaticAnalysis.Gravity, 0));
-        gravity.LoadCases[0].SelfWeight = true;
-        var rg = StaticAnalysis.Run(gravity).LoadCases[0];
-        var curve = new List<(double x, double y)>();
-        for (int b = 0; b + 1 < points.Count; b++)
+        // Без плотности материала собственный вес не задать — частота считается только по массам деталей (если они есть).
+        double? critical = null;
+        bool hasDensity = shaft.Material.Density > 0;
+        if (hasDensity || shaft.Loads.Any(l => l.Mass > 0))
         {
-            var bar = rg.Bars[b + 1];
-            for (int k = 0; k <= 12; k++) curve.Add((points[b] + bar.Length * k / 12, bar.Evaluate(Quantity.Deflection, bar.Length * k / 12)));
+            var gravity = PlaneModel(shaft, points, axial, l => (0, -l.Mass * StaticAnalysis.Gravity, 0));
+            gravity.LoadCases[0].SelfWeight = hasDensity;
+            var rg = StaticAnalysis.Run(gravity).LoadCases[0];
+            var curve = new List<(double x, double y)>();
+            for (int b = 0; b + 1 < points.Count; b++)
+            {
+                var bar = rg.Bars[b + 1];
+                for (int k = 0; k <= 12; k++) curve.Add((points[b] + bar.Length * k / 12, bar.Evaluate(Quantity.Deflection, bar.Length * k / 12)));
+            }
+            critical = ShaftChecks.CriticalSpeed(shaft, curve);
         }
-        double? critical = ShaftChecks.CriticalSpeed(shaft, curve);
         if (shaft.Design.Speed <= 0) warnings.Add("Не задана частота вращения — ресурс подшипников в часах и запас по резонансу не проверяются.");
 
         return new ShaftResult

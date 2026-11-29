@@ -102,4 +102,49 @@ public class ShaftUiTests
         Assert.Equal(5, doc.Result!.Sections.Select(s => s.Kind).Distinct().Count());
         Shot(w, "shaft-new");
     }
+
+    [AvaloniaFact]
+    public void ClickOnDrawing_SelectsElementOfCurrentTab_AndHighlightsIt()
+    {
+        var w = new ShaftWindow(ShaftFile.GearboxShaft()) { Width = 1400, Height = 900 };
+        w.Show();
+        Dispatcher.UIThread.RunJobs();
+        var shaft = w.Document.Shaft;
+        double x = shaft.StepStart(3) + 0.01;                 // ступень 4 (⌀62)
+
+        w.Tables.SelectedIndex = 0;
+        w.SelectAtForTest(x);
+        Assert.Equal(3, ((StepRow)w.StepsGrid.SelectedItem!).Index);
+        Assert.Equal(shaft.StepStart(3), w.View.Highlight!.Value.a, 9);
+        Shot(w, "shaft-step-highlight");
+
+        w.Tables.SelectedIndex = 5;                            // результаты — ближайшее расчётное сечение
+        w.SelectAtForTest(x);
+        Assert.NotNull(w.ChecksGrid.SelectedItem);
+        Assert.Null(w.View.Highlight);
+    }
+
+    [Fact]
+    public void RecentFiles_KeepsOrderAndLimit()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "sopromat-recent-" + Guid.NewGuid());
+        var old = RecentFiles.StorePath;
+        RecentFiles.StorePath = Path.Combine(dir, "recent.json");
+        RecentFiles.Reload();
+        try
+        {
+            for (int i = 0; i < 10; i++) RecentFiles.Add(Path.Combine(dir, $"f{i}.sopromat.json"));
+            RecentFiles.Add(Path.Combine(dir, "f5.sopromat.json"));
+            RecentFiles.Reload();                              // перечитать с диска
+            Assert.Equal(8, RecentFiles.Items.Count);
+            Assert.EndsWith("f5.sopromat.json", RecentFiles.Items[0]);
+            Assert.EndsWith("f9.sopromat.json", RecentFiles.Items[1]);
+        }
+        finally
+        {
+            RecentFiles.StorePath = old;
+            RecentFiles.Reload();
+            if (Directory.Exists(dir)) Directory.Delete(dir, true);
+        }
+    }
 }

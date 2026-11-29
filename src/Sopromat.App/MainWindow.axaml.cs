@@ -117,13 +117,14 @@ public partial class MainWindow : Window
         // Файл вала открывается в модуле «Вал».
         if (path.EndsWith(ShaftFile.Extension, StringComparison.OrdinalIgnoreCase))
         {
-            try { new Shafts.ShaftWindow(ShaftFile.Load(path), Path.GetFullPath(path)).Show(); }
+            try { new Shafts.ShaftWindow(ShaftFile.Load(path), Path.GetFullPath(path)).Show(); RecentFiles.Add(path); }
             catch (Exception ex) when (ex is ProjectFormatException or IOException or UnauthorizedAccessException) { ShowMessage(ex.Message, error: true); }
             return;
         }
         try
         {
             _doc.Open(path);
+            RecentFiles.Add(path);
             Scheme.FitAll();
         }
         catch (Exception ex) when (ex is ProjectFormatException or IOException or UnauthorizedAccessException)

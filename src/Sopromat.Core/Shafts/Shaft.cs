@@ -18,6 +18,13 @@ public sealed class Shaft
     public List<ShaftLoad> Loads { get; set; } = new();
     public ShaftDesign Design { get; set; } = new();
 
+    private static Material CloneMaterial(Material m)
+    {
+        var c = m.Clone();
+        c.Id = m.Id;
+        return c;
+    }
+
     /// <summary>Длина вала, м.</summary>
     [JsonIgnore] public double Length => Steps.Sum(s => s.Length);
 
@@ -41,7 +48,7 @@ public sealed class Shaft
 
     public Shaft Clone() => new()
     {
-        Name = Name, Material = Material.Clone(), Design = Design with { },
+        Name = Name, Material = CloneMaterial(Material), Design = Design with { },
         Steps = Steps.Select(s => s with { }).ToList(),
         Joints = Joints.Select(j => j with { }).ToList(),
         Bearings = Bearings.Select(b => b with { }).ToList(),

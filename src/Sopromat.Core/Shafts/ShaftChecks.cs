@@ -48,7 +48,9 @@ public sealed record ShaftBearingCheck
     public double Slope { get; init; }
     public double AllowableSlope { get; init; }
     public string Note { get; init; } = "";
-    public bool LifeOk => double.IsNaN(Lh) || Lh >= RequiredLh;
+    /// <summary>Подшипник воспринимает приходящуюся на него осевую силу (цилиндрический роликовый — нет).</summary>
+    public bool AxialOk { get; init; } = true;
+    public bool LifeOk => AxialOk && (double.IsNaN(Lh) || Lh >= RequiredLh);
     public bool SlopeOk => Slope <= AllowableSlope;
 }
 
@@ -178,6 +180,7 @@ internal static class ShaftChecks
                 if (fa > 0 && b.C0 <= 0) notes.Add("для осевой силы задайте C0");
             }
             else if (fa > 1) notes.Add("цилиндрический роликоподшипник не воспринимает осевую силу — сделайте осевой другую опору");
+            bool axialOk = !(b.Kind == BearingKind.CylindricalRoller && fa > 1);
             double p = (x * fr + y * fa) * d0.BearingLoadFactor;
             double exp = b.Kind == BearingKind.BallRadial ? 3 : 10.0 / 3;
             double l10 = b.C > 0 && p > 0 ? Math.Pow(b.C / p, exp) : b.C > 0 ? double.PositiveInfinity : double.NaN;
@@ -187,7 +190,7 @@ internal static class ShaftChecks
             return new ShaftBearingCheck
             {
                 Index = r.Index, Name = name, Kind = b.Kind, Fr = fr, Fa = fa, E = e, X = x, Y = y, P = p, C = b.C,
-                L10 = l10, Lh = lh, RequiredLh = d0.RequiredLife, Slope = r.Slope, AllowableSlope = ShaftStandards.AllowableSlope(b.Kind),
+                L10 = l10, Lh = lh, RequiredLh = d0.RequiredLife, AxialOk = axialOk, Slope = r.Slope, AllowableSlope = ShaftStandards.AllowableSlope(b.Kind),
                 Note = string.Join("; ", notes),
             };
         }).ToList();
@@ -232,7 +235,8 @@ internal static class ShaftChecks
     /// </summary>
     public static double? CriticalSpeed(Shaft s, IReadOnlyList<(double x, double y)> gravityDeflection)
     {
-        if (!(s.Material.Density > 0) || gravityDeflection.Count < 2) return null;
+        if (gravityDeflection.Count < 2) return null;
+        double rho = Math.Max(s.Material.Density, 0);   // без плотности — только массы деталей
         double num = 0, den = 0;
         for (int i = 0; i + 1 < gravityDeflection.Count; i++)
         {
@@ -240,7 +244,7 @@ internal static class ShaftChecks
             double dx = x1 - x0;
             if (dx <= 0) continue;
             var st = s.Steps[s.StepAt(Math.Min((x0 + x1) / 2, s.Length - 1e-12))];
-            double m = s.Material.Density * Math.PI * (st.Diameter * st.Diameter - st.Bore * st.Bore) / 4 * dx;
+            double m = rho * Math.PI * (st.Diameter * st.Diameter - st.Bore * st.Bore) / 4 * dx;
             double y = Math.Abs(y0 + y1) / 2;
             num += m * y; den += m * y * y;
         }

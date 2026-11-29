@@ -141,6 +141,7 @@ public partial class MainWindow
         try
         {
             _doc.Save(path);
+            RecentFiles.Add(path);
             ShowMessage($"Сохранено: {path}");
             return true;
         }
@@ -195,6 +196,13 @@ public partial class MainWindow
         {
             ShowMessage($"Не удалось записать CSV: {ex.Message}", error: true);
         }
+    }
+
+    /// <summary>Последний файл: вал — в модуле «Вал», схема — здесь (с вопросом о несохранённых изменениях).</summary>
+    private async Task OpenRecent(string path)
+    {
+        if (!path.EndsWith(ShaftFile.Extension, StringComparison.OrdinalIgnoreCase) && !await ConfirmDiscard()) return;
+        OpenFile(path);
     }
 
     /// <summary>Открыть модуль «Вал» в отдельном окне (с валом или пустым).</summary>
