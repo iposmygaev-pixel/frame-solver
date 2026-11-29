@@ -27,15 +27,29 @@ public partial class MainWindow
 {
     // ================= Инструменты и параметры =================
 
-    private void SetView(ResultView v)
+    /// <summary>Сменить вид схемы; вид результатов или проверки переводит к соответствующему шагу.</summary>
+    private void SetView(ResultView v, bool switchStep = true)
     {
+        if (switchStep && StepOfView(v) is { } step && step != _step && v != ResultView.None)
+        {
+            _stepView[step] = v;
+            ShowStep(step);
+            return;
+        }
         Scheme.View = v;
         SyncRibbon();
         Scheme.InvalidateVisual();
     }
 
-    private void SetTool(Tool tool)
+    /// <summary>Сменить инструмент; инструмент другого шага (например, «Опора») переводит к этому шагу.</summary>
+    private void SetTool(Tool tool, bool switchStep = true)
     {
+        if (switchStep && StepOfTool(tool) is { } step && step != _step)
+        {
+            _settings.Tool = tool;
+            ShowStep(step);
+            _settings.Tool = tool;
+        }
         _settings.Tool = tool;
         SyncRibbon();
         Scheme.CancelOperation();
@@ -45,11 +59,24 @@ public partial class MainWindow
     }
 
     /// <summary>Поля параметров для текущего инструмента.</summary>
+    private static string ToolName(Tool tool) => tool switch
+    {
+        Tool.Bar => "Стержень", Tool.Node => "Узел", Tool.Support => "Опора", Tool.Hinge => "Шарнир",
+        Tool.NodalLoad => "Сила в узле", Tool.PointLoad => "Сила на стержне",
+        Tool.DistributedLoad => "Распределённая нагрузка", Tool.Delete => "Удаление", _ => "Выбор",
+    };
+
     private void BuildParams()
     {
         var p = ParamsPanel.Children;
         p.Clear();
         var s = _settings;
+        if (s.Tool != Tool.Select)
+            p.Add(new TextBlock
+            {
+                Text = ToolName(s.Tool) + ":", FontWeight = FontWeight.SemiBold,
+                VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(4, 0, 6, 0),
+            });
         switch (s.Tool)
         {
             case Tool.Bar:

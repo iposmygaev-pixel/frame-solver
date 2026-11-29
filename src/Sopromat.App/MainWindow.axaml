@@ -14,9 +14,11 @@
     <!-- Контекст: активное загружение и параметры текущего инструмента -->
     <Border DockPanel.Dock="Top" Background="{StaticResource ParamsBackground}" BorderBrush="{StaticResource FrameBorder}" BorderThickness="0,0,0,1" Padding="4,3" MinHeight="34">
       <StackPanel Orientation="Horizontal">
-        <TextBlock Classes="label" Text="Загружение:" Margin="4,0,4,0" />
-        <ComboBox x:Name="CaseBox" Width="230" />
-        <Border Width="1" Background="{StaticResource SeparatorBrush}" Margin="10,2" />
+        <StackPanel x:Name="CaseRow" Orientation="Horizontal">
+          <TextBlock Classes="label" Text="Загружение:" Margin="4,0,4,0" />
+          <ComboBox x:Name="CaseBox" Width="230" />
+          <Border Width="1" Background="{StaticResource SeparatorBrush}" Margin="10,2" />
+        </StackPanel>
         <StackPanel x:Name="ParamsPanel" Orientation="Horizontal" />
       </StackPanel>
     </Border>
@@ -35,7 +37,7 @@
       <Grid Grid.Column="0" RowDefinitions="*,5,260" Background="{StaticResource PanelBackground}">
         <DockPanel Grid.Row="0">
           <Border DockPanel.Dock="Top" Classes="caption">
-            <TextBlock Text="Модель" />
+            <TextBlock Text="Ход работы" />
           </Border>
           <TreeView x:Name="ModelTree" />
         </DockPanel>
@@ -55,12 +57,8 @@
           <ed:SchemeView x:Name="Scheme" />
         </Border>
         <GridSplitter Grid.Row="1" ResizeDirection="Rows" Background="{StaticResource FrameBorder}" />
-        <DockPanel Grid.Row="2" Background="{StaticResource PanelBackground}">
-          <Border DockPanel.Dock="Top" Classes="caption">
-            <TextBlock x:Name="PanelTitle" />
-          </Border>
-          <ContentControl x:Name="TablePanel" Margin="3" />
-        </DockPanel>
+        <!-- Таблицы текущего шага: явные вкладки -->
+        <TabControl Grid.Row="2" x:Name="TableTabs" Classes="tables" Background="{StaticResource PanelBackground}" />
       </Grid>
     </Grid>
   </DockPanel>

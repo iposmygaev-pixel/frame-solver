@@ -129,19 +129,22 @@ public class UiTests
         var w = Open();
         w.Document.LoadModel(Examples.PortalFrame());
         var tabs = w.Ribbon.Items.OfType<Avalonia.Controls.TabItem>().ToList();
-        Assert.Equal(new[] { "Файл", "Главная", "Нагрузки", "Сечения", "Результаты", "Прочность", "Устойчивость", "Вид", "Справка" },
+        Assert.Equal(new[] { "Файл", "Геометрия", "Сечения", "Опоры", "Нагрузки", "Результаты", "Проверка", "Вид", "Справка" },
             tabs.Select(t => (string)t.Header!));
         for (int i = 0; i < tabs.Count; i++)
         {
             w.Ribbon.SelectedIndex = i;
             Dispatcher.UIThread.RunJobs();
             Assert.NotEmpty(((Avalonia.Controls.StackPanel)tabs[i].Content!).Children);
+            if (tabs[i].Tag is WorkStep step) Assert.Equal(step, w.CurrentStep);   // вкладка-шаг задаёт таблицы и вид
             Shot(w, $"ribbon-{i}-{tabs[i].Header}");
         }
 
         // Переключатели ленты отражают состояние, изменённое не из ленты (клавишей, деревом и т. п.)
         w.SelectTool(Tool.DistributedLoad);
-        var loadsTab = (Avalonia.Controls.StackPanel)tabs[2].Content!;
+        Assert.Equal(WorkStep.Loads, w.CurrentStep);                     // инструмент нагрузки открывает шаг «Нагрузки»
+        Assert.Same(tabs[4], w.Ribbon.SelectedItem);
+        var loadsTab = (Avalonia.Controls.StackPanel)tabs[4].Content!;
         var toggles = loadsTab.GetVisualDescendants().OfType<Avalonia.Controls.Primitives.ToggleButton>().ToList();
         Assert.Single(toggles, t => t.IsChecked == true);
     }
@@ -255,29 +258,45 @@ public class UiTests
     }
 
     [AvaloniaFact]
-    public void ModelTree_SelectsLoadCaseAndPanels()
+    public void Workflow_StepsOpenTheirTablesAndLoadCases()
     {
         var w = Open();
+        Assert.Equal(WorkStep.Geometry, w.CurrentStep);
+        Shot(w, "step-empty");
         w.Document.LoadModel(Examples.PortalFrame());
         Dispatcher.UIThread.RunJobs();
         var tree = w.ModelTree;
-        var loading = tree.Items.OfType<Avalonia.Controls.TreeViewItem>().Single(i => (string)i.Tag! == "loading");
-        var cases = loading.Items.OfType<Avalonia.Controls.TreeViewItem>().Single(i => (string)i.Tag! == "cases");
-        var wind = cases.Items.OfType<Avalonia.Controls.TreeViewItem>().Single(i => (string)i.Tag! == "case:2");
+        var loads = tree.Items.OfType<Avalonia.Controls.TreeViewItem>().Single(i => (string)i.Tag! == "step:Loads");
+        var wind = loads.Items.OfType<Avalonia.Controls.TreeViewItem>().Single(i => (string)i.Tag! == "case:2");
         Assert.Contains("Ветер", (string)wind.Header!);
 
         tree.SelectedItem = wind;
         Dispatcher.UIThread.RunJobs();
         Assert.Equal(2, w.Document.ActiveKey);
+        Assert.Equal(WorkStep.Loads, w.CurrentStep);
         Assert.Equal(MainWindow.PanelKey.Loads, w.CurrentPanel);
+        Assert.Equal(new[] { "loads", "cases", "combos" }, w.TableTabs.Items.OfType<Avalonia.Controls.TabItem>().Select(t => (string)t.Tag!));
 
-        // Щелчок по узлу на схеме открывает таблицу узлов
+        // Щелчок по узлу на схеме не перескакивает на другой шаг
         w.Document.Select(new Selection.NodeSel(2));
+        Assert.Equal(WorkStep.Loads, w.CurrentStep);
+
+        // Шаг «Геометрия»: узлы и стержни, выделенный узел подсвечен в таблице
+        var geometry = tree.Items.OfType<Avalonia.Controls.TreeViewItem>().Single(i => (string)i.Tag! == "step:Geometry");
+        tree.SelectedItem = geometry;
+        Dispatcher.UIThread.RunJobs();
         Assert.Equal(MainWindow.PanelKey.Nodes, w.CurrentPanel);
-        Shot(w, "tree-nodes");
+        Assert.Equal(ResultView.None, w.SchemeControl.View);
+        Shot(w, "step-geometry");
+
+        w.ShowPanel(MainWindow.PanelKey.Sections);
+        Assert.Equal(WorkStep.Sections, w.CurrentStep);
+        Assert.Equal(ResultView.Sections, w.SchemeControl.View);
+        Shot(w, "step-sections");
 
         w.ShowPanel(MainWindow.PanelKey.Strength);
-        Shot(w, "tree-strength");
+        Assert.Equal(WorkStep.Check, w.CurrentStep);
+        Shot(w, "step-check");
     }
 
     [AvaloniaFact]

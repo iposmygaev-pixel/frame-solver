@@ -308,9 +308,9 @@ public sealed partial class SchemeView
             : "Сочетание: " + (_doc.Model.Combinations.FirstOrDefault(c => c.Id == -ActiveKey)?.Name ?? "");
         if (ShowEnvelope && View is ResultView.N or ResultView.Q or ResultView.M) caseName = "Все загружения и сочетания";
         else if (ActiveLoadCase?.SelfWeight == true) caseName += "  + собственный вес";
-        var lines = new List<string> { caseName };
+        var lines = View == ResultView.Sections ? new List<string>() : new List<string> { caseName };
         if (View != ResultView.None && _legendExtra is not null) lines.Add(_legendExtra);
-        if (ShowReactions && result is not null) lines.Add($"Реакции — зелёным, {Units.F.Label} / {Units.Mo.Label}");
+        if (ShowReactions && result is not null && View != ResultView.Sections) lines.Add($"Реакции — зелёным, {Units.F.Label} / {Units.Mo.Label}");
         _legendExtra = null;
         double y = 6;
         foreach (var line in lines)
@@ -318,6 +318,18 @@ public sealed partial class SchemeView
             var ft = Measure(line, 12);
             ctx.FillRectangle(C.LabelBack, new Rect(6, y, ft.Width + 8, ft.Height + 2));
             ctx.DrawText(ft, new Point(10, y + 1));
+            y += ft.Height + 3;
+        }
+        if (View != ResultView.Sections) return;
+        // Легенда сечений: цвет — сечение — материал стержней — число стержней
+        foreach (var sec in _doc.Model.Sections)
+        {
+            int count = _doc.Model.Bars.Count(b => b.SectionId == sec.Id);
+            if (count == 0) continue;
+            var ft = Measure($"{sec.Id}. {sec.Name}  —  стержней: {count}", 12);
+            ctx.FillRectangle(C.LabelBack, new Rect(6, y, ft.Width + 30, ft.Height + 2));
+            ctx.FillRectangle(new SolidColorBrush(SectionColor(sec.Id)), new Rect(10, y + ft.Height / 2 - 2, 16, 5));
+            ctx.DrawText(ft, new Point(32, y + 1));
             y += ft.Height + 3;
         }
     }

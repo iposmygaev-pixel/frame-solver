@@ -46,7 +46,7 @@ public sealed partial class SchemeView
             var (a, b) = BarScreen(bar);
             if (!PrintMode && _doc.IsBarSelected(bar.Id)) ctx.DrawLine(SelPen, a, b);
             else if (hover is Selection.BarSel hbar && hbar.Id == bar.Id) ctx.DrawLine(HoverPen, a, b);
-            ctx.DrawLine(BarPen, a, b);
+            ctx.DrawLine(View == ResultView.Sections ? SectionPen(bar.SectionId) : BarPen, a, b);
         }
 
         if (result is not null && View == ResultView.Deformed) DrawDeformed(ctx, result);
@@ -76,8 +76,9 @@ public sealed partial class SchemeView
                 ctx.DrawText(label, new Point(r.X + 3, r.Y + 1));
             }
 
-        if (ShowLoads) DrawLoads(ctx);
-        if (result is not null && ShowReactions) DrawReactions(ctx, result);
+        // На виде «Сечения» — только конструкция, без нагрузок и реакций.
+        if (ShowLoads && View != ResultView.Sections) DrawLoads(ctx);
+        if (result is not null && ShowReactions && View != ResultView.Sections) DrawReactions(ctx, result);
 
         // Предпросмотр стержня и маркер привязки
         if (Settings.Tool is Tool.Bar or Tool.Node && _panStart is null)
@@ -105,6 +106,48 @@ public sealed partial class SchemeView
         }
 
         DrawLegend(ctx, result);
+        if (!PrintMode) DrawBanner(ctx);
+    }
+
+    // ================= Подсказка «что дальше» и раскраска по сечениям =================
+
+    /// <summary>Текст подсказки следующего шага (только на экране).</summary>
+    public string? Banner { get; set; }
+
+    private static readonly Color[] SectionColors =
+    {
+        Color.FromRgb(86, 156, 214), Color.FromRgb(214, 157, 86), Color.FromRgb(110, 180, 110), Color.FromRgb(190, 110, 190),
+        Color.FromRgb(200, 90, 90), Color.FromRgb(90, 190, 190), Color.FromRgb(190, 190, 90), Color.FromRgb(150, 150, 220),
+    };
+    private readonly Dictionary<int, IPen> _sectionPens = new();
+
+    private Color SectionColor(int sectionId)
+    {
+        int i = _doc is null ? 0 : _doc.Model.Sections.FindIndex(s => s.Id == sectionId);
+        return SectionColors[(i < 0 ? 0 : i) % SectionColors.Length];
+    }
+
+    private IPen SectionPen(int sectionId)
+    {
+        var c = SectionColor(sectionId);
+        int key = (int)c.ToUInt32();
+        if (!_sectionPens.TryGetValue(key, out var pen)) _sectionPens[key] = pen = new Pen(new SolidColorBrush(c), 4);
+        return pen;
+    }
+
+    private void DrawBanner(DrawingContext ctx)
+    {
+        if (string.IsNullOrEmpty(Banner) || _doc is null) return;
+        bool empty = _doc.Model.Nodes.Count == 0;
+        var ft = Measure(Banner, empty ? 15 : 12);
+        ft.MaxTextWidth = Math.Max(200, Math.Min(empty ? 560 : 900, Bounds.Width - 60));
+        if (empty) ft.TextAlignment = TextAlignment.Center;
+        double w = (empty ? ft.MaxTextWidth : ft.Width) + 24, h = ft.Height + 12;
+        var r = empty
+            ? new Rect((Bounds.Width - w) / 2, (Bounds.Height - h) / 2, w, h)
+            : new Rect((Bounds.Width - w) / 2, Bounds.Height - h - 10, w, h);
+        ctx.DrawRectangle(C.LabelBack, new Pen(new SolidColorBrush(C.Preview), 1), r);
+        ctx.DrawText(ft, new Point(r.X + 12, r.Y + 6));
     }
 
     private void DrawGrid(DrawingContext ctx)

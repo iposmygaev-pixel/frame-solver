@@ -21,9 +21,11 @@ public partial class MainWindow
 
     private void BuildRibbon()
     {
+        // Вкладки идут в порядке работы: геометрия → сечения → опоры → нагрузки → результаты → проверка.
+        // Каждая команда — ровно в одном месте; таблицы шага открываются внизу сами.
         Ribbon.ItemsSource = new[]
         {
-            Tab("Файл",
+            Tab("Файл", null,
                 Group("Проект",
                     Large("Новый", Icons.New, () => OnNew(null, new()), "Ctrl+N", "Новый проект"),
                     Large("Открыть", Icons.Open, () => OnOpen(null, new()), "Ctrl+O", "Открыть проект"),
@@ -34,13 +36,13 @@ public partial class MainWindow
                     Large("Рама", Icons.ExampleFrame, () => LoadExample("frame"), tip: "Пример: однопролётная рама"),
                     Large("Ферма", Icons.ExampleTruss, () => LoadExample("truss"), tip: "Пример: ферма с параллельными поясами"),
                     Large("Вал", Icons.ExampleShaft, () => LoadExample("shaft"), tip: "Пример: ступенчатый вал на двух подшипниках (мм, Н)")),
-                Group("Экспорт",
+                Group("Отчёт",
                     Large("Отчёт PDF", Icons.Report, () => _ = ExportPdf(), tip: "Отчёт: исходные данные, эпюры, результаты, прочность, устойчивость"),
                     Large("CSV", Icons.Export, () => _ = ExportCsv(), tip: "Экспорт всех результатов в CSV для Excel")),
                 Group("Программа",
                     Large("Выход", Icons.Exit, Close))),
 
-            Tab("Главная",
+            Tab("Геометрия", WorkStep.Geometry,
                 Group("Правка",
                     Large("Отменить", Icons.Undo, _doc.Undo, "Ctrl+Z"),
                     Large("Повторить", Icons.Redo, _doc.Redo, "Ctrl+Y"),
@@ -55,52 +57,48 @@ public partial class MainWindow
                     Large("Массив", Icons.ArrayCopy, ArrayCommand, tip: "Копии выделенного со сдвигом (пролёты, этажи)"),
                     Large("Зеркало", Icons.Mirror, MirrorCommand, tip: "Зеркальная копия выделенного"),
                     Large("Переместить", Icons.Move, MoveCommand, tip: "Переместить выделенные узлы")),
-                Group("Опоры",
-                    SupportButton("Неподвижная", Icons.SupportPinned, SupportKind.Pinned, "Шарнирно-неподвижная опора"),
-                    SupportButton("Подвижная", Icons.SupportRoller, SupportKind.Roller, "Шарнирно-подвижная опора"),
-                    SupportButton("Заделка", Icons.SupportFixed, SupportKind.Fixed, "Жёсткая заделка"),
-                    SupportButton("Скользящая", Icons.SupportSlider, SupportKind.Slider, "Скользящая заделка"),
-                    SupportButton("Снять", Icons.SupportRemove, SupportKind.None, "Снять опору с узла")),
                 Group("Вид",
                     Large("Показать всё", Icons.Fit, Scheme.FitAll, "Ctrl+F"))),
 
-            Tab("Нагрузки",
-                Group("Загружения",
-                    Large("Загружение", Icons.LoadCase, () => _doc.Edit(m => m.AddLoadCase($"Загружение {m.LoadCases.Count + 1}")), tip: "Новое загружение"),
-                    Large("Сочетание", Icons.Combination, AddCombination, tip: "Новое сочетание загружений"),
-                    Large("Таблица", Icons.Table, () => ShowPanel(PanelKey.Cases), tip: "Таблица загружений")),
-                Group("Нагрузки",
-                    ToolButton("В узле", Icons.NodalLoad, Tool.NodalLoad, "F", "Сосредоточенная сила или момент в узле"),
-                    ToolButton("На стержне", Icons.PointLoad, Tool.PointLoad, "P", "Сосредоточенная сила или момент на стержне"),
-                    ToolButton("Распределённая", Icons.DistributedLoad, Tool.DistributedLoad, "Q", "Распределённая нагрузка на стержень"),
-                    Toggle("Собств. вес", Icons.SelfWeight, () => _doc.ActiveLoadCase?.SelfWeight == true, v =>
-                    {
-                        if (_doc.ActiveLoadCase is { } lc) _doc.Edit(m => m.LoadCases.First(c => c.Id == lc.Id).SelfWeight = v);
-                        else ShowMessage("Собственный вес включается в загружении, а не в сочетании.", error: true);
-                    }, tip: "Собственный вес стержней (ρ·g·A) в текущем загружении"),
-                    Large("Таблица", Icons.Table, () => ShowPanel(PanelKey.Loads), tip: "Таблица нагрузок текущего загружения"))),
-
-            Tab("Сечения",
-                Group("Сечения",
+            Tab("Сечения", WorkStep.Sections,
+                Group("Новое сечение",
                     Large("Сортамент", Icons.Catalog, AddCatalogSection, tip: "Профиль из сортамента: двутавры, швеллеры, трубы"),
                     Large("Прямоугольник", Icons.Rectangle, () => AddShapeSection(ShapeKind.Rectangle), tip: "Прямоугольное сечение по размерам"),
                     Large("Круг", Icons.Circle, () => AddShapeSection(ShapeKind.Circle), tip: "Сплошной круг по диаметру"),
                     Large("Труба", Icons.Pipe, () => AddShapeSection(ShapeKind.Pipe), tip: "Круглая труба по диаметру и стенке"),
-                    Large("Профильная", Icons.RectTube, () => AddShapeSection(ShapeKind.RectTube), tip: "Прямоугольная (профильная) труба"),
-                    Large("Таблица", Icons.Table, () => ShowPanel(PanelKey.Sections), tip: "Таблица сечений")),
+                    Large("Профильная", Icons.RectTube, () => AddShapeSection(ShapeKind.RectTube), tip: "Прямоугольная (профильная) труба")),
                 Group("Материалы",
-                    Large("Справочник", Icons.Material, AddCatalogMaterial, tip: "Материал из справочника (σт, σв)"),
-                    Large("Таблица", Icons.Table, () => ShowPanel(PanelKey.Materials), tip: "Таблица материалов")),
-                Group("Подбор",
-                    Large("Подобрать", Icons.SelectProfile, SelectProfileForSection, tip: "Подобрать наименьший профиль для выбранного в таблице сечения"))),
+                    Large("Справочник", Icons.Material, AddCatalogMaterial, tip: "Материал из справочника (σт, σв)"))),
 
-            Tab("Результаты",
+            Tab("Опоры", WorkStep.Supports,
+                Group("Опора в узле",
+                    SupportButton("Неподвижная", Icons.SupportPinned, SupportKind.Pinned, "Шарнирно-неподвижная опора"),
+                    SupportButton("Подвижная", Icons.SupportRoller, SupportKind.Roller, "Шарнирно-подвижная опора"),
+                    SupportButton("Заделка", Icons.SupportFixed, SupportKind.Fixed, "Жёсткая заделка"),
+                    SupportButton("Скользящая", Icons.SupportSlider, SupportKind.Slider, "Скользящая заделка"),
+                    SupportButton("Снять", Icons.SupportRemove, SupportKind.None, "Снять опору с узла"))),
+
+            Tab("Нагрузки", WorkStep.Loads,
+                Group("Загружения",
+                    Large("Загружение", Icons.LoadCase, () => _doc.Edit(m => m.AddLoadCase($"Загружение {m.LoadCases.Count + 1}")), tip: "Новое загружение"),
+                    Large("Сочетание", Icons.Combination, AddCombination, tip: "Новое сочетание загружений"),
+                    Toggle("Собств. вес", Icons.SelfWeight, () => _doc.ActiveLoadCase?.SelfWeight == true, v =>
+                    {
+                        if (_doc.ActiveLoadCase is { } lc) _doc.Edit(m => m.LoadCases.First(c => c.Id == lc.Id).SelfWeight = v);
+                        else ShowMessage("Собственный вес включается в загружении, а не в сочетании.", error: true);
+                    }, tip: "Собственный вес стержней (ρ·g·A) в текущем загружении")),
+                Group("Нагрузки в текущее загружение",
+                    ToolButton("В узле", Icons.NodalLoad, Tool.NodalLoad, "F", "Сосредоточенная сила или момент в узле"),
+                    ToolButton("На стержне", Icons.PointLoad, Tool.PointLoad, "P", "Сосредоточенная сила или момент на стержне"),
+                    ToolButton("Распределённая", Icons.DistributedLoad, Tool.DistributedLoad, "Q", "Распределённая нагрузка на стержень"))),
+
+            Tab("Результаты", WorkStep.Results,
                 Group("Эпюры",
-                    ViewButton("Схема", Icons.Scheme, ResultView.None, "0", "Схема без эпюр"),
                     ViewButton("N", Icons.DiagramN, ResultView.N, "1", "Эпюра продольных сил N"),
                     ViewButton("Q", Icons.DiagramQ, ResultView.Q, "2", "Эпюра поперечных сил Q"),
                     ViewButton("M", Icons.DiagramM, ResultView.M, "3", "Эпюра изгибающих моментов M"),
-                    ViewButton("Деформации", Icons.Deformed, ResultView.Deformed, "4", "Деформированная схема")),
+                    ViewButton("Деформации", Icons.Deformed, ResultView.Deformed, "4", "Деформированная схема"),
+                    ViewButton("Без эпюр", Icons.Scheme, ResultView.None, "0", "Схема без эпюр")),
                 Group("Показ",
                     Toggle("Реакции", Icons.Reactions, () => Scheme.ShowReactions, v => Scheme.ShowReactions = v, tip: "Показывать реакции опор"),
                     Toggle("Нагрузки", Icons.Loads, () => Scheme.ShowLoads, v => Scheme.ShowLoads = v, tip: "Показывать нагрузки"),
@@ -108,50 +106,38 @@ public partial class MainWindow
                         tip: "Огибающая эпюр N, Q, M по всем загружениям и сочетаниям")),
                 Group("Масштаб эпюр",
                     Large("Крупнее", Icons.ZoomIn, () => ScaleDiagrams(1.4)),
-                    Large("Мельче", Icons.ZoomOut, () => ScaleDiagrams(1 / 1.4))),
-                Group("Таблицы",
-                    Large("Реакции", Icons.Table, () => ShowPanel(PanelKey.Reactions), tip: "Таблица реакций опор"),
-                    Large("Перемещения", Icons.Displacements, () => ShowPanel(PanelKey.Displacements), tip: "Таблица перемещений узлов"),
-                    Large("Усилия", Icons.Table, () => ShowPanel(PanelKey.Forces), tip: "Таблица усилий в стержнях")),
-                Group("Экспорт",
-                    Large("Отчёт PDF", Icons.Report, () => _ = ExportPdf(), tip: "Отчёт: исходные данные, эпюры, результаты, прочность, устойчивость"),
-                    Large("CSV", Icons.Export, () => _ = ExportCsv(), tip: "Экспорт всех результатов в CSV для Excel"))),
+                    Large("Мельче", Icons.ZoomOut, () => ScaleDiagrams(1 / 1.4)))),
 
-            Tab("Прочность",
-                Group("Проверка",
-                    ViewButton("σ/[σ]", Icons.Strength, ResultView.Stress, "5", "Коэффициент использования на схеме"),
-                    Large("Таблица", Icons.Table, () => ShowPanel(PanelKey.Strength), tip: "Таблица проверки прочности")),
-                Group("Подбор",
-                    Large("Подобрать", Icons.SelectProfile, SelectProfileForSection, tip: "Подобрать наименьший профиль для выбранного в таблице сечения")),
-                Group("Материалы",
-                    Large("Справочник", Icons.Material, AddCatalogMaterial, tip: "Материал из справочника (σт, σв)"))),
+            Tab("Проверка", WorkStep.Check,
+                Group("Прочность",
+                    ViewButton("σ/[σ]", Icons.Strength, ResultView.Stress, "5", "Коэффициент использования σmax/[σ] на схеме"),
+                    Large("Подобрать", Icons.SelectProfile, SelectProfileForSection, tip: "Подобрать наименьший профиль для сечения, выбранного в таблице «Прочность»")),
+                Group("Устойчивость",
+                    ViewButton("Форма", Icons.Buckling, ResultView.Buckling, "6", "Форма потери устойчивости рамы и λкр"))),
 
-            Tab("Устойчивость",
-                Group("Рама",
-                    ViewButton("Форма", Icons.Buckling, ResultView.Buckling, "6", "Форма потери устойчивости рамы и λкр"),
-                    Large("Таблица", Icons.Table, () => ShowPanel(PanelKey.Stability), tip: "Устойчивость рамы и сжатых стержней")),
-                Group("Параметры",
-                    Large("Запас [nу]", Icons.Signs, () => ShowPanel(PanelKey.Stability), tip: "Требуемый коэффициент запаса устойчивости и μ стержней — в таблице"))),
-
-            Tab("Вид",
+            Tab("Вид", null,
                 Group("Единицы",
                     Toggle("мм, Н", Icons.UnitsMm, () => _doc.Model.Units == UnitPreset.Mechanical,
                         _ => _doc.Edit(m => m.Units = UnitPreset.Mechanical), tip: "Машиностроение: мм, Н, Н·м, Н/мм, мм², мм⁴"),
                     Toggle("м, кН", Icons.UnitsM, () => _doc.Model.Units == UnitPreset.Structural,
                         _ => _doc.Edit(m => m.Units = UnitPreset.Structural), tip: "Строительство: м, кН, кН·м, кН/м, см², см⁴")),
-                Group("Схема",
-                    Large("Показать всё", Icons.Fit, Scheme.FitAll, "Ctrl+F")),
                 Group("Подписи и сетка",
                     Toggle("Узлы", Icons.NodeIds, () => Scheme.ShowNodeIds, v => Scheme.ShowNodeIds = v, tip: "Номера узлов"),
                     Toggle("Стержни", Icons.BarIds, () => Scheme.ShowBarIds, v => Scheme.ShowBarIds = v, tip: "Номера стержней"),
-                    Toggle("Сетка", Icons.Grid, () => Scheme.ShowGrid, v => Scheme.ShowGrid = v))),
+                    Toggle("Сетка", Icons.Grid, () => Scheme.ShowGrid, v => Scheme.ShowGrid = v)),
+                Group("Схема",
+                    Large("Показать всё", Icons.Fit, Scheme.FitAll, "Ctrl+F"))),
 
-            Tab("Справка",
+            Tab("Справка", null,
                 Group("Справка",
+                    Large("Порядок работы", Icons.Help, () => OnHelpWorkflow(null, new()), "F1", "Как построить и рассчитать схему: шаг за шагом"),
                     Large("Знаки", Icons.Signs, () => OnHelpSigns(null, new()), tip: "Правила знаков и единицы"),
                     Large("Клавиши", Icons.Keyboard, () => OnHelpKeys(null, new()), tip: "Горячие клавиши"))),
         };
-        Ribbon.SelectedIndex = 1;   // «Главная»
+        Ribbon.SelectionChanged += (_, _) =>
+        {
+            if (!_updating && Ribbon.SelectedItem is TabItem { Tag: WorkStep step } && step != _step) ShowStep(step);
+        };
     }
 
     /// <summary>Обновить нажатое состояние переключателей (инструмент, вид, показ).</summary>
@@ -168,11 +154,12 @@ public partial class MainWindow
 
     // ---------- Построители элементов ленты ----------
 
-    private static TabItem Tab(string header, params Control[] groups)
+    /// <summary>Вкладка ленты; <paramref name="step"/> — шаг работы, который она открывает (таблицы и вид).</summary>
+    private static TabItem Tab(string header, WorkStep? step, params Control[] groups)
     {
         var panel = new StackPanel { Orientation = Orientation.Horizontal };
         foreach (var g in groups) panel.Children.Add(g);
-        return new TabItem { Header = header, Content = panel };
+        return new TabItem { Header = header, Content = panel, Tag = step };
     }
 
     private static Control Group(string caption, params Control[] items)

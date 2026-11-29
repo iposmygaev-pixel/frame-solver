@@ -45,7 +45,7 @@ public partial class MainWindow
             .Text("μ", nameof(BarRow.Mu), width: 50);
         Register(_barsGrid, rows => _doc.Edit(m => { foreach (BarRow r in rows) m.DeleteBar(r.Id); }));
 
-        var supportsGrid = GridFactory.Grid(_supports).Text("Узел", nameof(SupportRow.Node), true, 54)
+        var supportsGrid = _supportsGrid = GridFactory.Grid(_supports).Text("Узел", nameof(SupportRow.Node), true, 54)
             .Combo("Тип", nameof(SupportRow.Kind), () => SupportRow.Kinds, 170)
             .Check("X", nameof(SupportRow.FixX), 36).Check("Y", nameof(SupportRow.FixY), 36).Check("φ", nameof(SupportRow.FixRz), 36)
             .Text("Угол, °", nameof(SupportRow.Angle), width: 60)
@@ -493,18 +493,23 @@ public partial class MainWindow
         _updating = true;
         try
         {
+            // Таблица меняется только внутри текущего шага: щелчок по схеме не перебрасывает в другой раздел.
+            void Open(string key) { if (_tableTabs.TryGetValue(key, out var tab)) TableTabs.SelectedItem = tab; }
             switch (_doc.Selected)
             {
-                case Selection.NodeSel n:
-                    ShowPanel(PanelKey.Nodes);
+                case Selection.NodeSel n when _tableTabs.ContainsKey(PanelKey.Nodes):
+                    Open(PanelKey.Nodes);
                     SelectRow(_nodesGrid, _nodes.FirstOrDefault(r => r.Id == n.Id));
                     break;
-                case Selection.BarSel b:
-                    ShowPanel(PanelKey.Bars);
+                case Selection.NodeSel n when _tableTabs.ContainsKey(PanelKey.Supports):
+                    SelectRow(_supportsGrid, _supports.FirstOrDefault(r => r.Node == n.Id));
+                    break;
+                case Selection.BarSel b when _tableTabs.ContainsKey(PanelKey.Bars):
+                    Open(PanelKey.Bars);
                     SelectRow(_barsGrid, _bars.FirstOrDefault(r => r.Id == b.Id));
                     break;
-                case Selection.LoadSel l:
-                    ShowPanel(PanelKey.Loads);
+                case Selection.LoadSel l when _tableTabs.ContainsKey(PanelKey.Loads):
+                    Open(PanelKey.Loads);
                     SelectRow(_nodalGrid, _nodalLoads.FirstOrDefault(r => r.Index == l.Index));
                     SelectRow(_pointGrid, _pointLoads.FirstOrDefault(r => r.Index == l.Index));
                     SelectRow(_distGrid, _distLoads.FirstOrDefault(r => r.Index == l.Index));

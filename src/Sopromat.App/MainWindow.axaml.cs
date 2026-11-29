@@ -50,6 +50,7 @@ public partial class MainWindow : Window
     private TextBlock _stabilitySummary = null!;
     private TextBox _stabilityFactorBox = null!;
     private DataGrid _sectionsGrid = null!;
+    private DataGrid _supportsGrid = null!;
     private TextBlock _strengthSummary = null!;
     private TextBox _safetyBox = null!;
 
@@ -57,10 +58,6 @@ public partial class MainWindow : Window
     private DataGrid _nodesGrid = null!, _barsGrid = null!, _nodalGrid = null!, _pointGrid = null!, _distGrid = null!;
     // Панели таблиц (нижняя часть рабочей области), выбираются деревом модели.
     private readonly Dictionary<string, (string title, Control content)> _panels = new();
-    private readonly Dictionary<string, TreeViewItem> _treeItems = new();
-    private TreeViewItem _casesNode = null!, _combosNode = null!;
-    private string _panelKey = PanelKey.Nodes;
-    private static readonly HashSet<string> ResultPanels = new() { PanelKey.Reactions, PanelKey.Displacements, PanelKey.Forces, PanelKey.Strength };
     private TextBlock _loadsCaption = null!;
 
     private sealed record CaseItem(int Key, string Text)
@@ -92,10 +89,9 @@ public partial class MainWindow : Window
         _doc.SelectionChanged += SyncSelectionToTables;
         _doc.SelectionChanged += RefreshProperties;
 
-        SetView(ResultView.M);
         SetTool(Tool.Select);
         RefreshAll();
-        ShowPanel(PanelKey.Nodes);
+        ShowStep(WorkStep.Geometry);
     }
 
     /// <summary>Модификатор команд: Ctrl на Windows/Linux, ⌘ (Cmd) на macOS.</summary>
@@ -109,8 +105,6 @@ public partial class MainWindow : Window
     internal void SelectTool(Tool tool) => SetTool(tool);
     internal void SelectView(ResultView view) => SetView(view);
     internal DataGrid NodesGrid => _nodesGrid;
-    internal void ShowNodesTable() => ShowPanel(PanelKey.Nodes);
-    internal string CurrentPanel => _panelKey;
 
     public void OpenFile(string path)
     {
@@ -161,8 +155,7 @@ public partial class MainWindow : Window
             RefreshStability();
             RefreshProperties();
             SyncRibbon();
-            UpdateTree();
-            UpdatePanelTitle();
+            UpdateWorkflow();
 
             if (_doc.IsCalculating)
             {

@@ -77,6 +77,16 @@
       <Setter Property="MinHeight" Value="28" />
       <Setter Property="Padding" Value="14,2" />
     </Style>
+    <!-- Вкладки таблиц внизу -->
+    <Style Selector="TabControl.tables">
+      <Setter Property="Padding" Value="3,2,3,3" />
+    </Style>
+    <Style Selector="TabControl.tables TabItem">
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="MinHeight" Value="26" />
+      <Setter Property="Padding" Value="12,1" />
+    </Style>
+
     <Style Selector="Border.ribbon-group">
       <Setter Property="BorderBrush" Value="#4A5059" />
       <Setter Property="BorderThickness" Value="0,0,1,0" />
