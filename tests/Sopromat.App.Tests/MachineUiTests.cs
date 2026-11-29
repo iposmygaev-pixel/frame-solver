@@ -41,8 +41,18 @@ public class MachineUiTests
         Dispatcher.UIThread.RunJobs();
         Assert.NotNull(w.GearResult);
         Assert.True(w.GearResult!.Designed && w.GearResult.Ok);
-        Assert.Equal(160, w.GearResult.Aw, 9);                 // T1 = 120 Н·м, u = 4, HB 280/250, прямозубая
+        Assert.Equal(200, w.GearResult.Aw, 9);                 // T1 = 120 Н·м, u = 4, HB 280/250, прямозубая
         Shot(w, "machine-gears");
+
+        w.Tabs.SelectedIndex = 4;
+        Dispatcher.UIThread.RunJobs();
+        Assert.True(w.BevelResult is { Ok: true, Designed: true });
+        Shot(w, "machine-bevel");
+
+        w.Tabs.SelectedIndex = 5;
+        Dispatcher.UIThread.RunJobs();
+        Assert.True(w.WormResult is { Ok: true, Designed: true });
+        Shot(w, "machine-worm");
 
         // Неверный ввод — сообщение, а не падение.
         w.BoltRows[0].X1 = "abc";

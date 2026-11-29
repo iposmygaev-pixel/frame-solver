@@ -64,7 +64,8 @@ public class GearTests
         Assert.Equal(2000 * 120 / 50.0, r.Ft, 9);
         Assert.Equal(r.Ft * Math.Tan(20 * Math.PI / 180), r.Fr, 9);
         Assert.Equal(0, r.Fa, 9);
-        Assert.Equal(1.88 - 3.2 * (1 / 20.0 + 1 / 80.0), r.EpsAlpha, 9);
+        Assert.Equal(1.88 - 3.2 * (1 / 20.0 + 1 / 80.0), r.EpsAlpha, 1);   // точная формула близка к приближённой
+        Assert.Equal(20, r.AlphaTw, 9);
         Assert.Equal(4, r.U, 9);
     }
 
@@ -143,4 +144,59 @@ public class GearTests
     [Theory]
     [InlineData(3.0, false, 8)] [InlineData(8.0, false, 7)] [InlineData(12.0, false, 6)] [InlineData(12.0, true, 7)]
     public void Accuracy_BySpeed(double v, bool helical, int expected) => Assert.Equal(expected, Gears.Accuracy(v, helical));
+
+    [Fact]
+    public void ZH_IsIsoValueForStandardGear()
+    {
+        // σH ∝ ZH: прямозубая без смещения, α = 20° — ZH = √(4/sin 40°) = 2.495.
+        var r = Gears.Run(Typical() with { Module = 2.5, Z1 = 20, Z2 = 80, Width = 40 });
+        double kh = r.KHv * r.KHbeta * r.KHalpha;
+        double zeps = Math.Sqrt((4 - r.EpsAlpha) / 3);
+        double zh = r.SigmaH / (190 * zeps * Math.Sqrt(r.Ft * kh * 5 / (40 * r.D1 * 4)));
+        Assert.Equal(2.495, zh, 3);
+    }
+
+    [Fact]
+    public void Inv_RoundTrips()
+    {
+        foreach (double deg in new[] { 15.0, 20, 22.5, 27 })
+            Assert.Equal(deg * Math.PI / 180, Gears.InvInverse(Gears.Inv(deg * Math.PI / 180)), 12);
+    }
+
+    [Fact]
+    public void Shift_IncreasesCentreDistance()
+    {
+        // xΣ = 0.5, z 20/80, m 2.5: inv αw = inv 20° + 2·0.5·tg 20°/100 → αw ≈ 21.3°, aw > 125.
+        var r = Gears.Run(Typical() with { Module = 2.5, Z1 = 20, Z2 = 80, Width = 40, X1 = 0.3, X2 = 0.2 });
+        double alphaW = Gears.InvInverse(Gears.Inv(20 * Math.PI / 180) + 2 * 0.5 * Math.Tan(20 * Math.PI / 180) / 100);
+        Assert.Equal(125 * Math.Cos(20 * Math.PI / 180) / Math.Cos(alphaW), r.Aw, 9);
+        Assert.True(r.AlphaTw > 21);
+        Assert.True(r.Da1 > 55);                                   // вершины — дальше от оси
+    }
+
+    [Fact]
+    public void PositiveShift_StrengthensPinionTooth()
+    {
+        var a = Gears.Run(Typical() with { Module = 2.5, Z1 = 20, Z2 = 80, Width = 40 });
+        var b = Gears.Run(Typical() with { Module = 2.5, Z1 = 20, Z2 = 80, Width = 40, X1 = 0.5, X2 = -0.5 });
+        Assert.True(b.YFS1 < a.YFS1);
+        Assert.Equal(a.Aw, b.Aw, 9);                               // равносмещённая — aw прежнее
+    }
+
+    [Fact]
+    public void SmallPinionWithoutShift_WarnsUndercut()
+    {
+        var r = Gears.Run(Typical() with { Module = 2.5, Z1 = 13, Z2 = 52, Width = 40 });
+        Assert.Contains(r.Notes, n => n.Contains("подрезание"));
+        var ok = Gears.Run(Typical() with { Module = 2.5, Z1 = 13, Z2 = 52, Width = 40, X1 = 0.3, X2 = -0.3 });
+        Assert.DoesNotContain(ok.Notes, n => n.Contains("подрезание"));
+    }
+
+    [Fact]
+    public void SpurDesign_UsesShiftForStandardCentreDistance()
+    {
+        var r = Gears.Run(Typical() with { T1 = 30 });
+        Assert.Contains(r.Aw, Gears.CentreDistances);
+        Assert.Equal(r.Aw, (r.D1 + r.D2) / 2 * Math.Cos(20 * Math.PI / 180) / Math.Cos(r.AlphaTw * Math.PI / 180), 6);
+    }
 }

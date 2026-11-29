@@ -35,10 +35,12 @@ public sealed partial class MachineWindow
         var z1 = Field(p, "Проверка: z1", "20");
         var z2 = Field(p, "Проверка: z2", "80");
         var b = Field(p, "Проверка: ширина колеса b2", "40", "мм");
+        var x1 = Field(p, "Проверка: смещение x1", "0", "шестерня; против подрезания при z1 < 17");
+        var x2 = Field(p, "Проверка: смещение x2", "0", "колесо; x1 + x2 ≠ 0 меняет aw");
 
         var results = new StackPanel();
         List<ReportBlock> report = new();
-        p.Children.Add(Btn("Отчёт PDF…", () => _ = SaveReport("Расчёт зубчатой передачи", "Цилиндрическая эвольвентная передача внешнего зацепления (ГОСТ 21354-87).", report)));
+        p.Children.Add(Btn("Отчёт PDF…", () => _ = SaveReport("Расчёт зубчатой передачи", "Цилиндрическая эвольвентная передача внешнего зацепления (ГОСТ 21354-87, смещение — ГОСТ 16532-70).", report)));
 
         _recalcs.Add(() =>
         {
@@ -54,6 +56,7 @@ public sealed partial class MachineWindow
                     Wheel = new GearMaterial((GearTreatment)Math.Max(0, tr2.SelectedIndex), V(h2)),
                     Placement = (GearPlacement)Math.Max(0, place.SelectedIndex),
                     Module = check ? V(m) : 0, Z1 = check ? Int(z1) : 0, Z2 = check ? Int(z2) : 0, Width = check ? V(b) : 0,
+                    X1 = check ? V(x1) : 0, X2 = check ? V(x2) : 0,
                 };
                 var r = GearResult = Gears.Run(input);
                 string type = r.Beta > 0 ? $"косозубая, β = {r.Beta:0.00}°" : "прямозубая";
@@ -63,6 +66,7 @@ public sealed partial class MachineWindow
                         (r.Ok ? "" : " — не проходит"),
                     $"Делительные диаметры d1 = {r.D1:0.##}, d2 = {r.D2:0.##} мм; вершин da1 = {r.Da1:0.##}, da2 = {r.Da2:0.##}; впадин df1 = {r.Df1:0.##}, df2 = {r.Df2:0.##} мм",
                     $"Ширина: колесо b2 = {r.B2:0} мм, шестерня b1 = {r.B1:0} мм; фактическое u = {r.U:0.###}",
+                    $"Смещения x1 = {r.X1:0.###}, x2 = {r.X2:0.###}; угол зацепления αtw = {r.AlphaTw:0.###}°",
                     $"Перекрытие εα = {r.EpsAlpha:0.00}" + (r.Beta > 0 ? $", εβ = {r.EpsBeta:0.00}" : "") + $"; окружная скорость v = {r.V:0.00} м/с → степень точности {r.Accuracy}",
                     $"Силы в зацеплении (на валы): Ft = {r.Ft:0} Н, Fr = {r.Fr:0} Н" + (r.Fa > 0 ? $", Fa = {r.Fa:0} Н" : ""),
                     $"Коэффициенты: KHv = {r.KHv:0.00}, KHβ = {r.KHbeta:0.00}, KHα = {r.KHalpha:0.00}; KFv = {r.KFv:0.00}, KFβ = {r.KFbeta:0.00}",
@@ -81,7 +85,7 @@ public sealed partial class MachineWindow
                         $"Шестерня: {Treatments[(int)input.Pinion.Treatment]}, {input.Pinion.Hardness}; колесо: {Treatments[(int)input.Wheel.Treatment]}, {input.Wheel.Hardness}.",
                         $"β = {input.Beta}°, ψba = {input.PsiBa}, расположение — {place.SelectedItem}.",
                     }),
-                    new("Результаты", lines.Skip(1).Take(8).ToList()),
+                    new("Результаты", lines.Skip(1).Take(9).ToList()),
                     new("Вывод", new[] { lines[0].TrimStart('✓', '✗', ' ') }.Concat(r.Notes).ToList(), Bad: !r.Ok),
                 };
                 Status(r.Ok ? "Передача проходит по контактной и изгибной прочности." : "Передача не проходит — см. пояснения.", !r.Ok);
