@@ -50,6 +50,16 @@ public sealed partial class ReducerWindow
                "коническая 2…4, червячная 10…50). Геометрия передач и валы подбираются заново.");
     }
 
+    private static readonly string[] CouplingKinds = { "упругая втулочно-пальцевая (МУВП)", "зубчатая" };
+
+    private void PickCouplings()
+    {
+        List<string> notes = new();
+        _doc.Edit(x => notes = ReducerAnalysis.SelectCouplings(x));
+        var r = _doc.Reducer;
+        ShowMessage(notes.Count > 0 ? string.Join(" ", notes) : $"Муфты: вход — {r.InputCouplingName}, выход — {r.OutputCouplingName}.", notes.Any(n => n.Contains("Нет муфты")));
+    }
+
     private void PickDrive()
     {
         var r = _doc.Reducer;
@@ -103,16 +113,28 @@ public sealed partial class ReducerWindow
                 Num(d, "КПД ступени", r.StageEfficiency, v => v > 0.5 && v <= 1 ? null : "от 0.5 до 1.", (x, v) => x.StageEfficiency = v, tip: "Зацепление и пара подшипников: 0.96…0.98");
                 d.Category("Концы валов");
                 d.YesNo("Вход — муфта", r.InputCoupling, v => _doc.Edit(x => x.InputCoupling = v));
+                if (r.InputCoupling)
+                {
+                    d.Choice("Вход: вид муфты", CouplingKinds, (int)r.InputCouplingKind, i => _doc.Edit(x => { x.InputCouplingKind = (CouplingKind)i; ReducerAnalysis.SelectCouplings(x); }));
+                    d.Info("Вход: муфта", r.InputCouplingName.Length > 0 ? r.InputCouplingName : "не подобрана");
+                }
                 Num(d, "Вход: положение, мм", r.InputX, v => v >= 0 ? null : "не отрицательно.", (x, v) => x.InputX = v, scale: mm);
                 d.YesNo("Выход — муфта", r.OutputCoupling, v => _doc.Edit(x => x.OutputCoupling = v));
+                if (r.OutputCoupling)
+                {
+                    d.Choice("Выход: вид муфты", CouplingKinds, (int)r.OutputCouplingKind, i => _doc.Edit(x => { x.OutputCouplingKind = (CouplingKind)i; ReducerAnalysis.SelectCouplings(x); }));
+                    d.Info("Выход: муфта", r.OutputCouplingName.Length > 0 ? r.OutputCouplingName : "не подобрана");
+                }
                 Num(d, "Выход: положение, мм", r.OutputX, v => v >= 0 ? null : "не отрицательно.", (x, v) => x.OutputX = v, scale: mm);
-                d.Note("Муфта даёт консольную силу от несоосности (ГОСТ 16162): 50·√T на быстроходном, 125·√T на тихоходном валу. Шкив или звёздочку задайте нагрузкой в модуле «Вал».");
+                if (r.InputCoupling || r.OutputCoupling) d.Actions(("Подобрать муфты", PickCouplings));
+                d.Note($"Муфта — наименьшая с Tном ≥ {Couplings.ServiceFactor}·T, отверстиями под оба вала и допустимой частотой; её крутильная жёсткость — в расчёт колебаний. " +
+                       "Консольная сила от несоосности (ГОСТ 16162): 50·√T на быстроходном, 125·√T на тихоходном валу. Шкив или звёздочку задайте нагрузкой в модуле «Вал».");
                 d.Category("Крутильные колебания");
                 Num(d, "J двигателя, кг·м²", r.MotorInertia, Positive, (x, v) => x.MotorInertia = v, tip: "Ротор асинхронного двигателя 4 кВт — около 0.01…0.02");
                 Num(d, "J приводимой машины, кг·м²", r.LoadInertia, Positive, (x, v) => x.LoadInertia = v, tip: "Приведено к выходному валу редуктора");
-                Num(d, "Жёсткость входной муфты, Н·м/рад", r.InputCouplingStiffness, v => v >= 0 ? null : "не отрицательна.", (x, v) => x.InputCouplingStiffness = v,
+                Num(d, "Жёсткость входной муфты, Н·м/рад", r.InputCouplingStiffness, v => v >= 0 ? null : "не отрицательна.", (x, v) => { x.InputCouplingStiffness = v; x.InputCouplingName = ""; },
                     emptyMeans: "жёсткая", tip: "Упругая втулочно-пальцевая — 10³…10⁴");
-                Num(d, "Жёсткость выходной муфты, Н·м/рад", r.OutputCouplingStiffness, v => v >= 0 ? null : "не отрицательна.", (x, v) => x.OutputCouplingStiffness = v, emptyMeans: "жёсткая");
+                Num(d, "Жёсткость выходной муфты, Н·м/рад", r.OutputCouplingStiffness, v => v >= 0 ? null : "не отрицательна.", (x, v) => { x.OutputCouplingStiffness = v; x.OutputCouplingName = ""; }, emptyMeans: "жёсткая");
                 return "Кинематика и нагрузка";
             case KeySolution or KeyKinematics:
                 d.Category("Кинематика");

@@ -211,6 +211,13 @@ public class ReducerKindsUiTests
         using var pdf = new MemoryStream();
         ReducerNote.Write(pdf, w.Document);
         Assert.True(pdf.Length > 60_000);
+        // Вместе с двигателем подобраны муфты; выходную — на зубчатую.
+        Assert.StartsWith("МУВП", w.Document.Reducer.InputCouplingName);
+        ModelTreeTests.ChooseIn((Control)w.DetailsPanel.Content!, "Выход: вид муфты", 1);
+        Assert.StartsWith("Зубчатая", w.Document.Reducer.OutputCouplingName);
+        ModelTreeTests.TypeIn((Control)w.DetailsPanel.Content!, "Жёсткость выходной муфты, Н·м/рад", "50000");
+        Assert.Equal("", w.Document.Reducer.OutputCouplingName);   // ручная жёсткость — типоразмер не указан
+        w.Document.Undo();
         // Ручной ввод n1 отменяет подобранный двигатель.
         ModelTreeTests.TypeIn((Control)w.DetailsPanel.Content!, "Частота n1, об/мин", "1000");
         Assert.Equal("", w.Document.Reducer.Motor);

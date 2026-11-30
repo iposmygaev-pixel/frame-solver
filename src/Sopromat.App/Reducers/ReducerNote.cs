@@ -84,6 +84,17 @@ public sealed class ReducerNote : PdfWriter
                   $"Общий КПД η = {res.Efficiency:0.###}.");
         Table(new[] { "Вал", "T, Н·м", "n, об/мин", "P, кВт", "ω, рад/с" }, new float[] { 120, 70, 70, 70, 70 },
             res.Kinematics.Select(k => new[] { $"{k.Index + 1} — {r.Shafts[k.Index].Name}", F(k.T, "0.#"), F(k.N, "0.#"), F(k.Power / 1e3, "0.###"), F(k.N * Math.PI / 30, "0.##") }));
+        var couplings = new List<string>();
+        void Coupling(string where, string name, double t)
+        {
+            if (Couplings.Sizes.FirstOrDefault(c => c.Designation == name) is not { } c) return;
+            couplings.Add($"{where} — {(c.Kind == CouplingKind.Elastic ? "упругая втулочно-пальцевая (ГОСТ 21424)" : "зубчатая (ГОСТ 5006)")} {c.Designation}: " +
+                          $"Tном = {c.Torque:0.#} Н·м ≥ Kр·T = {Couplings.ServiceFactor}·{t:0.#} = {Couplings.ServiceFactor * t:0.#} Н·м, отверстия ⌀{c.DMin:0}…{c.DMax:0} мм, " +
+                          $"n ≤ {c.MaxSpeed:0} об/мин, крутильная жёсткость ≈ {c.Stiffness:0} Н·м/рад");
+        }
+        if (r.InputCoupling) Coupling("Входная муфта", r.InputCouplingName, res.Kinematics[0].T);
+        if (r.OutputCoupling) Coupling("Выходная муфта", r.OutputCouplingName, res.Kinematics[^1].T);
+        if (couplings.Count > 0) Paragraph(string.Join(". ", couplings) + ".");
 
         Heading("2 Расчёт передач");
         Paragraph("Цилиндрические эвольвентные передачи внешнего зацепления рассчитаны по ГОСТ 21354-87 (упрощённо), конические — по ГОСТ 19624-74, червячные — по ГОСТ 19672-74 и 2144-93: проектировочный расчёт " +

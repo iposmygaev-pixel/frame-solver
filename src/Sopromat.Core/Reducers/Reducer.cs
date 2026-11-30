@@ -137,6 +137,11 @@ public sealed class Reducer
     public double OutputCouplingStiffness { get; set; } = 3e4;
     /// <summary>Привод: двигатель (пусто — T1 и n1 заданы вручную), мощность на выходе, Вт, и частота выходного вала, об/мин.</summary>
     public string Motor { get; set; } = "";
+    /// <summary>Муфты: вид и принятый типоразмер (пусто — не подбирались; жёсткость тогда задана вручную).</summary>
+    public CouplingKind InputCouplingKind { get; set; } = CouplingKind.Elastic;
+    public CouplingKind OutputCouplingKind { get; set; } = CouplingKind.Elastic;
+    public string InputCouplingName { get; set; } = "";
+    public string OutputCouplingName { get; set; } = "";
     public double OutputPower { get; set; }
     public double OutputSpeed { get; set; }
 
@@ -146,6 +151,7 @@ public sealed class Reducer
         InputCoupling = InputCoupling, OutputCoupling = OutputCoupling, InputX = InputX, OutputX = OutputX,
         MotorInertia = MotorInertia, LoadInertia = LoadInertia, InputCouplingStiffness = InputCouplingStiffness, OutputCouplingStiffness = OutputCouplingStiffness,
         Motor = Motor, OutputPower = OutputPower, OutputSpeed = OutputSpeed,
+        InputCouplingKind = InputCouplingKind, OutputCouplingKind = OutputCouplingKind, InputCouplingName = InputCouplingName, OutputCouplingName = OutputCouplingName,
         Stages = Stages.Select(s => s with { }).ToList(), Shafts = Shafts.Select(s => s.Clone()).ToList(),
     };
 }
@@ -373,7 +379,38 @@ public static partial class ReducerAnalysis
             r.T1 = Math.Round(r.T1 * outputPower / pOut, 2);
         }
         CreateShafts(r);
+        SelectCouplings(r);
         return d;
+    }
+
+    /// <summary>
+    /// Подбор входной и выходной муфт по моменту и диаметрам концов (вход — ещё и вал двигателя, если он подобран);
+    /// крутильная жёсткость принятых муфт — в расчёт крутильных колебаний. Возвращает замечания (пусто — всё подобрано).
+    /// </summary>
+    public static List<string> SelectCouplings(Reducer r)
+    {
+        var notes = new List<string>();
+        if (r.Shafts.Count != r.Stages.Count + 1 || r.Stages.Count == 0) { notes.Add("Сначала постройте валы."); return notes; }
+        var (kin, _) = Gears(r);
+        double EndD(Sopromat.Core.Shafts.Shaft s, double x) => s.DiameterAt(Math.Clamp(x, 0, s.Length - 1e-9)) * 1e3;
+        var inD = new List<double> { EndD(r.Shafts[0], r.InputX) };
+        if (Drive.Motors.FirstOrDefault(m => m.Designation == r.Motor) is { } motor) inD.Add(motor.ShaftD);
+        string why;
+        if (r.InputCoupling)
+        {
+            var c = Couplings.Select(r.InputCouplingKind, kin[0].T, kin[0].N, inD, out why);
+            r.InputCouplingName = c?.Designation ?? "";
+            if (c is not null) r.InputCouplingStiffness = Math.Round(c.Stiffness / 10) * 10;
+            if (why.Length > 0) notes.Add("Входная муфта: " + why);
+        }
+        if (r.OutputCoupling)
+        {
+            var c = Couplings.Select(r.OutputCouplingKind, kin[^1].T, kin[^1].N, new[] { EndD(r.Shafts[^1], r.OutputX) }, out why);
+            r.OutputCouplingName = c?.Designation ?? "";
+            if (c is not null) r.OutputCouplingStiffness = Math.Round(c.Stiffness / 10) * 10;
+            if (why.Length > 0) notes.Add("Выходная муфта: " + why);
+        }
+        return notes;
     }
 
     public static Reducer Example(int stages = 1)
