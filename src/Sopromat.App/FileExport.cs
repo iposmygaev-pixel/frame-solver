@@ -28,6 +28,37 @@ internal static class FileExport
         return f?.TryGetLocalPath();
     }
 
+    /// <summary>
+    /// «Сохранить» (в текущий файл, если он есть и <paramref name="ask"/> = false) или «Сохранить как»: диалог,
+    /// запись документа, список последних файлов, сообщение. false — отказ пользователя или ошибка записи.
+    /// </summary>
+    public static async Task<bool> SaveDocument(TopLevel owner, string? currentPath, bool ask, string title, FilePickerFileType type,
+        string defaultExtension, string suggestedName, Action<string> save, Action<string, bool> show)
+    {
+        string? path = ask ? null : currentPath;
+        if (path is null)
+        {
+            var f = await owner.StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
+            {
+                Title = title, DefaultExtension = defaultExtension, SuggestedFileName = suggestedName, FileTypeChoices = new[] { type },
+            });
+            path = f?.TryGetLocalPath();
+            if (path is null) return false;
+        }
+        try
+        {
+            save(path);
+            RecentFiles.Add(path);
+            show("Сохранено: " + path, false);
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            show("Не удалось сохранить: " + ex.Message, true);
+            return false;
+        }
+    }
+
     /// <summary>Записать файл; null — успешно, иначе текст ошибки.</summary>
     public static string? TryWrite(string path, Action<Stream> write)
     {

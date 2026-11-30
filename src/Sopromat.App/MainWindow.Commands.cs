@@ -125,32 +125,9 @@ public partial class MainWindow
     private async void OnSave(object? sender, RoutedEventArgs e) => await SaveAsync(false);
     private async void OnSaveAs(object? sender, RoutedEventArgs e) => await SaveAsync(true);
 
-    private async Task<bool> SaveAsync(bool askPath)
-    {
-        string? path = askPath ? null : _doc.FilePath;
-        if (path is null)
-        {
-            var file = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
-            {
-                Title = "Сохранить проект", DefaultExtension = "sopromat.json", SuggestedFileName = "Проект.sopromat.json",
-                FileTypeChoices = new[] { ProjectType },
-            });
-            path = file?.TryGetLocalPath();
-            if (path is null) return false;
-        }
-        try
-        {
-            _doc.Save(path);
-            RecentFiles.Add(path);
-            ShowMessage($"Сохранено: {path}");
-            return true;
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            ShowMessage($"Не удалось сохранить: {ex.Message}", error: true);
-            return false;
-        }
-    }
+    private Task<bool> SaveAsync(bool askPath) =>
+        FileExport.SaveDocument(this, _doc.FilePath, askPath, "Сохранить проект", ProjectType, "sopromat.json",
+            "Проект" + ProjectFile.Extension, _doc.Save, (m, e) => ShowMessage(m, e));
 
     /// <summary>Отчёт PDF: исходные данные, схемы с эпюрами, результаты, прочность, устойчивость.</summary>
     private async Task ExportPdf()

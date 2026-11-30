@@ -105,22 +105,9 @@ public sealed partial class ReducerWindow
         catch (Exception ex) when (ex is ProjectFormatException or IOException or UnauthorizedAccessException) { ShowMessage("Не удалось открыть: " + ex.Message, error: true); }
     }
 
-    private async Task<bool> Save(bool ask)
-    {
-        string? path = _doc.FilePath;
-        if (ask || path is null)
-        {
-            var f = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
-            {
-                Title = "Сохранить редуктор", DefaultExtension = "reducer.json", SuggestedFileName = AtomicFile.SafeName(_doc.Reducer.Name) + ReducerFile.Extension,
-                FileTypeChoices = new[] { ReducerType },
-            });
-            path = f?.TryGetLocalPath();
-            if (path is null) return false;
-        }
-        try { _doc.Save(path); RecentFiles.Add(path); ShowMessage("Сохранено: " + path); return true; }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { ShowMessage("Не удалось сохранить: " + ex.Message, error: true); return false; }
-    }
+    private Task<bool> Save(bool ask) =>
+        FileExport.SaveDocument(this, _doc.FilePath, ask, "Сохранить редуктор", ReducerType, "reducer.json",
+            AtomicFile.SafeName(_doc.Reducer.Name) + ReducerFile.Extension, _doc.Save, (m, e) => ShowMessage(m, e));
 
     private async Task ExportDxf(int i)
     {

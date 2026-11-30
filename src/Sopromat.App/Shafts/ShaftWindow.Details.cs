@@ -24,18 +24,9 @@ public sealed partial class ShaftWindow
     /// <summary>Числовое поле: значение в СИ показывается делённым на scale; check — сообщение об ошибке или null.</summary>
     private void Num(DetailsGrid d, string label, double si, double scale, Func<double, string?> check, Action<Shaft, double> apply,
         bool missing = false, string? tip = null, string? emptyMeans = null)
-    {
-        string shown = emptyMeans is not null && si == 0 ? "" : (si / scale).ToString("0.####", Culture);
-        d.Field(label, shown, text =>
-        {
-            double v;
-            if (emptyMeans is not null && string.IsNullOrWhiteSpace(text)) v = 0;
-            else if (!TryParse(text, out v)) { ShowMessage($"«{label}»: неверное число «{text}».", error: true); RefreshDetails(); return; }
-            double x = v * scale;
-            if (check(x) is { } err) { ShowMessage($"«{label}»: {err}", error: true); RefreshDetails(); return; }
-            _doc.Edit(s => apply(s, x));
-        }, missing, tip ?? (emptyMeans is null ? null : "Пусто — " + emptyMeans));
-    }
+        => d.Number(label, si, scale, check, x => _doc.Edit(s => apply(s, x)), DetailsError, missing, tip, emptyMeans);
+
+    private void DetailsError(string text) { ShowMessage(text, error: true); RefreshDetails(); }
 
     private static string? Any(double _) => null;
     private static string? Positive(double v) => v > 0 ? null : "должно быть положительным.";

@@ -109,6 +109,27 @@ public sealed class DetailsGrid
     }
 
     /// <summary>Выпадающий список.</summary>
+    /// <summary>
+    /// Числовое поле: показывает <paramref name="si"/>/<paramref name="scale"/>, при вводе разбирает число, проверяет
+    /// (<paramref name="check"/> возвращает текст ошибки или null) и передаёт значение в СИ в <paramref name="apply"/>.
+    /// Ошибка ввода — в <paramref name="error"/> (окно показывает её и перерисовывает «Подробности»).
+    /// <paramref name="emptyMeans"/> — пустое поле допустимо и означает 0 («подобрать» и т. п.).
+    /// </summary>
+    public TextBox Number(string label, double si, double scale, Func<double, string?> check, Action<double> apply, Action<string> error,
+        bool missing = false, string? tip = null, string? emptyMeans = null, string format = "0.####")
+    {
+        string shown = emptyMeans is not null && si == 0 ? "" : (si / scale).ToString(format, Editor.Units.Culture);
+        return Field(label, shown, text =>
+        {
+            double v;
+            if (emptyMeans is not null && string.IsNullOrWhiteSpace(text)) v = 0;
+            else if (!Editor.Units.TryParse(text, out v)) { error($"«{label}»: неверное число «{text}»."); return; }
+            double x = v * scale;
+            if (check(x) is { } err) { error($"«{label}»: {err}"); return; }
+            apply(x);
+        }, missing, tip ?? (emptyMeans is null ? null : "Пусто — " + emptyMeans));
+    }
+
     public ComboBox Choice(string label, IReadOnlyList<string> items, int index, Action<int> set)
     {
         var box = new ComboBox

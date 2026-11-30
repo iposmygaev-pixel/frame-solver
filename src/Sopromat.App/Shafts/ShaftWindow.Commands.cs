@@ -156,21 +156,9 @@ public sealed partial class ShaftWindow
         catch (Exception ex) when (ex is ProjectFormatException or IOException or UnauthorizedAccessException) { ShowMessage(ex.Message, error: true); }
     }
 
-    private async Task<bool> SaveShaft(bool ask)
-    {
-        string? path = ask ? null : _doc.FilePath;
-        if (path is null)
-        {
-            var f = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
-            {
-                Title = "Сохранить вал", DefaultExtension = "shaft.json", SuggestedFileName = "Вал" + ShaftFile.Extension, FileTypeChoices = new[] { ShaftType },
-            });
-            path = f?.TryGetLocalPath();
-            if (path is null) return false;
-        }
-        try { _doc.Save(path); RecentFiles.Add(path); ShowMessage("Сохранено: " + path); return true; }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { ShowMessage("Не удалось сохранить: " + ex.Message, error: true); return false; }
-    }
+    private Task<bool> SaveShaft(bool ask) =>
+        FileExport.SaveDocument(this, _doc.FilePath, ask, "Сохранить вал", ShaftType, "shaft.json",
+            AtomicFile.SafeName(_doc.Shaft.Name) + ShaftFile.Extension, _doc.Save, (m, e) => ShowMessage(m, e));
 
     private async Task ExportPdf()
     {

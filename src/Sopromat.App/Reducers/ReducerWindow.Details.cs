@@ -21,16 +21,9 @@ namespace Sopromat.App.Reducers;
 public sealed partial class ReducerWindow
 {
     private void Num(DetailsGrid d, string label, double value, Func<double, string?> check, Action<Reducer, double> apply, string? emptyMeans = null, string? tip = null, double scale = 1)
-    {
-        d.Field(label, emptyMeans is not null && value == 0 ? "" : (value / scale).ToString("0.####", Culture), t =>
-        {
-            double v;
-            if (emptyMeans is not null && string.IsNullOrWhiteSpace(t)) v = 0;
-            else if (!TryParse(t, out v)) { ShowMessage($"«{label}»: неверное число «{t}».", error: true); RefreshDetails(); return; }
-            if (check(v * scale) is { } err) { ShowMessage($"«{label}»: {err}", error: true); RefreshDetails(); return; }
-            _doc.Edit(r => apply(r, v * scale));
-        }, tip: tip ?? (emptyMeans is null ? null : "Пусто — " + emptyMeans));
-    }
+        => d.Number(label, value, scale, check, x => _doc.Edit(r => apply(r, x)), DetailsError, tip: tip, emptyMeans: emptyMeans);
+
+    private void DetailsError(string text) { ShowMessage(text, error: true); RefreshDetails(); }
 
     private static string? Positive(double v) => v > 0 ? null : "должно быть положительным.";
 
