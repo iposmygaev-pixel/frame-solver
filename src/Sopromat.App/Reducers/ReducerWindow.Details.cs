@@ -84,6 +84,7 @@ public sealed partial class ReducerWindow
         if ((i = Index(key, GearResultPrefix)) >= 0) return GearResultDetails(d, i);
         if ((i = Index(key, ShaftResultPrefix)) >= 0) return ShaftResultDetails(d, i);
         if (key == KeyTorsion) return TorsionDetails(d);
+        if (key == KeyLubrication) return LubricationDetails(d);
         switch (key)
         {
             case KeyRoot:
@@ -275,6 +276,31 @@ public sealed partial class ReducerWindow
         }
         else d.Note(_doc.Error ?? "Расчёт не выполнен.", error: true);
         return $"Передача {k + 1}";
+    }
+
+    private string LubricationDetails(DetailsGrid d)
+    {
+        const string title = "Смазка и тепловой режим";
+        if (_doc.Result?.Lubrication is not { } l) { d.Note(_doc.Error ?? "Расчёт не выполнен.", error: true); return title; }
+        d.Category("Требования ступеней");
+        foreach (var s in l.Stages)
+            d.Info($"Ступень {s.Stage} ({Drive.KindName(s.Kind)})", $"{(s.Kind == StageKind.Worm ? "vs" : "v")} = {s.Speed:0.##} м/с, σH = {s.SigmaH:0} МПа → ν40 ≥ {s.Viscosity:0} мм²/с",
+                s.Kind != StageKind.Worm && s.Speed > 12.5);
+        d.Category("Масло и ванна");
+        d.Info("Масло", $"{l.Oil} (ν40 ≈ {l.OilGradeViscosity:0} мм²/с)");
+        d.Info("Объём ванны, л", $"{l.Volume.min:0.#} … {l.Volume.max:0.#}");
+        d.Info("Погружение колеса, мм", $"{l.Immersion.min:0} … {l.Immersion.max:0}");
+        if (l.Thermal is { } t)
+        {
+            d.Category("Тепловой режим (червячная)");
+            d.Info("Потери, Вт", t.Loss.ToString("0", Culture));
+            d.Info("Площадь корпуса, м²", t.Area.ToString("0.###", Culture));
+            d.Info("Температура масла, °C", $"{t.Temperature:0} (≤ {t.Allowable:0})", !t.Ok);
+            d.Info("С вентилятором, °C", t.TemperatureWithFan.ToString("0", Culture), !t.FanEnough);
+        }
+        foreach (var n in l.Notes) d.Note(n, error: !l.Ok);
+        d.Note("Вязкость — по таблицам П. Ф. Дунаева (σH и окружная скорость; червячные — скорость скольжения). Ванна 0.4…0.8 л/кВт на ступень.");
+        return title;
     }
 
     private string TorsionDetails(DetailsGrid d)

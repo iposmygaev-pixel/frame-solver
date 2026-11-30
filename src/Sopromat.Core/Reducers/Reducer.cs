@@ -179,7 +179,10 @@ public sealed class ReducerResult
     public bool GearsOk => Gears.All(g => g.Ok);
     public bool ShaftsOk => Shafts.All(s => s is { AllOk: true });
     public bool TorsionOk => Torsion is not { Ok: false };
-    public bool AllOk => GearsOk && ShaftsOk && TorsionOk;
+    /// <summary>Смазка и тепловой режим (null — не удалось рассчитать).</summary>
+    public LubricationResult? Lubrication { get; init; }
+    public bool LubricationOk => Lubrication is not { Ok: false };
+    public bool AllOk => GearsOk && ShaftsOk && TorsionOk && LubricationOk;
 }
 
 public static partial class ReducerAnalysis
@@ -326,6 +329,7 @@ public static partial class ReducerAnalysis
         return new ReducerResult
         {
             Kinematics = kin, Gears = gears, LoadedShafts = loaded, Shafts = results, ShaftErrors = errors, Torsion = torsion, TorsionError = torsionError,
+            Lubrication = Sopromat.Core.Reducers.Lubrication.Analyze(r, kin, gears),
         };
     }
 

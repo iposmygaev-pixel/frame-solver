@@ -40,7 +40,7 @@ public sealed partial class ReducerWindow : Window
     private bool _forceClose;
 
     internal const string KeyRoot = "reducer", KeyInput = "input", KeySolution = "solution", KeyKinematics = "kinematics",
-        StagePrefix = "stage:", ShaftPrefix = "shaft:", GearResultPrefix = "gearres:", ShaftResultPrefix = "shaftres:", KeyTorsion = "torsion";
+        StagePrefix = "stage:", ShaftPrefix = "shaft:", GearResultPrefix = "gearres:", ShaftResultPrefix = "shaftres:", KeyTorsion = "torsion", KeyLubrication = "lubrication";
 
     public ReducerDocument Document => _doc;
     internal OutlineTree Outline => _outline;
@@ -171,6 +171,8 @@ public sealed partial class ReducerWindow : Window
                 Status: res?.Shafts.ElementAtOrDefault(i) is { } sr ? (sr.AllOk ? ok : OutlineStatus.Error) : Res(false)));
         sol.Add(new(KeyTorsion, "Крутильные колебания", Icons.Buckling,
             Status: res?.Torsion is { } tr ? (tr.Ok ? ok : OutlineStatus.Error) : Res(false), Tip: res?.TorsionError));
+        sol.Add(new(KeyLubrication, "Смазка и тепловой режим", Icons.TreeInfo,
+            Status: res?.Lubrication is { } lb ? (lb.Ok ? ok : OutlineStatus.Error) : Res(false)));
         children.Add(new(KeySolution, "Решение", Icons.TreeSolution, sol, Res(res?.AllOk == true), Expanded: true));
         _outline.Sync(new[] { new OutlineNode(KeyRoot, $"Редуктор «{r.Name}» — {_doc.Title}", Icons.Gear, children, Expanded: true) });
     }

@@ -136,6 +136,7 @@ public sealed class ReducerNote : PdfWriter
         else Table(new[] { "Вал", "Соединение", "T, Н·м", "Проверка", "Итог" }, new float[] { 30, 200, 50, 170, 60 }, joints, row => row[^1] != "OK");
 
         TorsionSection(res);
+        LubricationSection(res);
 
         Heading("Заключение");
         Paragraph($"Передаточное число редуктора u = {res.TotalRatio:0.###}, КПД η = {res.Efficiency:0.###}; на выходном валу T = {res.Kinematics[^1].T:0.#} Н·м " +
@@ -309,6 +310,24 @@ public sealed class ReducerNote : PdfWriter
         }
         Paragraph(sr.Ok ? "Контактная и изгибная прочность передачи обеспечены." : "Прочность передачи НЕ обеспечена.", red: !sr.Ok);
         foreach (var n in sr.Notes) Paragraph(n, gray: true);
+    }
+
+    private void LubricationSection(ReducerResult res)
+    {
+        Heading("7 Смазка и тепловой режим");
+        if (res.Lubrication is not { } l) return;
+        Paragraph("Смазка зацеплений — окунанием в масляную ванну. Требуемая кинематическая вязкость при 40 °C — по контактному напряжению " +
+                  "и окружной скорости (червячные — по скорости скольжения) (П. Ф. Дунаев, О. П. Леликов); масло — одно на редуктор, по " +
+                  "наибольшему требованию.");
+        Table(new[] { "Ступень", "Вид", "v, м/с", "σH, МПа", "ν40, мм²/с" }, new float[] { 60, 130, 80, 80, 90 },
+            l.Stages.Select(s => new[] { s.Stage.ToString(), Drive.KindName(s.Kind) + (s.Kind == StageKind.Worm ? " (vs)" : ""), F(s.Speed, "0.##"), F(s.SigmaH, "0"), F(s.Viscosity, "0") }));
+        Paragraph($"Масло {l.Oil} (ГОСТ 17479.4, ν40 ≈ {l.OilGradeViscosity:0} мм²/с). Объём ванны {l.Volume.min:0.#}…{l.Volume.max:0.#} л " +
+                  $"(0.4…0.8 л на 1 кВт передаваемой мощности на ступень). Колесо тихоходной ступени погружено на {l.Immersion.min:0}…{l.Immersion.max:0} мм.");
+        if (l.Thermal is { } t)
+            Paragraph($"Тепловой расчёт червячного редуктора: потери P1·(1 − η) = {t.Loss:0} Вт, площадь теплоотдачи корпуса A ≈ 20·aw^1.7 = {t.Area:0.###} м²; " +
+                      $"t = t0 + P1·(1 − η)/(Kt·A·(1 + ψ)) = {Lubrication.Ambient:0} + {t.Loss:0}/({Lubrication.Kt}·{t.Area:0.###}·{1 + Lubrication.Psi}) = {t.Temperature:0} °C " +
+                      (t.Ok ? $"≤ [t] = {t.Allowable:0} °C." : $"> [t] = {t.Allowable:0} °C; с вентилятором на валу червяка — {t.TemperatureWithFan:0} °C."), red: !t.Ok);
+        foreach (var n in l.Notes) Paragraph(n, red: !l.Ok);
     }
 
     private void TorsionSection(ReducerResult res)
