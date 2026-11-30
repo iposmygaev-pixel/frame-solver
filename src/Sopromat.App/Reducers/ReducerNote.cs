@@ -59,6 +59,27 @@ public sealed class ReducerNote : PdfWriter
         Image(RenderScheme(), "Рисунок 1 — Развёрнутая схема редуктора (в масштабе): валы, ступени, колёса, подшипники.");
 
         Heading("1 Кинематический и энергетический расчёт");
+        if (r.Motor.Length > 0 && Drive.Motors.FirstOrDefault(m => m.Designation == r.Motor) is { } motor)
+        {
+            try
+            {
+                var dr = Drive.Select(r.OutputPower, r.OutputSpeed, r.Stages.Select(s => s.Kind).ToList());
+                Paragraph($"Мощность на выходном валу Pвых = {r.OutputPower / 1e3:0.##} кВт при nвых = {r.OutputSpeed:0.#} об/мин. КПД привода " +
+                          $"η = Πηступ·ηм² = {dr.Efficiency:0.###} (ступени — с парой подшипников, муфты ηм = {Drive.CouplingEfficiency}). " +
+                          $"Требуемая мощность двигателя Pтр = Pвых/η = {dr.RequiredPower / 1e3:0.##} кВт.");
+                Table(new[] { "nс, об/мин", "Двигатель", "P, кВт", "n, об/мин", "u общее", "u ступеней", "" }, new float[] { 50, 70, 40, 50, 50, 110, 80 },
+                    dr.Options.Select(o => new[]
+                    {
+                        o.Motor.SyncSpeed.ToString(), o.Motor.Designation, F(o.Motor.Power / 1e3, "0.##"), F(o.Motor.Speed, "0"), F(o.U, "0.##"),
+                        string.Join(" × ", o.StageRatios.Select(x => F(x, "0.##"))),
+                        o.Motor.Designation == motor.Designation ? "принят" : o.Recommended ? "" : o.Feasible ? "вне рекоменд." : "невозможно",
+                    }));
+                Paragraph($"Принят двигатель {motor.Designation} (ГОСТ 31606): P = {motor.Power / 1e3:0.##} кВт, n = {motor.Speed:0} об/мин, " +
+                          $"Tном = {motor.Torque:0.#} Н·м, диаметр конца вала {motor.ShaftD:0} мм, момент инерции ротора {motor.J:0.####} кг·м² (ориентировочно). " +
+                          "Передаточные числа ступеней распределены по рекомендациям П. Ф. Дунаева (двухступенчатый цилиндрический — uт = 0.88·√u).");
+            }
+            catch (ArgumentException) { }
+        }
         Paragraph($"Моменты и частоты вращения валов: Tk+1 = Tk·uk·η, nk+1 = nk/uk, η = {r.StageEfficiency:0.###} на ступень (зацепление и пара подшипников). " +
                   $"Общий КПД η = {res.Efficiency:0.###}.");
         Table(new[] { "Вал", "T, Н·м", "n, об/мин", "P, кВт", "ω, рад/с" }, new float[] { 120, 70, 70, 70, 70 },

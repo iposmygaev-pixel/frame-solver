@@ -191,6 +191,34 @@ public class ReducerKindsUiTests
     }
 
     [AvaloniaFact]
+    public void DriveSelection_FromDetails_SetsMotorAndRebuilds()
+    {
+        var w = new ReducerWindow(ReducerAnalysis.Example(2)) { Width = 1400, Height = 900 };
+        w.Show();
+        Dispatcher.UIThread.RunJobs();
+        w.Outline.Select("input", silent: false);
+        ModelTreeTests.TypeIn((Control)w.DetailsPanel.Content!, "Мощность на выходе, кВт", "3");
+        ModelTreeTests.TypeIn((Control)w.DetailsPanel.Content!, "Частота выходного вала, об/мин", "60");
+        Assert.Equal(3000, w.Document.Reducer.OutputPower, 9);
+        var pick = ((Control)w.DetailsPanel.Content!).GetLogicalDescendantsOfButtons().First(b => (string)b.Content! == "Подобрать двигатель и u ступеней");
+        pick.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+        var r = w.Document.Reducer;
+        Assert.Equal("АИР100L4", r.Motor);
+        Assert.Equal(1410, r.N1, 9);
+        Assert.Null(w.Document.Error);
+        Assert.InRange(w.Document.Result!.Kinematics[^1].N, 60 * 0.92, 60 * 1.08);
+        Assert.Contains(Sopromat.App.Outline.DetailsGrid.Texts((Control)w.DetailsPanel.Content!), t => t.Contains("АИР100L4"));
+        using var pdf = new MemoryStream();
+        ReducerNote.Write(pdf, w.Document);
+        Assert.True(pdf.Length > 60_000);
+        // Ручной ввод n1 отменяет подобранный двигатель.
+        ModelTreeTests.TypeIn((Control)w.DetailsPanel.Content!, "Частота n1, об/мин", "1000");
+        Assert.Equal("", w.Document.Reducer.Motor);
+        w.Document.Undo();
+        Assert.Equal("АИР100L4", w.Document.Reducer.Motor);
+    }
+
+    [AvaloniaFact]
     public void ChangingStageKind_RebuildsShafts()
     {
         var w = new ReducerWindow(ReducerAnalysis.Example(1)) { Width = 1400, Height = 900 };

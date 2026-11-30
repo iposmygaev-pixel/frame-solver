@@ -135,12 +135,17 @@ public sealed class Reducer
     /// <summary>Крутильная жёсткость муфт, Н·м/рад (0 — жёсткая; упругие втулочно-пальцевые — 10³…10⁵).</summary>
     public double InputCouplingStiffness { get; set; } = 3e3;
     public double OutputCouplingStiffness { get; set; } = 3e4;
+    /// <summary>Привод: двигатель (пусто — T1 и n1 заданы вручную), мощность на выходе, Вт, и частота выходного вала, об/мин.</summary>
+    public string Motor { get; set; } = "";
+    public double OutputPower { get; set; }
+    public double OutputSpeed { get; set; }
 
     public Reducer Clone() => new()
     {
         Name = Name, T1 = T1, N1 = N1, Life = Life, KA = KA, StageEfficiency = StageEfficiency,
         InputCoupling = InputCoupling, OutputCoupling = OutputCoupling, InputX = InputX, OutputX = OutputX,
         MotorInertia = MotorInertia, LoadInertia = LoadInertia, InputCouplingStiffness = InputCouplingStiffness, OutputCouplingStiffness = OutputCouplingStiffness,
+        Motor = Motor, OutputPower = OutputPower, OutputSpeed = OutputSpeed,
         Stages = Stages.Select(s => s with { }).ToList(), Shafts = Shafts.Select(s => s.Clone()).ToList(),
     };
 }
@@ -344,6 +349,33 @@ public static partial class ReducerAnalysis
     }
 
     /// <summary>Пример: одноступенчатый цилиндрический редуктор, косозубая передача, вход 120 Н·м при 960 об/мин.</summary>
+    /// <summary>
+    /// Кинематический расчёт привода: двигатель, передаточные числа ступеней (геометрия подбирается заново), момент и
+    /// частота входного вала, момент инерции ротора; валы строятся заново под новые нагрузки.
+    /// </summary>
+    public static DriveResult ApplyDrive(Reducer r, double outputPower, double outputSpeed)
+    {
+        var d = Drive.Select(outputPower, outputSpeed, r.Stages.Select(s => s.Kind).ToList());
+        var c = d.Chosen;
+        r.Motor = c.Motor.Designation; r.OutputPower = outputPower; r.OutputSpeed = outputSpeed;
+        r.N1 = c.Motor.Speed;
+        r.T1 = Math.Round(d.RequiredPower * Drive.CouplingEfficiency / (c.Motor.Speed * Math.PI / 30), 2);   // через входную муфту
+        r.MotorInertia = c.Motor.J;
+        for (int k = 0; k < r.Stages.Count; k++)
+            r.Stages[k] = r.Stages[k] with { U = Math.Round(c.StageRatios[k], 2), Module = 0, Z1 = 0, Z2 = 0, Width = 0, X1 = 0, X2 = 0 };
+        // КПД червячной ступени при подборе двигателя — справочная оценка; после подбора передач момент входного
+        // вала уточняется по их фактическому КПД, чтобы на выходе была заданная мощность.
+        for (int it = 0; it < 3; it++)
+        {
+            var (kin, _) = Gears(r);
+            double pOut = kin[^1].T * kin[^1].N * Math.PI / 30;
+            if (Math.Abs(pOut - outputPower) < 0.005 * outputPower) break;
+            r.T1 = Math.Round(r.T1 * outputPower / pOut, 2);
+        }
+        CreateShafts(r);
+        return d;
+    }
+
     public static Reducer Example(int stages = 1)
     {
         var r = new Reducer { Name = stages == 1 ? "Редуктор цилиндрический одноступенчатый" : "Редуктор цилиндрический двухступенчатый", T1 = stages == 1 ? 120 : 40 };

@@ -25,6 +25,44 @@ public sealed partial class ReducerWindow
 
     private void DetailsError(string text) { ShowMessage(text, error: true); RefreshDetails(); }
 
+    /// <summary>Привод: мощность и частота на выходе → двигатель АИР, u ступеней, T1, n1, J ротора.</summary>
+    private void DriveDetails(DetailsGrid d, Reducer r)
+    {
+        d.Category("Привод (подбор двигателя)");
+        Num(d, "Мощность на выходе, кВт", r.OutputPower, Positive, (x, v) => x.OutputPower = v, scale: 1e3, emptyMeans: "не задана");
+        Num(d, "Частота выходного вала, об/мин", r.OutputSpeed, Positive, (x, v) => x.OutputSpeed = v, emptyMeans: "не задана");
+        if (r.Motor.Length > 0 && Drive.Motors.FirstOrDefault(m => m.Designation == r.Motor) is { } motor)
+        {
+            d.Info("Двигатель", $"{motor.Designation}: {motor.Power / 1e3:0.##} кВт, {motor.Speed:0} об/мин, Tном = {motor.Torque:0.#} Н·м, вал ⌀{motor.ShaftD:0}");
+            try
+            {
+                var dr = Drive.Select(r.OutputPower, r.OutputSpeed, r.Stages.Select(s => s.Kind).ToList());
+                d.Info("Pтр / η привода", $"{dr.RequiredPower / 1e3:0.##} кВт / {dr.Efficiency:0.###}");
+                foreach (var o in dr.Options)
+                    d.Info($"  {o.Motor.SyncSpeed} об/мин", $"{o.Motor.Designation}, u = {o.U:0.##} ({string.Join(" × ", o.StageRatios.Select(x => x.ToString("0.##", Culture)))})" +
+                        (o.Recommended ? "" : o.Feasible ? " — вне рекомендуемых" : " — невозможно"), !o.Feasible);
+                foreach (var n in dr.Notes) d.Note(n);
+            }
+            catch (ArgumentException ex) { d.Note(ex.Message, error: true); }
+        }
+        d.Actions(("Подобрать двигатель и u ступеней", PickDrive));
+        d.Note("Двигатель — наименьший АИР с P ≥ Pвых/η; частота — при которой u ступеней в рекомендуемых пределах (цилиндрическая 2.5…5.6, " +
+               "коническая 2…4, червячная 10…50). Геометрия передач и валы подбираются заново.");
+    }
+
+    private void PickDrive()
+    {
+        var r = _doc.Reducer;
+        if (!(r.OutputPower > 0) || !(r.OutputSpeed > 0)) { ShowMessage("Задайте мощность и частоту вращения на выходе.", error: true); return; }
+        string? error = null;
+        _doc.Edit(x =>
+        {
+            try { ReducerAnalysis.ApplyDrive(x, x.OutputPower, x.OutputSpeed); }
+            catch (ArgumentException ex) { error = ex.Message; throw; }
+        });
+        if (error is null) ShowMessage($"Двигатель {_doc.Reducer.Motor}, n1 = {_doc.Reducer.N1:0} об/мин, T1 = {_doc.Reducer.T1:0.#} Н·м.");
+    }
+
     private static string? Positive(double v) => v > 0 ? null : "должно быть положительным.";
 
     private string BuildDetails(DetailsGrid d, string key)
@@ -54,9 +92,11 @@ public sealed partial class ReducerWindow
                 d.Actions(("Пояснительная записка…", () => _ = ExportNote()), ("Пересоздать валы", RecreateShafts));
                 return $"Редуктор «{r.Name}»";
             case KeyInput:
+                DriveDetails(d, r);
                 d.Category("Вход");
-                Num(d, "Момент T1, Н·м", r.T1, Positive, (x, v) => x.T1 = v);
-                Num(d, "Частота n1, об/мин", r.N1, Positive, (x, v) => x.N1 = v);
+                // Ручной ввод момента или частоты отменяет подобранный двигатель.
+                Num(d, "Момент T1, Н·м", r.T1, Positive, (x, v) => { x.T1 = v; x.Motor = ""; });
+                Num(d, "Частота n1, об/мин", r.N1, Positive, (x, v) => { x.N1 = v; x.Motor = ""; });
                 d.Category("Работа");
                 Num(d, "Ресурс Lh, ч", r.Life, Positive, (x, v) => x.Life = v);
                 Num(d, "Коэффициент KA", r.KA, v => v >= 1 ? null : "не меньше 1.", (x, v) => x.KA = v, tip: "Внешняя динамическая нагрузка: электродвигатель 1, ДВС 1.25…1.5");
