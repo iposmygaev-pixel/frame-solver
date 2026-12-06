@@ -48,8 +48,12 @@ public static class ShaftDesigner
             double meq = inside.Select(p => Math.Sqrt(p.M * p.M + 0.75 * p.T * p.T)).DefaultIfEmpty(0).Max();
             double tmax = inside.Select(p => Math.Abs(p.T)).DefaultIfEmpty(0).Max();
             double dBend = Math.Cbrt(32 * meq / (Math.PI * allowBend)), dTors = Math.Cbrt(16 * tmax / (Math.PI * allowTorsion));
-            double d = Math.Max(dBend, dTors);
-            reasons[i] = d <= 0 ? "нагрузки нет" : dTors >= dBend ? $"кручение, T = {tmax:0} Н·м" : $"Mэкв = {meq:0} Н·м";
+            // Жёсткость при кручении: φ0 = T/(G·Ip) ≤ [φ0] — с тем же G = E/(2(1 + ν)), что и проверка вала.
+            double g = shaft.Material.E / (2 * (1 + shaft.Design.Poisson));
+            double dTwist = tmax > 0 ? Math.Pow(32 * tmax / (Math.PI * g * shaft.Design.AllowableTwist), 0.25) : 0;
+            double d = Math.Max(dBend, Math.Max(dTors, dTwist));
+            reasons[i] = d <= 0 ? "нагрузки нет" : dTwist >= Math.Max(dBend, dTors) ? $"жёсткость при кручении, T = {tmax:0} Н·м"
+                : dTors >= dBend ? $"кручение, T = {tmax:0} Н·м" : $"Mэкв = {meq:0} Н·м";
             bool weakened = shaft.Joints.Any(j => j.Kind is JointKind.Keyway or JointKind.StraightSpline or JointKind.InvoluteSpline &&
                                                   j.Start < b - 1e-9 && j.End > a + 1e-9);
             if (weakened) { d *= 1.1; reasons[i] += ", паз/шлицы +10 %"; }
@@ -126,8 +130,17 @@ public static class ShaftDesigner
             double d = shaft.Steps[step].Diameter;
             if (j.Kind == JointKind.Keyway)
             {
+                // Шпонка нового сечения длиннее: рабочая длина lр = l − b, а b растёт с диаметром. Длина — не меньше
+                // прежней и до 1.5·d, но в пределах ступени (по 2 мм от краёв). Раньше длина сохранялась, и на ⌀60
+                // шпонка 18 мм при l = 30 мм работала на 12 мм — смятие в 3…4 раза выше допускаемого.
                 var (bw, _, t1) = ShaftStandards.Key(d / Mm);
-                shaft.Joints[i] = j with { Width = bw * Mm, Depth = t1 * Mm, KeyHeight = 0 };
+                double a = shaft.StepStart(step), len = shaft.Steps[step].Length, room = len - 4 * Mm;
+                double target = Math.Ceiling(1.5 * d / Mm / 2) * 2 * Mm;
+                if (j.Length >= room || target <= j.Length) { shaft.Joints[i] = j with { Width = bw * Mm, Depth = t1 * Mm, KeyHeight = 0 }; continue; }
+                double l = Math.Min(target, room), center = j.Start + j.Length / 2;
+                double lo = a + 2 * Mm, hi = Math.Max(lo, a + len - 2 * Mm - l);   // при l = room границы равны (с точностью округления)
+                double start = Math.Clamp(center - l / 2, lo, hi);
+                shaft.Joints[i] = j with { Width = bw * Mm, Depth = t1 * Mm, KeyHeight = 0, Start = start, Length = l };
             }
             else if (j.Kind is JointKind.StraightSpline or JointKind.InvoluteSpline or JointKind.RingGroove && old[step] > 0)
                 shaft.Joints[i] = j with { Depth = j.Depth * d / old[step] };
