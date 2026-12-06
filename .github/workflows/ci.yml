@@ -8,7 +8,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, macos-latest]
+        os: [windows-latest, ubuntu-latest]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -41,14 +41,23 @@ jobs:
           name: Sopromat-setup
           path: installer/Output/Sopromat-setup.exe
 
+  # Сборка для Mac — необязательная: машины macOS у GitHub бывают недоступны (задание не получает раннер),
+  # и это не должно делать CI красным. Тесты идут на Windows и Linux выше.
+  mac:
+    runs-on: macos-latest
+    continue-on-error: true
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
       - name: Сборка Sopromat (macOS arm64, один файл)
-        if: runner.os == 'macOS'
         run: |
           dotnet publish src/Sopromat.App -c Release -r osx-arm64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o publish
           cp -r examples publish/examples
           cd publish && zip -r ../Sopromat-osx-arm64.zip Sopromat examples
       - uses: actions/upload-artifact@v4
-        if: runner.os == 'macOS'
         with:
           name: Sopromat-osx-arm64
           path: Sopromat-osx-arm64.zip
