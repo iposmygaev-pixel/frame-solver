@@ -347,6 +347,9 @@ public sealed class ReducerNote : PdfWriter
             }), row => row[^1].EndsWith('%') && double.TryParse(row[^1].TrimEnd('%', ' '), out double p) && p < 100 * t.RequiredMargin);
         Paragraph(t.Ok ? "Резонансов нет." : "Есть совпадения собственных и возбуждающих частот:", red: !t.Ok);
         foreach (var x in t.Resonances) Paragraph(x, red: true);
+        if (t.Warnings.Count > 0)
+            Paragraph("Совпадения с частотами вращения валов (слабое возбуждение — биение, погрешности изготовления; на вывод не влияют, " +
+                      "но при повышенной вибрации отстройте жёсткостью муфты): " + string.Join(" ", t.Warnings), gray: true);
     }
 
     private SKImage RenderScheme()

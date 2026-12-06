@@ -130,20 +130,36 @@ public class ReducerKindsTorsionTests
         Assert.InRange(t.Modes[0].Frequency / f, 0.98, 1.0);       // упругость валов чуть снижает частоту
     }
 
-    [Fact]
-    public void Torsion_DetectsResonanceWithShaftRotation()
+    /// <summary>Жёсткость входной муфты, при которой первая частота (двухмассовая модель) равна f, Гц.</summary>
+    private static Reducer TunedTo(Func<Reducer, double> frequency)
     {
-        // Подберём жёсткость входной муфты так, чтобы первая частота совпала с частотой вращения входного вала.
         var r = ReducerAnalysis.Example(1);
         r.OutputCouplingStiffness = 0;
         var t0 = ReducerAnalysis.Run(r).Torsion!;
         double jm = t0.Masses[0].J, jr = t0.Masses.Skip(1).Sum(m => m.J);
-        double fRot = r.N1 / 60, w = 2 * Math.PI * fRot;
+        double w = 2 * Math.PI * frequency(r);
         r.InputCouplingStiffness = w * w * jm * jr / (jm + jr);
-        var res = ReducerAnalysis.Run(r);
+        return r;
+    }
+
+    /// <summary>Совпадение с частотой вращения — слабое возбуждение: предупреждение, итог не валит.</summary>
+    [Fact]
+    public void Torsion_CoincidenceWithShaftRotation_IsWarning()
+    {
+        var res = ReducerAnalysis.Run(TunedTo(r => r.N1 / 60));
+        Assert.True(res.Torsion!.Ok);
+        Assert.Empty(res.Torsion.Resonances);
+        Assert.Contains(res.Torsion.Warnings, x => x.Contains("вращение вала 1"));
+    }
+
+    /// <summary>Совпадение с зубцовой частотой z1·n1/60 — резонанс: проверка не проходит.</summary>
+    [Fact]
+    public void Torsion_CoincidenceWithMeshFrequency_IsResonance()
+    {
+        var res = ReducerAnalysis.Run(TunedTo(r => ReducerAnalysis.Run(r).Gears[0].Z1 * r.N1 / 60));
         Assert.False(res.Torsion!.Ok);
         Assert.False(res.AllOk);
-        Assert.Contains(res.Torsion.Resonances, x => x.Contains("вращение вала 1"));
+        Assert.Contains(res.Torsion.Resonances, x => x.Contains("зубцовая частота ступени 1"));
     }
 
     [Fact]

@@ -112,6 +112,7 @@ public sealed partial class ReducerWindow
         foreach (var e in t.Excitations) d.Info(e.Name, $"{e.Frequency:0.##} Гц");
         if (t.Ok) d.Note($"Резонансов нет: собственные частоты отстроены от возбуждающих не менее чем на {100 * t.RequiredMargin:0} %.");
         foreach (var x in t.Resonances) d.Note(x, error: true);
+        foreach (var x in t.Warnings) d.Note("⚠ " + x + " Частота вращения возбуждает слабо — предупреждение.");
         d.Note("Сдвинуть частоты: жёсткость муфт (упругая — ниже), моменты инерции, диаметры валов.");
         return "Крутильные колебания";
     }

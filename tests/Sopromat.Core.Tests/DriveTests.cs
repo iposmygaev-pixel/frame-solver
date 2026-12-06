@@ -141,4 +141,37 @@ public class DriveTests
         }
         Assert.True(built >= total * 0.6, $"построено {built} из {total}");
     }
+
+    /// <summary>
+    /// Диаметр конца вала по жёсткости при кручении считается с тем же G, что и проверка вала: подобранный конец не
+    /// закручивается больше 1 °/м (раньше G = 8·10¹⁰ вместо E/(2(1 + ν)) давало 1.004…1.04 °/м и «не проходит»).
+    /// </summary>
+    [Theory]
+    [InlineData(5.0)] [InlineData(11.1)] [InlineData(14.3)] [InlineData(25.7)] [InlineData(84.2)] [InlineData(300.0)] [InlineData(2000.0)]
+    public void EndDiameter_PassesTwistCheck(double t)
+    {
+        double d = ReducerAnalysis.EndDiameter(t);
+        var design = new Sopromat.Core.Shafts.ShaftDesign();
+        double g = 2e11 / (2 * (1 + design.Poisson)), ip = Math.PI * Math.Pow(d, 4) / 32;
+        Assert.True(t / (g * ip) <= design.AllowableTwist * (1 + 1e-9), $"T = {t}: ⌀{d * 1e3} — {t / (g * ip) * 180 / Math.PI:0.###} °/м");
+    }
+
+    /// <summary>
+    /// Червячные редукторы, у которых шпонка колеса не проходила по смятию (ступица = b2 + 10 мм при большом моменте):
+    /// теперь ступица ≥ 1.2·d, при нехватке — две шпонки; закручивание валов — в норме.
+    /// </summary>
+    [Theory]
+    [InlineData(1421.0, 15.0)] [InlineData(1513.0, 11.0)] [InlineData(697.0, 12.0)] [InlineData(997.0, 61.0)]
+    public void WormReducer_FromDrive_JointsAndTwistPass(double p, double nOut)
+    {
+        var r = new Reducer();
+        r.Stages.Add(new ReducerStage { Kind = StageKind.Worm });
+        ReducerAnalysis.ApplyDrive(r, p, nOut);
+        var res = ReducerAnalysis.Run(r);
+        for (int i = 0; i < res.Shafts.Count; i++)
+        {
+            Assert.True(res.Shafts[i]!.JointsOk, $"вал {i + 1}: " + string.Join("; ", res.Shafts[i]!.Joints.Where(j => !j.Ok).Select(j => j.Name)));
+            Assert.True(res.Shafts[i]!.Stiffness!.TwistOk, $"вал {i + 1}");
+        }
+    }
 }

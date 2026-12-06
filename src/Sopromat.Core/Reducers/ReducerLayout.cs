@@ -15,7 +15,10 @@ public static partial class ReducerAnalysis
     public static double EndDiameter(double t)
     {
         double strength = Math.Cbrt(t / (0.2 * 20e6));
-        double stiffness = Math.Pow(32 * t / (Math.PI * 8e10 * (Math.PI / 180)), 0.25);
+        // G — как в проверке вала: E/(2·(1 + ν)) для стали (E = 2·10¹¹ Па, ν = 0.3) = 7.69·10¹⁰ Па. С G = 8·10¹⁰
+        // подобранный конец закручивался на 1.01…1.04 °/м и не проходил собственную проверку.
+        double g = 2e11 / (2 * (1 + new ShaftDesign().Poisson));
+        double stiffness = Math.Pow(32 * t / (Math.PI * g * new ShaftDesign().AllowableTwist), 0.25);
         return ShaftDesigner.RoundUp(Math.Max(16, Math.Max(strength, stiffness) * 1e3)) * 1e-3;
     }
 
@@ -41,6 +44,9 @@ public static partial class ReducerAnalysis
     /// подшипники — шариковые 200 или конические 7200 (валы конических и червячных передач), при нехватке ресурса —
     /// следующая серия. Положения колёс и муфт в редукторе обновляются.
     /// </summary>
+    /// <summary>Длина ступицы колеса не меньше 1.2·d вала (Дунаев: lст = 0.8…1.5·d) — иначе шпонка коротка для момента.</summary>
+    private static double HubLength(double d) => Math.Ceiling(1.2 * d * 1e3 / 2) * 2 * 1e-3;
+
     public static void CreateShafts(Reducer r)
     {
         var (kin, gears) = Gears(r);
@@ -88,13 +94,13 @@ public static partial class ReducerAnalysis
                 }
                 else
                 {
-                    double lP = g.B1 * mm + 10 * mm;
+                    double lP = Math.Max(g.B1 * mm + 10 * mm, HubLength(dG));
                     Step(lP, dG); Joint(x, lP, dG); r.Stages[i].PinionX = Mid(lP); x += lP;
                 }
             }
             void WheelPart()
             {
-                double lW = wheelStage!.B2 * mm + 10 * mm;
+                double lW = Math.Max(wheelStage!.B2 * mm + 10 * mm, HubLength(dG));
                 Step(lW, dG); Joint(x, lW, dG); r.Stages[i - 1].WheelX = Mid(lW); x += lW;
             }
 
@@ -149,7 +155,8 @@ public static partial class ReducerAnalysis
 
         // Ресурс подшипников: при нехватке — следующая, более тяжёлая серия того же диаметра,
         // а если серии кончились — посадочный диаметр под подшипник больше на 5 мм.
-        for (int pass = 0; pass < 8; pass++)
+        // Ресурс подшипников и шпонки: до 20 шагов (серия → диаметр +5 мм; одна шпонка → две).
+        for (int pass = 0; pass < 20; pass++)
         {
             var res = Run(r);
             bool changed = false;
@@ -175,6 +182,10 @@ public static partial class ReducerAnalysis
                     changed = true;
                 }
             }
+            for (int i = 0; i < r.Shafts.Count; i++)
+                if (res.Shafts[i] is { } sr)
+                    foreach (var jc in sr.Joints.Where(j => !j.Ok))
+                        if (r.Shafts[i].Joints.ElementAtOrDefault(jc.Index) is { Kind: JointKind.Keyway, Count: 1 } j) { j.Count = 2; changed = true; }
             if (!changed) break;
         }
     }

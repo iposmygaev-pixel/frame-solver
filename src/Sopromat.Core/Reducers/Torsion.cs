@@ -24,6 +24,8 @@ public sealed class TorsionResult
     public double RequiredMargin { get; init; } = 0.15;
     /// <summary>Совпадения (с отстройкой меньше требуемой) — по каждой паре «частота — возбуждение».</summary>
     public required IReadOnlyList<string> Resonances { get; init; }
+    /// <summary>Совпадения с частотами вращения валов — слабое возбуждение: предупреждение, на итог не влияет.</summary>
+    public IReadOnlyList<string> Warnings { get; init; } = Array.Empty<string>();
     public bool Ok => Resonances.Count == 0;
 }
 
@@ -156,6 +158,7 @@ public static class TorsionAnalysis
         for (int k = 0; k < gears.Count; k++) exc.Add(($"Зубцовая частота ступени {k + 1}", gears[k].Z1 * kin[k].N / 60));
         const double required = 0.15;
         var resonances = new List<string>();
+        var warnings = new List<string>();
         var modes = new List<TorsionMode>();
         for (int m = 0; m < freqs.Count; m++)
         {
@@ -166,7 +169,12 @@ public static class TorsionAnalysis
                 double margin = Math.Abs(fe - fn) / fn;
                 if (nearest is null || margin < nearest.Margin) nearest = new TorsionExcitation(name, fe, margin);
                 if (margin < required)
-                    resonances.Add($"Собственная частота {m + 1}: {fn:0.#} Гц совпадает с «{name.ToLowerInvariant()}» {fe:0.#} Гц (отстройка {100 * margin:0} % < {100 * required:0} %).");
+                {
+                    // Зубцовая частота — основной источник крутильного возбуждения (пересопряжение зубьев): резонанс.
+                    // Частота вращения возбуждает слабо (биение, погрешность изготовления) — предупреждение.
+                    string text = $"Собственная частота {m + 1}: {fn:0.#} Гц совпадает с «{name.ToLowerInvariant()}» {fe:0.#} Гц (отстройка {100 * margin:0} % < {100 * required:0} %).";
+                    (name.StartsWith("Зубцовая") ? resonances : warnings).Add(text);
+                }
             }
             modes.Add(new TorsionMode(m + 1, fn, nearest));
         }
@@ -175,7 +183,7 @@ public static class TorsionAnalysis
             Masses = masses.Select(x => new TorsionMass(x.name, x.j)).ToList(),
             Springs = springs.Select(x => new TorsionSpring(x.name, x.k)).ToList(),
             Modes = modes, Excitations = exc.Select(e => new TorsionExcitation(e.name, e.f, 0)).ToList(),
-            RequiredMargin = required, Resonances = resonances,
+            RequiredMargin = required, Resonances = resonances, Warnings = warnings,
         };
     }
 
