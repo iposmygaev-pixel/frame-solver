@@ -151,11 +151,7 @@ public sealed partial class ReducerWindow : Window
         for (int k = 0; k < r.Stages.Count; k++)
         {
             var g = res?.Gears.ElementAtOrDefault(k);
-            children.Add(new(StagePrefix + k, $"Ступень {k + 1}: " + r.Stages[k].Kind switch
-                {
-                    StageKind.Bevel => "коническая", StageKind.Worm => "червячная",
-                    _ => r.Stages[k].Beta > 0 ? "цилиндрическая косозубая" : "цилиндрическая",
-                } + $", u = {r.Stages[k].U:0.##}",
+            children.Add(new(StagePrefix + k, $"Ступень {k + 1}: " + (r.Stages[k] is { Kind: StageKind.Cylindrical, Beta: > 0 } ? "цилиндрическая косозубая" : r.Stages[k].Kind.Name()) + $", u = {r.Stages[k].U:0.##}",
                 Icons.Gear, Status: g is null ? Res(false) : g.Ok ? ok : OutlineStatus.Error,
                 Tip: g is null ? null : $"aw = {g.Aw:0.#} мм, m = {g.Module}, z = {g.Z1}/{g.Z2}"));
         }

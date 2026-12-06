@@ -146,5 +146,5 @@ public static class Drive
         };
     }
 
-    public static string KindName(StageKind k) => k switch { StageKind.Worm => "червячная", StageKind.Bevel => "коническая", _ => "цилиндрическая" };
+    public static string KindName(StageKind k) => k.Name();
 }

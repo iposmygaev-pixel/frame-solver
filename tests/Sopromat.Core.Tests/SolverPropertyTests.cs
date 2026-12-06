@@ -115,6 +115,23 @@ public class SolverPropertyTests
         return (fx, fy, mz, scale);
     }
 
+    /// <summary>Зеркальная схема (x → −x): узлы, углы опор и нагрузки. Местная ось y зеркального стержня направлена противоположно.</summary>
+    internal static StructuralModel Mirror(StructuralModel w)
+    {
+        foreach (var n in w.Nodes) n.X = -n.X;
+        foreach (var s in w.Supports) s.Angle = -s.Angle;
+        foreach (var c in w.LoadCases)
+            foreach (var l in c.Loads)
+                switch (l)
+                {
+                    case NodalLoad p: p.Fx = -p.Fx; p.Mz = -p.Mz; break;
+                    case BarPointLoad p when p.Axes == LoadAxes.Global: p.Fx = -p.Fx; p.Mz = -p.Mz; break;
+                    case BarPointLoad p: p.Fy = -p.Fy; p.Mz = -p.Mz; break;
+                    case BarDistributedLoad d when d.Direction is LoadDirection.GlobalX or LoadDirection.LocalY: d.Q1 = -d.Q1; d.Q2 = -d.Q2; break;
+                }
+        return w;
+    }
+
     public static IEnumerable<object[]> Seeds(int from, int count) => Enumerable.Range(from, count).Select(s => new object[] { s });
     public static IEnumerable<object[]> EquilibriumSeeds => Seeds(1, 150);
     public static IEnumerable<object[]> SplitSeeds => Seeds(1001, 80);
@@ -209,18 +226,7 @@ public class SolverPropertyTests
     {
         var m = RandomFrame(seed);
         if (TrySolve(m) is not { } res) return;
-        var w = RandomFrame(seed);
-        foreach (var n in w.Nodes) n.X = -n.X;
-        foreach (var s in w.Supports) s.Angle = -s.Angle;
-        foreach (var c in w.LoadCases)
-            foreach (var l in c.Loads)
-                switch (l)
-                {
-                    case NodalLoad p: p.Fx = -p.Fx; p.Mz = -p.Mz; break;
-                    case BarPointLoad p when p.Axes == LoadAxes.Global: p.Fx = -p.Fx; p.Mz = -p.Mz; break;
-                    case BarPointLoad p: p.Fy = -p.Fy; p.Mz = -p.Mz; break;   // местная ось y зеркального стержня — противоположна
-                    case BarDistributedLoad d when d.Direction is LoadDirection.GlobalX or LoadDirection.LocalY: d.Q1 = -d.Q1; d.Q2 = -d.Q2; break;
-                }
+        var w = Mirror(RandomFrame(seed));
         var mir = StaticAnalysis.Run(w);
         foreach (var c in m.LoadCases)
             foreach (var (id, d) in res.LoadCase(c.Id).Displacements)
@@ -247,18 +253,7 @@ public class SolverPropertyTests
         var m2 = RandomFrame(seed);
         foreach (var c in m2.LoadCases) c.Loads = c.Loads.Select(l => l.Scaled(2)).ToList();
         var st2 = StabilityAnalysis.Run(m2, StaticAnalysis.Run(m2));
-        var w = RandomFrame(seed);
-        foreach (var n in w.Nodes) n.X = -n.X;
-        foreach (var s in w.Supports) s.Angle = -s.Angle;
-        foreach (var c in w.LoadCases)
-            foreach (var l in c.Loads)
-                switch (l)
-                {
-                    case NodalLoad p: p.Fx = -p.Fx; p.Mz = -p.Mz; break;
-                    case BarPointLoad p when p.Axes == LoadAxes.Global: p.Fx = -p.Fx; p.Mz = -p.Mz; break;
-                    case BarPointLoad p: p.Fy = -p.Fy; p.Mz = -p.Mz; break;
-                    case BarDistributedLoad d when d.Direction is LoadDirection.GlobalX or LoadDirection.LocalY: d.Q1 = -d.Q1; d.Q2 = -d.Q2; break;
-                }
+        var w = Mirror(RandomFrame(seed));
         var stw = StabilityAnalysis.Run(w, StaticAnalysis.Run(w));
         for (int i = 0; i < st.Count; i++)
         {
