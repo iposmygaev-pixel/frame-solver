@@ -57,6 +57,22 @@ public class BackgroundTests
         Assert.All(live.Reactions, r => Assert.True(Math.Abs(r.Ry) < 1e-6));
     }
 
+    /// <summary>Устойчивость в фоновом режиме: сначала «считается», затем результат приходит через диспетчер.</summary>
+    [AvaloniaFact]
+    public void BackgroundStability_DeliversLater()
+    {
+        var w = new MainWindow { Width = 1400, Height = 860 };
+        w.Show();
+        var doc = w.Document;
+        doc.BackgroundStability = true;
+        doc.LoadModel(Examples.PortalFrame());
+        Assert.NotNull(doc.Result);
+        var sw = Stopwatch.StartNew();
+        while (doc.IsStabilityCalculating && sw.ElapsedMilliseconds < 20000) { Dispatcher.UIThread.RunJobs(); Thread.Sleep(5); }
+        Assert.False(doc.IsStabilityCalculating);
+        Assert.NotEmpty(doc.Stability);
+    }
+
     [AvaloniaFact]
     public void History_UndoRedoThroughDocument()
     {

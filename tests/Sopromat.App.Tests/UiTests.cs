@@ -17,7 +17,14 @@ namespace Sopromat.App.Tests;
 
 public class TestApp
 {
-    public static AppBuilder BuildAvaloniaApp() => AppBuilder.Configure<App>()
+    public static AppBuilder BuildAvaloniaApp()
+    {
+        // Детерминированные тесты: устойчивость считается сразу (фоновый режим проверяется отдельно, BackgroundTests).
+        Sopromat.App.Editor.EditorDocument.DefaultBackgroundStability = false;
+        return BuildApp();
+    }
+
+    private static AppBuilder BuildApp() => AppBuilder.Configure<App>()
         .UseSkia()
         .UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false });
 }

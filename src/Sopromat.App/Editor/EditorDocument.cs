@@ -74,6 +74,13 @@ public sealed class EditorDocument
     /// <summary>С какого числа степеней свободы считать в фоне (меньшие модели считаются за миллисекунды).</summary>
     public int BackgroundThresholdDof { get; set; } = 1500;
 
+    /// <summary>
+    /// Устойчивость — в фоне (по умолчанию). Тесты интерфейса выключают это: иначе фоновый результат приходит в
+    /// случайный момент и перестраивает дерево и «Подробности» посреди проверки (под нагрузкой тесты «моргали»).
+    /// </summary>
+    public bool BackgroundStability { get; set; } = DefaultBackgroundStability;
+    internal static bool DefaultBackgroundStability = true;
+
     /// <summary>Сводки по стержням для результата загружения (считаются один раз и кэшируются).</summary>
     public IReadOnlyList<BarSummary> SummaryFor(LoadCaseResult result) => _summaries.GetOrAdd(result, BarSummary.Of);
 
@@ -370,7 +377,7 @@ public sealed class EditorDocument
             Changed?.Invoke();
         }
 
-        if (_ui is null)
+        if (_ui is null || !BackgroundStability)
         {
             Deliver(Work());
             return;
